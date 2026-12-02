@@ -99,6 +99,76 @@ test('solution variants remain available to the trainer', async (t) => {
   assert.deepEqual(puzzles.get('polgar-puzzle-0307').solutionLines, [['Kc3', 'Ka2', 'Qb2#']])
 })
 
+test('Chess Steps 2 10th edition preserves printed sections, diagrams, and playable solutions', async (t) => {
+  const { db, query } = database(t)
+  db.exec(readFileSync(new URL('../migrations/0070_add_chess_steps_2_10th_edition.sql', import.meta.url), 'utf8'))
+  const collection = (await readPuzzleCatalog(query)).find(({ slug }) => slug === 'chess-steps-2')
+  assert.ok(collection)
+  assert.equal(collection.puzzles.length, 89)
+  assert.deepEqual(collection.sections.map(({ slug, puzzles }) => [slug, puzzles.length]), [
+    ['page-14', 11], ['page-15', 12], ['page-16', 8], ['page-17', 12], ['page-18', 0],
+    ['page-19', 12], ['page-20', 10], ['page-21', 12], ['page-22', 12],
+  ])
+  assert.equal(collection.sections[4].workedExamples?.length, 6)
+  assert.equal(collection.sections[8].title, 'Elimination of the Defence - Luring away + material')
+  assert.deepEqual(collection.sections[2].puzzles.map(({ pagePosition }) => pagePosition), [1, 2, 3, 4, 5, 6, 9, 12])
+  assert.deepEqual(collection.sections[6].puzzles.map(({ pagePosition }) => pagePosition), [1, 2, 3, 4, 5, 6, 9, 10, 11, 12])
+  const placement = collection.sections[1].puzzles[4]
+  assert.equal(placement.placementMode, 'any')
+  assert.deepEqual(placement.answers, ['c5', 'd4'])
+
+  for (const puzzle of collection.puzzles) {
+    if (puzzle.type === 'placement' || puzzle.answerMoves) continue
+    const lines = puzzle.solutionLines ?? puzzle.answers.map((move) => [move])
+    for (const line of lines) {
+      const game = new Chess(puzzle.fen)
+      for (const move of line) assert.equal(game.move(move).san, move, puzzle.id)
+    }
+  }
+})
+
+test('the complete 10th edition includes every page and preserves the worksheet numbering', async (t) => {
+  const { db, query } = database(t)
+  for (const name of [
+    '0070_add_chess_steps_2_10th_edition.sql',
+    '0071_complete_chess_steps_2_10th_edition.sql',
+  ]) db.exec(readFileSync(new URL(`../migrations/${name}`, import.meta.url), 'utf8'))
+  const collection = (await readPuzzleCatalog(query)).find(({ slug }) => slug === 'chess-steps-2')
+  assert.ok(collection)
+  assert.deepEqual(collection.sections.map(({ slug }) => slug), Array.from({ length: 56 }, (_, i) => `page-${i + 1}`))
+  assert.equal(collection.puzzles.length, 516)
+  const section = (page) => collection.sections[page - 1]
+  assert.deepEqual(section(7).puzzles.map(({ pagePosition }) => pagePosition), [1, 2, 3, 4, 7, 8, 9, 10, 11, 12])
+  assert.deepEqual(section(29).puzzles.map(({ pagePosition }) => pagePosition), [1, 2, 3, 4, 5, 7, 8, 10, 11, 12])
+  assert.deepEqual(section(52).puzzles.map(({ pagePosition }) => pagePosition), [1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])
+  assert.equal(section(1).workedExamples?.[0]?.fen, undefined)
+  assert.equal(section(33).workedExamples?.length, 8)
+  assert.equal(new Chess(section(33).workedExamples[1].fen).get('e5')?.type, 'p')
+  assert.equal(new Chess(section(33).workedExamples[2].fen).get('f6')?.type, 'p')
+  assert.equal(section(56).title, 'Test - Mix: G')
+  assert.equal(new Chess(section(53).puzzles[6].fen).get('b8')?.type, 'r')
+  assert.deepEqual(section(34).puzzles[5].solutionLines, [
+    ['f4', 'Nxc4', 'Bxc4'],
+    ['f4', 'Nxc4', 'Rxc4'],
+  ])
+
+  for (const puzzle of collection.puzzles) {
+    const diagram = new Chess(puzzle.fen, { skipValidation: true })
+    if (puzzle.type === 'placement' || puzzle.type === 'composition') {
+      const squares = puzzle.type === 'placement' ? puzzle.answers : puzzle.placements.map(({ square }) => square)
+      assert.ok(squares.every((square) => !diagram.get(square)), puzzle.id)
+      continue
+    }
+    if (puzzle.answerMoves) continue
+    const choices = puzzle.choices?.map((move) => [move]) ?? []
+    const solutions = puzzle.solutionLines ?? puzzle.answers.filter((move) => move !== 'No').map((move) => [move])
+    for (const line of [...choices, ...solutions]) {
+      const game = new Chess(puzzle.fen)
+      for (const move of line) assert.doesNotThrow(() => game.move(move), `${puzzle.id} ${line.join(' ')}`)
+    }
+  }
+})
+
 test('Steps 2 continuations require the student to complete every keyed combination', async (t) => {
   const { db, query } = database(t)
   const migrationDirectory = new URL('../migrations/', import.meta.url)

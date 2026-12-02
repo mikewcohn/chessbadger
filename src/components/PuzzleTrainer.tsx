@@ -139,7 +139,8 @@ const formatAnswers = (puzzle: Puzzle) => {
     return puzzle.solutionLines.map((line) => line.join(' ')).join(' or ')
   }
 
-  return puzzle.answers.map((answer) => formatAnswer(puzzle, answer)).join(', ')
+  const separator = puzzle.type === 'placement' && puzzle.placementMode === 'any' ? ' or ' : ', '
+  return puzzle.answers.map((answer) => formatAnswer(puzzle, answer)).join(separator)
 }
 
 const positionAfterGivenMoves = (puzzle: Puzzle) => {
@@ -1092,52 +1093,32 @@ export default function PuzzleTrainer({
 
     if (puzzle.playThrough && puzzle.solutionLines && typeof position === 'string') {
       const game = new Chess(position)
+      const playableLines = activeSolutionLine
+        ? puzzle.solutionLines.filter((line) =>
+          activeSolutionLine.slice(0, nextSolutionPly)
+            .every((move, index) => line[index] && normalizeSan(move) === normalizeSan(line[index])))
+        : puzzle.solutionLines
+      const ply = activeSolutionLine ? nextSolutionPly : 0
 
       try {
-        const expectedMoves = activeSolutionLine
-          ? [activeSolutionLine[nextSolutionPly]].filter((move): move is string => Boolean(move))
-          : puzzle.solutionLines.map((line) => line[0])
+        const expectedMoves = playableLines.flatMap((line) => line[ply] ? [line[ply]] : [])
         if (expectedMoves.length === 0) return false
         const move = moveWithExpectedPromotion(game, sourceSquare, targetSquare, expectedMoves)
-
+        const matchingLine = playableLines.find(
+          (line) => line[ply] && normalizeSan(line[ply]) === normalizeSan(move.san),
+        )
+        const attemptLabel = [...(activeSolutionLine?.slice(0, ply) ?? []), move.san].join(' ')
         setSelectedSquare(null)
 
-        if (activeSolutionLine) {
-          const isCorrect = normalizeSan(move.san) === normalizeSan(activeSolutionLine[nextSolutionPly])
-          const attemptLabel = [...activeSolutionLine.slice(0, nextSolutionPly), move.san].join(' ')
-
-          if (!isCorrect || nextSolutionPly === activeSolutionLine.length - 1) {
-            setPosition(game.fen())
-            setAttemptedMove(attemptLabel)
-            recordAttempt(attemptLabel, isCorrect ? 'correct' : 'incorrect')
-            return true
-          }
-
-          continueSolutionLine(game, activeSolutionLine, nextSolutionPly + 1)
-          return true
-        }
-
-        const matchingLine = puzzle.solutionLines.find(
-          (line) => normalizeSan(line[0]) === normalizeSan(move.san),
-        )
-
-        if (!matchingLine) {
+        if (!matchingLine || ply === matchingLine.length - 1) {
           setPosition(game.fen())
-          setAttemptedMove(move.san)
-          recordAttempt(move.san, 'incorrect')
-          return true
-        }
-
-        if (matchingLine.length === 1) {
-          setPosition(game.fen())
-          setAttemptedMove(move.san)
-          recordAttempt(move.san, 'correct')
+          setAttemptedMove(attemptLabel)
+          recordAttempt(attemptLabel, matchingLine ? 'correct' : 'incorrect')
           return true
         }
 
         setActiveSolutionLine(matchingLine)
-        setNextSolutionPly(2)
-        continueSolutionLine(game, matchingLine, 1)
+        continueSolutionLine(game, matchingLine, ply + 1)
         return true
       } catch {
         setPosition(applyMoveWithoutKingSafety())
@@ -1231,8 +1212,10 @@ export default function PuzzleTrainer({
     if (puzzle.type !== 'placement' || placedSquares.length === 0 || attemptedMove) return
 
     const markedSquares = new Set(placedSquares.map((square) => square.toLowerCase()))
-    const isCorrect = markedSquares.size === puzzle.answers.length
-      && puzzle.answers.every((answer) => markedSquares.has(answer.toLowerCase()))
+    const isCorrect = puzzle.placementMode === 'any'
+      ? markedSquares.size === 1 && puzzle.answers.some((answer) => markedSquares.has(answer.toLowerCase()))
+      : markedSquares.size === puzzle.answers.length
+        && puzzle.answers.every((answer) => markedSquares.has(answer.toLowerCase()))
     const attemptLabel = placedSquares.map((square) => formatAnswer(puzzle, square)).join(', ')
 
     setAttemptedMove(attemptLabel)

@@ -15,7 +15,7 @@ import type { Puzzle } from '../types/puzzles'
 import { getCachedPuzzleNotes, type PuzzleNotes } from '../lib/puzzleNotes'
 
 type PuzzleSectionProgressProps = {
-  collection: PuzzleCollection
+  collection: Pick<PuzzleCollection, 'slug'>
   section: PuzzleSection
 }
 

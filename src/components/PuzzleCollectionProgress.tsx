@@ -11,7 +11,7 @@ import PuzzleProgressBar from './PuzzleProgressBar'
 import ResetAttempts from './ResetAttempts'
 
 type PuzzleCollectionProgressProps = {
-  collection: PuzzleCollection
+  collection: Pick<PuzzleCollection, 'slug' | 'sections'>
 }
 
 export default function PuzzleCollectionProgress({ collection }: PuzzleCollectionProgressProps) {
@@ -181,14 +181,18 @@ export default function PuzzleCollectionProgress({ collection }: PuzzleCollectio
 
       <ol className="overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm divide-y divide-stone-200">
         {sectionProgress.map(({ section, progress, continueIndex }, index) => {
-          const isAvailable = section.puzzles.length > 0
+          const isLesson = Boolean(section.workedExamples?.length)
+          const exampleCount = section.workedExamples?.filter(({ fen }) => Boolean(fen)).length ?? 0
+          const isAvailable = section.puzzles.length > 0 || isLesson
           const sectionHref = `/puzzles/${collection.slug}/${section.slug}`
           const nextPuzzle = section.puzzles[continueIndex]
           const continueHref = nextPuzzle
             ? `/puzzles/${collection.slug}/${section.slug}/puzzle/${nextPuzzle.id}`
             : sectionHref
           const percent = progress.total === 0 ? 0 : Math.round((progress.attempted / progress.total) * 100)
-          const actionLabel = progress.attempted === 0
+          const actionLabel = isLesson
+            ? 'Read lesson'
+            : progress.attempted === 0
             ? 'Start'
             : progress.missed > 0 || progress.attempted === progress.total
               ? 'Review'
@@ -210,7 +214,11 @@ export default function PuzzleCollectionProgress({ collection }: PuzzleCollectio
                     <p className="mt-1 text-sm leading-relaxed text-stone-600">{section.description}</p>
                   </div>
                 </div>
-                {isAvailable && showSavedProgress ? (
+                {isLesson ? (
+                  <span className="text-sm font-semibold text-stone-500">
+                    {exampleCount > 0 ? `${exampleCount} worked examples` : null}
+                  </span>
+                ) : isAvailable && showSavedProgress ? (
                   <div className="z-10 min-w-0">
                     <PuzzleProgressBar progress={progress} className="h-2" />
                     <p className="mt-1.5 text-xs font-medium text-stone-500">{progress.attempted} of {progress.total} attempted · {percent}%</p>

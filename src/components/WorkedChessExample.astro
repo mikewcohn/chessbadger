@@ -1,0 +1,48 @@
+---
+import { fenStringToPositionObject } from 'react-chessboard'
+import type { WorkedExample } from '../types/puzzleCollections'
+
+interface Props {
+  example: WorkedExample
+}
+
+const { example } = Astro.props
+const position = example.fen ? fenStringToPositionObject(example.fen, 8, 8) : {}
+const pieceNames: Record<string, string> = {
+  K: 'king', Q: 'queen', R: 'rook', B: 'bishop', N: 'knight', P: 'pawn',
+}
+const squares = Array.from({ length: 64 }, (_, index) => {
+  const rank = 8 - Math.floor(index / 8)
+  const file = index % 8
+  const square = `${'abcdefgh'[file]}${rank}`
+  return {
+    square,
+    dark: (file + rank) % 2 === 1,
+    piece: position[square]?.pieceType,
+    marked: example.markedSquares?.includes(square),
+  }
+})
+const pieces = squares.flatMap(({ square, piece }) => piece
+  ? [`${piece[0] === 'w' ? 'White' : 'Black'} ${pieceNames[piece[1]]} on ${square}`]
+  : []).join(', ')
+const positionLabel = [
+  pieces,
+  example.markedSquares?.length ? `Marked squares ${example.markedSquares.join(', ')}` : '',
+].filter(Boolean).join('. ')
+---
+
+<figure>
+  {example.fen && (
+    <div role="img" aria-label={positionLabel} class="grid aspect-square grid-cols-8 grid-rows-8 overflow-hidden rounded-lg border border-stone-300">
+      {squares.map(({ dark, piece, marked }) => (
+        <div class:list={[dark ? 'bg-[#3f7f58]' : 'bg-[#e4dfd3]', marked && 'ring-2 ring-amber-500 ring-inset']} aria-hidden="true">
+          {piece && <img src={`/chess-pieces/staunty/${piece}.svg`} alt="" class="size-full object-contain" />}
+        </div>
+      ))}
+    </div>
+  )}
+  <figcaption class:list={[example.fen && 'mt-4']}>
+    <h2 class="text-xl font-bold tracking-[-0.015em] text-stone-950">{example.title}</h2>
+    <p class="mt-1 text-stone-600">{example.description}</p>
+  </figcaption>
+</figure>

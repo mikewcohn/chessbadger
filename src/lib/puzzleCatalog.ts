@@ -1,8 +1,12 @@
-import type { PuzzleCollection, PuzzleSection } from '../types/puzzleCollections'
+import type { PuzzleCollection, PuzzleSection, WorkedExample } from '../types/puzzleCollections'
 import type { Puzzle } from '../types/puzzles'
 
 type CollectionRow = { slug: string; title: string; description: string; sort_order: number }
-type SectionRow = CollectionRow & { collection_slug: string; workbook_pages: string }
+type SectionRow = CollectionRow & {
+  collection_slug: string
+  workbook_pages: string
+  worked_examples_json?: string | null
+}
 type PuzzleRow = {
   id: string
   collection_slug: string
@@ -45,6 +49,9 @@ export async function readPuzzleCatalog(query: CatalogQuery): Promise<PuzzleColl
         title: section.title,
         description: section.description,
         workbookPages: section.workbook_pages,
+        ...(section.worked_examples_json && {
+          workedExamples: JSON.parse(section.worked_examples_json) as WorkedExample[],
+        }),
         puzzles: rows.filter((row) => row.collection_slug === collection.slug && row.section_slug === section.slug)
           .sort((a, b) => a.section_sort_order - b.section_sort_order).map((row) => puzzles.get(row.id)!),
       })),

@@ -52,6 +52,7 @@ type MovePuzzle = PuzzleBase & {
 export type PlacementPuzzle = PuzzleBase & {
   type: 'placement'
   piece: PlaceablePiece
+  placementMode?: 'any'
   instruction?: string
 }
 

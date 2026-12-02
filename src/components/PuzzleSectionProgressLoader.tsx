@@ -4,7 +4,7 @@ import type { PuzzleCollection, PuzzleSection } from '../types/puzzleCollections
 import PuzzleSectionProgress from './PuzzleSectionProgress'
 
 type Props = {
-  collection: PuzzleCollection
+  collection: Pick<PuzzleCollection, 'slug'>
   section: PuzzleSection
 }
 

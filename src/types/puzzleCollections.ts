@@ -14,5 +14,12 @@ export type PuzzleSection = {
   description: string
   workbookPages: string
   puzzles: Puzzle[]
+  workedExamples?: WorkedExample[]
 }
 
+export type WorkedExample = {
+  title: string
+  fen?: string
+  description: string
+  markedSquares?: string[]
+}
