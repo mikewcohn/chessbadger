@@ -134,30 +134,46 @@ test('the complete 10th edition groups worksheets and preserves every puzzle and
     '0071_complete_chess_steps_2_10th_edition.sql',
   ]) db.exec(readFileSync(new URL(`../migrations/${name}`, import.meta.url), 'utf8'))
   const before = (await readPuzzleCatalog(query)).find(({ slug }) => slug === 'chess-steps-2')
+  db.exec(readFileSync(new URL('../migrations/0072_group_chess_steps_2_10th_edition_sections.sql', import.meta.url), 'utf8'))
   db.exec(`
     INSERT INTO practice_attempts (id, puzzle_id, puzzle_title, move, result, checked_at)
-    VALUES ('before-grouping', 'chess-steps-2-page-32-puzzle-01', 'Puzzle 32.1', 'Rg8+', 'correct', '2026-12-01T00:00:00Z');
+    VALUES ('before-split', 'chess-steps-2-page-55-puzzle-01', 'Puzzle 55.1', 'Rg8+', 'incorrect', '2026-12-05T00:00:00Z');
   `)
-  db.exec(readFileSync(new URL('../migrations/0072_group_chess_steps_2_10th_edition_sections.sql', import.meta.url), 'utf8'))
+  db.exec(readFileSync(new URL('../migrations/0073_split_nonconsecutive_chess_steps_2_sections.sql', import.meta.url), 'utf8'))
   const collection = (await readPuzzleCatalog(query)).find(({ slug }) => slug === 'chess-steps-2')
   assert.ok(collection)
-  assert.equal(collection.sections.length, 31)
+  assert.equal(collection.sections.length, 39)
   assert.equal(collection.puzzles.length, 516)
   assert.deepEqual(collection.puzzles, before.puzzles)
   assert.deepEqual(collection.sections.flatMap(({ puzzles }) => puzzles.map(({ id }) => id)).sort(),
     before.puzzles.map(({ id }) => id).sort())
   assert.deepEqual(collection.sections.filter(({ workedExamples }) => workedExamples).map(({ slug, workedExamples }) => [slug, workedExamples]),
     before.sections.filter(({ workedExamples }) => workedExamples).map(({ slug, workedExamples }) => [slug, workedExamples]))
-  assert.equal(db.prepare("SELECT puzzle_id FROM practice_attempts WHERE id = 'before-grouping'").get().puzzle_id,
-    'chess-steps-2-page-32-puzzle-01')
+  assert.equal(db.prepare("SELECT puzzle_id FROM practice_attempts WHERE id = 'before-split'").get().puzzle_id,
+    'chess-steps-2-page-55-puzzle-01')
+  const pagesInOrder = []
+  for (const { slug, workbookPages, puzzles } of collection.sections) {
+    const firstPage = Number(slug.slice('page-'.length))
+    const pages = puzzles.length ? [...new Set(puzzles.map(({ sourcePage }) => sourcePage))] : [firstPage]
+    assert.deepEqual(pages, Array.from({ length: pages.length }, (_, index) => firstPage + index), slug)
+    assert.equal(workbookPages, pages.length === 1 ? `Page ${firstPage}` : `Pages ${firstPage}–${pages.at(-1)}`)
+    pagesInOrder.push(...pages)
+  }
+  assert.deepEqual(pagesInOrder, Array.from({ length: 56 }, (_, index) => index + 1))
   const section = (page) => collection.sections.find(({ slug }) => slug === `page-${page}`)
   for (const [firstPage, title, label, pages] of [
-    [6, 'Double Attack - Queen', 'Pages 6–7, 9, 11–12', [6, 7, 9, 11, 12]],
-    [26, 'Test - Mix', 'Pages 26–27, 40–41, 55–56', [26, 27, 40, 41, 55, 56]],
+    [6, 'Double Attack - Queen', 'Pages 6–7', [6, 7]],
+    [9, 'Double Attack - Queen', 'Page 9', [9]],
+    [11, 'Double Attack - Queen', 'Pages 11–12', [11, 12]],
+    [25, 'Test - Repetition', 'Page 25', [25]],
+    [26, 'Test - Mix', 'Pages 26–27', [26, 27]],
     [29, 'Mate in 2', 'Pages 29–32', [29, 30, 31, 32]],
     [36, 'Double Attack', 'Pages 36–37', [36, 37]],
     [38, 'Double Attack - Cooperation of Two Pieces', 'Page 38', [38]],
     [39, 'Mate in 2 (Rook)', 'Page 39', [39]],
+    [40, 'Test - Mix', 'Pages 40–41', [40, 41]],
+    [54, 'Test - Repetition', 'Page 54', [54]],
+    [55, 'Test - Mix', 'Pages 55–56', [55, 56]],
   ]) {
     const { title: actualTitle, workbookPages, puzzles } = section(firstPage)
     assert.equal(actualTitle, title)
