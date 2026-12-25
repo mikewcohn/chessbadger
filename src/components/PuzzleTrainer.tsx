@@ -449,6 +449,7 @@ export default function PuzzleTrainer({
     if (
       puzzle.type === 'placement'
       || puzzle.type === 'composition'
+      || puzzle.allowAnalysis === false
       || puzzle.answerMode === 'notation'
       || puzzle.choices
       || puzzle.routeMoves

@@ -39,6 +39,7 @@ type MovePuzzle = PuzzleBase & {
   solutionLines?: string[][]
   solutionNote?: string
   playThrough?: boolean
+  allowAnalysis?: false
   answerMoves?: string[]
   routeMoves?: string[]
   routeLines?: string[][]
