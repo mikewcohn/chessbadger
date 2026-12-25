@@ -901,3 +901,65 @@ test('audited workbook pages 21 through 56 match the approved catalog', async (t
   assert.deepEqual(puzzles.get('page-55-puzzle-10')?.answers, ['Nxg3+'])
   assert.deepEqual(puzzles.get('page-56-puzzle-12')?.answers, ['Nf3+'])
 })
+
+test('Mastering Defensive Technique contains 500 puzzles with playable book solutions', async (t) => {
+  const { db, query } = database(t)
+  const migrationDirectory = new URL('../migrations/', import.meta.url)
+  for (const migration of readdirSync(migrationDirectory)
+    .filter((name) => name.endsWith('.sql') && name > '0002_seed_puzzles.sql')
+    .sort()) {
+    db.exec(readFileSync(new URL(migration, migrationDirectory), 'utf8'))
+  }
+
+  const catalog = await readPuzzleCatalog(query)
+  const book = catalog.find(({ slug }) => slug === 'mastering-defensive-technique')
+  assert.ok(book)
+  const chapters = [
+    ['Run!', 100],
+    ['Getting Out of Check', 60],
+    ['Protect Each Other!', 60],
+    ['Avoid Checkmate!', 60],
+    ['Counterattack!', 60],
+    ['Escaping by Stalemate', 40],
+    ['Escaping by Perpetual Check', 20],
+    ['Stop the Promotion!', 20],
+    ['Avoid Being Trapped!', 20],
+    ['Various Saving Moves', 60],
+  ]
+  assert.deepEqual(book.sections.map(({ title }) => title), chapters.map(([title]) => title))
+  assert.deepEqual(book.puzzles.map(({ workbookPuzzleNumber }) => workbookPuzzleNumber),
+    Array.from({ length: 500 }, (_, index) => index + 1))
+  assert.equal(new Set(book.puzzles.map(({ id }) => id)).size, 500)
+
+  let nextNumber = 1
+  for (const [index, section] of book.sections.entries()) {
+    const [title, count] = chapters[index]
+    const chapterPuzzles = section.puzzles
+    assert.deepEqual(chapterPuzzles.map(({ workbookPuzzleNumber }) => workbookPuzzleNumber),
+      Array.from({ length: count }, (_, offset) => nextNumber + offset), title)
+    nextNumber += count
+  }
+
+  let solutionCount = 0
+  for (const puzzle of book.puzzles) {
+    const label = `Puzzle ${puzzle.workbookPuzzleNumber}`
+    assert.equal(puzzle.allowAnalysis, false, label)
+    assert.ok(puzzle.answers?.length, label)
+    const position = new Chess(puzzle.fen)
+    const waitingColor = position.turn() === 'w' ? 'b' : 'w'
+    const waitingKing = position.findPiece({ type: 'k', color: waitingColor })[0]
+    assert.equal(position.isAttacked(waitingKing, position.turn()), false, label)
+
+    const lines = puzzle.solutionLines ?? puzzle.answers.map((move) => [move])
+    assert.deepEqual(new Set(lines.map(([firstMove]) => firstMove)), new Set(puzzle.answers), label)
+    for (const line of lines) {
+      if (line.length > 1) assert.equal(puzzle.playThrough, true, label)
+      const game = new Chess(puzzle.fen)
+      for (const move of line) {
+        assert.doesNotThrow(() => game.move(move, { strict: true }), `${label}, ${line.join(' ')}`)
+      }
+      solutionCount += 1
+    }
+  }
+  t.diagnostic(`Replayed ${solutionCount} stored answer lines across 500 positions`)
+})

@@ -981,6 +981,12 @@ export default function PuzzleTrainer({
       setNextSolutionPly(replyPly + 1)
       setIsResponding(false)
       replyTimerRef.current = null
+
+      if (replyPly === line.length - 1) {
+        const completedLine = line.join(' ')
+        setAttemptedMove(completedLine)
+        recordAttempt(completedLine, 'correct')
+      }
     }, 450)
     return true
   }
