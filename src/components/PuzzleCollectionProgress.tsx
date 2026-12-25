@@ -219,7 +219,7 @@ export default function PuzzleCollectionProgress({ collection }: PuzzleCollectio
                     {exampleCount > 0 ? `${exampleCount} worked examples` : null}
                   </span>
                 ) : isAvailable && showSavedProgress ? (
-                  <div className="z-10 min-w-0">
+                  <div className="pointer-events-none z-10 min-w-0">
                     <PuzzleProgressBar progress={progress} className="h-2" />
                     <p className="mt-1.5 text-xs font-medium text-stone-500">{progress.attempted} of {progress.total} attempted · {percent}%</p>
                     <p className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs font-semibold text-stone-600">
@@ -230,7 +230,7 @@ export default function PuzzleCollectionProgress({ collection }: PuzzleCollectio
                   </div>
                 ) : !isAvailable ? (
                   <span className="text-sm font-semibold text-stone-500 lg:text-right">Coming soon</span>
-                ) : <span className="z-10 text-sm font-semibold text-stone-500">{section.puzzles.length} puzzles</span>}
+                ) : <span className="pointer-events-none z-10 text-sm font-semibold text-stone-500">{section.puzzles.length} puzzles</span>}
                 {isAvailable ? (
                   <a href={continueHref} className="z-10 inline-flex w-fit items-center gap-2 rounded-lg bg-amber-800 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-amber-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-800">
                     {actionLabel}
