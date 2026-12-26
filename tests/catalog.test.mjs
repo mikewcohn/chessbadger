@@ -931,6 +931,10 @@ test('Mastering Defensive Technique contains 500 puzzles with playable book solu
     Array.from({ length: 500 }, (_, index) => index + 1))
   assert.equal(new Set(book.puzzles.map(({ id }) => id)).size, 500)
 
+  const puzzle16 = book.puzzles.find(({ workbookPuzzleNumber }) => workbookPuzzleNumber === 16)
+  assert.equal(puzzle16?.playThrough, true)
+  assert.deepEqual(puzzle16?.solutionLines, [['Qf4', 'Qxf4', 'Bxf4']])
+
   let nextNumber = 1
   for (const [index, section] of book.sections.entries()) {
     const [title, count] = chapters[index]

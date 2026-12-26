@@ -476,10 +476,14 @@ export default function PuzzleTrainer({
     if (resumeTimerAfterAnalysisRef.current && result === null) timer.resume()
     resumeTimerAfterAnalysisRef.current = false
   }
+  const hasScriptedContinuation = puzzle.type !== 'placement'
+    && puzzle.type !== 'composition'
+    && puzzle.playThrough
+    && puzzle.solutionLines?.some((line) => line.length > 1) === true
   const isMultiMovePuzzle = puzzle.type !== 'placement'
     && puzzle.type !== 'composition'
     && (
-      (puzzle.playThrough && puzzle.solutionLines?.some((line) => line.length > 1) === true)
+      hasScriptedContinuation
       || isInteractiveCheckmate
       || Math.max(0, ...routeSolutions(puzzle).map((line) => line.length)) > 1
     )
@@ -1745,6 +1749,15 @@ export default function PuzzleTrainer({
             {focusMode ? 'Exit focus' : 'Focus'}
           </button>
         </div>
+        {hasScriptedContinuation && result === null ? (
+          <p className="mb-2 rounded-xl bg-amber-50 px-3 py-2 text-center text-sm font-bold text-amber-950" role="status">
+            {isResponding
+              ? 'Opponent is replying…'
+              : opponentReply
+                ? `${sideToMove === 'White' ? 'Black' : 'White'} replied ${opponentReply}. ${activeSolutionLine && nextSolutionPly === activeSolutionLine.length - 1 && solutionEndsInMate ? 'Finish the mate.' : `${sideToMove} to move again.`}`
+                : 'Play the full line.'}
+          </p>
+        ) : null}
         {puzzleChoices ? (
           <fieldset className="mb-3 min-w-0 rounded-xl border border-stone-200 bg-stone-50 p-3">
             <legend className="px-1 text-sm font-bold text-stone-700">Choose the correct move</legend>
@@ -2366,11 +2379,11 @@ export default function PuzzleTrainer({
           </section>
         ) : null}
 
-        {puzzle.type !== 'placement' && puzzle.type !== 'composition' && (puzzle.playThrough || isInteractiveCheckmate) && result === null && (isResponding || opponentReply) ? (
+        {isInteractiveCheckmate && !hasScriptedContinuation && result === null && (isResponding || opponentReply) ? (
           <p className="mt-3 rounded-2xl bg-amber-50 px-4 py-3 text-sm font-bold text-amber-950" aria-live="polite">
             {isResponding
               ? 'Opponent is replying…'
-              : `${sideToMove === 'White' ? 'Black' : 'White'} replied ${opponentReply}. ${isInteractiveCheckmate ? 'Continue toward checkmate.' : activeSolutionLine && nextSolutionPly === activeSolutionLine.length - 1 && solutionEndsInMate ? 'Finish the mate.' : 'Continue the combination.'}`}
+              : `${sideToMove === 'White' ? 'Black' : 'White'} replied ${opponentReply}. Continue toward checkmate.`}
           </p>
         ) : null}
 
