@@ -11,41 +11,53 @@ const Heading = featured ? 'h3' : 'h2'
 const count = collection.puzzles.length
 ---
 
-<div class="group relative h-full">
-  <a
-    href={`/puzzles/${collection.slug}`}
-    class="relative flex h-full flex-col rounded-2xl border border-stone-200 bg-white p-4 shadow-sm transition hover:border-amber-300 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-800 sm:p-5"
-  >
-    <div class="min-w-0 pr-12">
-      <Heading class="text-xl font-bold leading-tight tracking-[-0.02em] text-stone-950 sm:text-2xl">{collection.title}</Heading>
-      {(collection.author || collection.subtitle) && (
-        <p class="mt-1 text-sm font-semibold leading-snug text-stone-600">
-          {[collection.author, collection.subtitle].filter(Boolean).join(' · ')}
-        </p>
-      )}
-    </div>
-    {featured && (
-      <span class="absolute right-3 top-3 grid size-11 place-items-center rounded-full bg-amber-100 text-amber-900 group-has-[button:not([hidden])]:hidden sm:right-4 sm:top-4" aria-hidden="true">
-        <svg viewBox="0 0 24 24" class="size-5 fill-none stroke-current" stroke-width="2.5">
-          <path d="M5 12h14m-5-5 5 5-5 5" stroke-linecap="round" stroke-linejoin="round"></path>
-        </svg>
-      </span>
+<puzzle-collection-card
+  data-progress-collection={collection.slug}
+  class="group relative flex h-full flex-col rounded-2xl border border-stone-200 bg-white p-4 shadow-sm transition hover:border-amber-300 hover:shadow-md sm:p-5"
+>
+  <div class="min-w-0 pr-12">
+    <Heading class="text-xl font-bold leading-tight tracking-[-0.02em] text-stone-950 sm:text-2xl">
+      <a
+        href={`/puzzles/${collection.slug}`}
+        class="after:absolute after:inset-0 after:rounded-2xl focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-amber-800"
+      >{collection.title}</a>
+    </Heading>
+    {(collection.author || collection.subtitle) && (
+      <p class="mt-1 text-sm font-semibold leading-snug text-stone-600">
+        {[collection.author, collection.subtitle].filter(Boolean).join(' · ')}
+      </p>
     )}
-    {collection.description && <p class="mt-2 text-sm text-stone-600">{collection.description}</p>}
-    <p class="mt-auto pt-3 text-sm font-bold text-stone-600">
+  </div>
+  {featured && (
+    <span class="pointer-events-none absolute right-3 top-3 grid size-11 place-items-center rounded-full bg-amber-100 text-amber-900 group-has-[button:not([hidden])]:hidden sm:right-4 sm:top-4" aria-hidden="true">
+      <svg viewBox="0 0 24 24" class="size-5 fill-none stroke-current" stroke-width="2.5">
+        <path d="M5 12h14m-5-5 5 5-5 5" stroke-linecap="round" stroke-linejoin="round"></path>
+      </svg>
+    </span>
+  )}
+  {collection.description && <p class="mt-2 text-sm text-stone-600">{collection.description}</p>}
+  <div class="mt-auto flex flex-wrap items-center justify-between gap-x-3 pt-3 text-sm font-bold text-stone-600">
+    <p data-collection-count>
       {count.toLocaleString('en-US')} {count === 1 ? 'puzzle' : 'puzzles'}
     </p>
-  </a>
+    <p hidden data-collection-solved></p>
+    <a
+      hidden
+      data-collection-resume
+      aria-label={`Resume ${[collection.title, collection.subtitle].filter(Boolean).join(' · ')}`}
+      class="relative z-10 inline-flex min-h-11 items-center rounded-lg px-2 text-amber-900 underline decoration-amber-300 decoration-2 underline-offset-4 hover:text-amber-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-800"
+    >Resume</a>
+  </div>
   <button
     hidden
     type="button"
     data-favorite={collection.slug}
     aria-label={`Favorite ${collection.title}${collection.subtitle ? ` · ${collection.subtitle}` : ''}`}
     aria-pressed="false"
-    class="absolute right-3 top-3 grid size-11 cursor-pointer place-items-center rounded-full border border-stone-200 bg-white text-stone-600 transition hover:border-amber-400 hover:bg-amber-50 hover:text-amber-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-800 aria-pressed:border-amber-300 aria-pressed:bg-amber-100 aria-pressed:text-amber-900 aria-pressed:[&_svg]:fill-current sm:right-4 sm:top-4"
+    class="absolute right-3 top-3 z-10 grid size-11 cursor-pointer place-items-center rounded-full border border-stone-200 bg-white text-stone-600 transition hover:border-amber-400 hover:bg-amber-50 hover:text-amber-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-800 aria-pressed:border-amber-300 aria-pressed:bg-amber-100 aria-pressed:text-amber-900 aria-pressed:[&_svg]:fill-current sm:right-4 sm:top-4"
   >
     <svg viewBox="0 0 24 24" aria-hidden="true" class="size-5 fill-none stroke-current" stroke-width="1.8">
       <path d="m12 3 2.8 5.8 6.4.9-4.6 4.5 1.1 6.3-5.7-3-5.7 3 1.1-6.3-4.6-4.5 6.4-.9L12 3Z" stroke-linejoin="round" />
     </svg>
   </button>
-</div>
+</puzzle-collection-card>

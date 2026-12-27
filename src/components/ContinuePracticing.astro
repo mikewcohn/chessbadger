@@ -20,7 +20,12 @@ const { class: spacing = 'mb-5' } = Astro.props
 </section>
 
 <script>
-  import { findContinuePuzzle, loadResumeCatalog, type ResumeProgress } from '../lib/continuePracticing'
+  import {
+    loadResumeCatalog,
+    summarizePractice,
+    type CollectionPracticeProgress,
+    type ResumeProgress,
+  } from '../lib/continuePracticing'
   import { getCachedPracticeAttempts } from '../lib/practiceClient'
 
   const banner = document.querySelector<HTMLElement>('#continue-practicing')
@@ -30,6 +35,35 @@ const { class: spacing = 'mb-5' } = Astro.props
 
   if (banner && collectionLabel && puzzleLabel && link) {
     let request: AbortController | undefined
+    let summaries = new Map<string, CollectionPracticeProgress>()
+    const formatter = new Intl.NumberFormat('en-US')
+
+    class PuzzleCollectionCard extends HTMLElement {
+      connectedCallback() {
+        this.render()
+      }
+
+      render() {
+        const progress = summaries.get(this.dataset.progressCollection ?? '')
+        const count = this.querySelector<HTMLElement>('[data-collection-count]')
+        const solved = this.querySelector<HTMLElement>('[data-collection-solved]')
+        const resume = this.querySelector<HTMLAnchorElement>('[data-collection-resume]')
+        if (!count || !solved || !resume) return
+
+        count.hidden = Boolean(progress)
+        solved.hidden = !progress
+        solved.textContent = progress ? `${formatter.format(progress.solved)} of ${formatter.format(progress.total)} solved` : ''
+        resume.hidden = !progress?.next
+        if (progress?.next) resume.href = progress.next.href
+        else resume.removeAttribute('href')
+      }
+    }
+    customElements.define('puzzle-collection-card', PuzzleCollectionCard)
+
+    const renderCards = (progress: Map<string, CollectionPracticeProgress>) => {
+      summaries = progress
+      for (const card of document.querySelectorAll<PuzzleCollectionCard>('puzzle-collection-card')) card.render()
+    }
 
     const refresh = async () => {
       request?.abort()
@@ -43,6 +77,7 @@ const { class: spacing = 'mb-5' } = Astro.props
       const cachedAttempts = getCachedPracticeAttempts()
       if (!progress?.latestAttempt && cachedAttempts.length === 0) {
         banner.hidden = true
+        renderCards(new Map())
         return
       }
 
@@ -50,10 +85,12 @@ const { class: spacing = 'mb-5' } = Astro.props
       if (controller.signal.aborted) return
       if (!catalog) {
         banner.hidden = true
+        renderCards(new Map())
         return
       }
 
-      const next = findContinuePuzzle(catalog, progress ?? { latestAttempt: null, solvedPuzzleIds: [] }, cachedAttempts)
+      const { next, summaries } = summarizePractice(catalog, progress ?? { latestAttempt: null, solvedPuzzleIds: [] }, cachedAttempts)
+      renderCards(summaries)
       banner.hidden = !next
       if (!next) return
 
@@ -65,6 +102,9 @@ const { class: spacing = 'mb-5' } = Astro.props
     void refresh()
     window.addEventListener('pageshow', (event) => {
       if (event.persisted) void refresh()
+    })
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') void refresh()
     })
     window.addEventListener('pagehide', () => request?.abort())
   }

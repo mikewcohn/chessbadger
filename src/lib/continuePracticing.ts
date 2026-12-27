@@ -5,8 +5,11 @@ export type ResumeCollection = Pick<PuzzleCollection, 'slug' | 'title'> & {
   sections: { slug: string; title: string; puzzles: { id: string; title: string }[] }[]
 }
 
+type ResumeAttempt = Pick<PracticeAttemptSummary, 'puzzleId' | 'checkedAt'>
+
 export type ResumeProgress = {
-  latestAttempt: Pick<PracticeAttemptSummary, 'puzzleId' | 'checkedAt'> | null
+  latestAttempt: ResumeAttempt | null
+  latestAttemptsByCollection?: Record<string, ResumeAttempt>
   solvedPuzzleIds: string[]
 }
 
@@ -25,45 +28,67 @@ export function loadResumeCatalog() {
   return resumeCatalogRequest
 }
 
-export function findContinuePuzzle(
+type ResumePuzzle = {
+  href: string
+  collectionTitle: string
+  sectionTitle: string
+  puzzleTitle: string
+}
+
+export type CollectionPracticeProgress = {
+  solved: number
+  total: number
+  next: ResumePuzzle | null
+}
+
+const attemptTime = (attempt: ResumeAttempt) => Date.parse(attempt.checkedAt ?? '') || 0
+
+export function summarizePractice(
   collections: ResumeCollection[],
   progress: ResumeProgress,
   cachedAttempts: PracticeAttemptSummary[],
 ) {
   const solved = new Set(progress.solvedPuzzleIds)
-  const puzzleIds = new Set(collections.flatMap(({ sections }) =>
-    sections.flatMap(({ puzzles }) => puzzles.map(({ id }) => id)),
+  const catalog = collections.map(({ slug, title, sections }) => ({
+    slug, title, puzzles: sections.flatMap((section) => section.puzzles.map((puzzle) => ({ section, puzzle }))),
+  }))
+  const collectionByPuzzle = new Map(catalog.flatMap(({ slug, puzzles }) =>
+    puzzles.map(({ puzzle }) => [puzzle.id, slug] as const),
   ))
+  const latestByCollection = new Map(Object.entries(progress.latestAttemptsByCollection ?? {}))
   let latest = progress.latestAttempt
-  let latestTime = Date.parse(latest?.checkedAt ?? '') || 0
-  for (const attempt of cachedAttempts) {
-    if (!puzzleIds.has(attempt.puzzleId)) continue
-    if (attempt.result === 'correct') solved.add(attempt.puzzleId)
-    const time = Date.parse(attempt.checkedAt ?? '') || 0
-    if (!latest || time >= latestTime) {
-      latest = attempt
-      latestTime = time
-    }
+  if (latest) {
+    const slug = collectionByPuzzle.get(latest.puzzleId)
+    if (slug && !latestByCollection.has(slug)) latestByCollection.set(slug, latest)
   }
-  if (!latest) return null
+  for (const attempt of cachedAttempts) {
+    const slug = collectionByPuzzle.get(attempt.puzzleId)
+    if (!slug) continue
+    if (attempt.result === 'correct') solved.add(attempt.puzzleId)
+    if (!latest || attemptTime(attempt) >= attemptTime(latest)) latest = attempt
+    const previous = latestByCollection.get(slug)
+    if (!previous || attemptTime(attempt) >= attemptTime(previous)) latestByCollection.set(slug, attempt)
+  }
 
-  for (const collection of collections) {
-    const puzzles = collection.sections.flatMap((section) =>
-      section.puzzles.map((puzzle) => ({ section, puzzle })),
-    )
-    const index = puzzles.findIndex(({ puzzle }) => puzzle.id === latest.puzzleId)
+  const summaries = new Map<string, CollectionPracticeProgress>()
+  for (const { slug, title, puzzles } of catalog) {
+    const attempt = latestByCollection.get(slug)
+    const index = attempt ? puzzles.findIndex(({ puzzle }) => puzzle.id === attempt.puzzleId) : -1
     if (index < 0) continue
 
     const next = puzzles.slice(index).find(({ puzzle }) => !solved.has(puzzle.id))
       ?? puzzles.slice(0, index).find(({ puzzle }) => !solved.has(puzzle.id))
-    if (!next) return null
-
-    return {
-      href: `/puzzles/${collection.slug}/${next.section.slug}/puzzle/${next.puzzle.id}`,
-      collectionTitle: collection.title,
-      sectionTitle: next.section.title,
-      puzzleTitle: next.puzzle.title,
-    }
+    summaries.set(slug, {
+      solved: puzzles.filter(({ puzzle }) => solved.has(puzzle.id)).length,
+      total: puzzles.length,
+      next: next ? {
+        href: `/puzzles/${slug}/${next.section.slug}/puzzle/${next.puzzle.id}`,
+        collectionTitle: title,
+        sectionTitle: next.section.title,
+        puzzleTitle: next.puzzle.title,
+      } : null,
+    })
   }
-  return null
+  const latestCollection = latest ? collectionByPuzzle.get(latest.puzzleId) : undefined
+  return { summaries, next: latestCollection ? summaries.get(latestCollection)?.next ?? null : null }
 }
