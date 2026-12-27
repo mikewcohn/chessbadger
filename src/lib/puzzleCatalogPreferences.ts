@@ -8,14 +8,14 @@ export type CatalogPreferences = {
   favorites: string[]
   favoritesOnly: boolean
   inProgressOnly: boolean
+  completedOnly: boolean
 }
 
 export type AccountCatalogPreferences = { account: string | null; preferences: CatalogPreferences | null }
 
-export type CatalogFilterChange = { kind: 'filter' } & (
-  | { favoritesOnly: boolean; inProgressOnly?: boolean }
-  | { favoritesOnly?: boolean; inProgressOnly: boolean }
-)
+export type CatalogFilterChange = { kind: 'filter' } &
+  Partial<Pick<CatalogPreferences, 'favoritesOnly' | 'inProgressOnly' | 'completedOnly'>> &
+  ({ favoritesOnly: boolean } | { inProgressOnly: boolean } | { completedOnly: boolean })
 
 export type CatalogPreferenceChange =
   | { kind: 'sort'; sort: CatalogSort }

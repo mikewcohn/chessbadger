@@ -7,6 +7,7 @@ type PreferenceRow = {
   favorites_json: string
   favorites_only: number
   in_progress_only: number
+  completed_only: number
 }
 
 type PreferenceBody = {
@@ -18,11 +19,12 @@ type PreferenceBody = {
   favorite?: unknown
   favoritesOnly?: unknown
   inProgressOnly?: unknown
+  completedOnly?: unknown
 }
 
 const loadPreferences = async (env: PracticeEnv, playerId: string) => {
   const row = await env.DB.prepare(`
-    SELECT sort_mode, favorites_json, favorites_only, in_progress_only
+    SELECT sort_mode, favorites_json, favorites_only, in_progress_only, completed_only
     FROM player_catalog_preferences
     WHERE player_id = ?
   `).bind(playerId).first<PreferenceRow>()
@@ -31,6 +33,7 @@ const loadPreferences = async (env: PracticeEnv, playerId: string) => {
     favorites: JSON.parse(row.favorites_json) as string[],
     favoritesOnly: row.favorites_only === 1,
     inProgressOnly: row.in_progress_only === 1,
+    completedOnly: row.completed_only === 1,
   } : null
 }
 
@@ -53,36 +56,40 @@ export const onRequestPut = async ({ request, env }: FunctionContext) => {
   }
   if (body.account !== player.slug) return json({ error: 'The signed-in player changed.' }, 409)
 
-  const { favoritesOnly, inProgressOnly } = body
-  const validFilters = (favoritesOnly === undefined || typeof favoritesOnly === 'boolean') &&
-    (inProgressOnly === undefined || typeof inProgressOnly === 'boolean')
+  const { favoritesOnly, inProgressOnly, completedOnly } = body
+  const filters = [favoritesOnly, inProgressOnly, completedOnly]
+  const validFilters = filters.every((value) => value === undefined || typeof value === 'boolean') &&
+    !(inProgressOnly && completedOnly)
 
   if (body.kind === 'initialize' && isCatalogSort(body.sort) &&
       validFilters &&
       Array.isArray(body.favorites) && body.favorites.length <= 500 && body.favorites.every(isCollectionSlug)) {
     await env.DB.prepare(`
-      INSERT INTO player_catalog_preferences (player_id, sort_mode, favorites_json, favorites_only, in_progress_only)
+      INSERT INTO player_catalog_preferences (
+        player_id, sort_mode, favorites_json, favorites_only, in_progress_only, completed_only
+      )
       VALUES (?, ?, (
         SELECT json_group_array(slug)
         FROM puzzle_collections
         WHERE slug IN (SELECT value FROM json_each(?))
-      ), ?, ?)
+      ), ?, ?, ?)
       ON CONFLICT (player_id) DO NOTHING
-    `).bind(player.id, body.sort, JSON.stringify(body.favorites), Number(favoritesOnly === true), Number(inProgressOnly === true)).run()
+    `).bind(player.id, body.sort, JSON.stringify(body.favorites), ...filters.map((value) => Number(value === true))).run()
   } else if (body.kind === 'sort' && isCatalogSort(body.sort)) {
     await env.DB.prepare(`
       INSERT INTO player_catalog_preferences (player_id, sort_mode)
       VALUES (?, ?)
       ON CONFLICT (player_id) DO UPDATE SET sort_mode = excluded.sort_mode
     `).bind(player.id, body.sort).run()
-  } else if (body.kind === 'filter' && validFilters && (favoritesOnly !== undefined || inProgressOnly !== undefined)) {
+  } else if (body.kind === 'filter' && validFilters && filters.some((value) => value !== undefined)) {
     await env.DB.prepare(`
-      INSERT INTO player_catalog_preferences (player_id, favorites_only, in_progress_only)
-      VALUES (?1, COALESCE(?2, 0), COALESCE(?3, 0))
+      INSERT INTO player_catalog_preferences (player_id, favorites_only, in_progress_only, completed_only)
+      VALUES (?1, COALESCE(?2, 0), COALESCE(?3, 0), COALESCE(?4, 0))
       ON CONFLICT (player_id) DO UPDATE SET
         favorites_only = COALESCE(?2, player_catalog_preferences.favorites_only),
-        in_progress_only = COALESCE(?3, player_catalog_preferences.in_progress_only)
-    `).bind(player.id, favoritesOnly === undefined ? null : Number(favoritesOnly), inProgressOnly === undefined ? null : Number(inProgressOnly)).run()
+        in_progress_only = CASE WHEN ?4 = 1 THEN 0 ELSE COALESCE(?3, player_catalog_preferences.in_progress_only) END,
+        completed_only = CASE WHEN ?3 = 1 THEN 0 ELSE COALESCE(?4, player_catalog_preferences.completed_only) END
+    `).bind(player.id, ...filters.map((value) => value === undefined ? null : Number(value))).run()
   } else if (body.kind === 'favorite' && isCollectionSlug(body.slug) && typeof body.favorite === 'boolean') {
     const collection = await env.DB.prepare('SELECT slug FROM puzzle_collections WHERE slug = ?')
       .bind(body.slug).first<{ slug: string }>()

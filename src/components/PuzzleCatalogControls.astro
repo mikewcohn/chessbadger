@@ -21,6 +21,12 @@ const filterClass = 'inline-flex min-h-11 cursor-pointer items-center gap-2 roun
           </svg>
           In progress
         </button>
+        <button type="button" data-completed-filter aria-controls="puzzle-cards" aria-pressed="false" class={filterClass}>
+          <svg viewBox="0 0 24 24" aria-hidden="true" class="size-4 fill-none stroke-current" stroke-width="1.8">
+            <path d="m5 12 4 4L19 6" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+          Completed
+        </button>
       </div>
       <PuzzleCatalogSort id="puzzle-catalog-sort" />
     </div>
@@ -58,6 +64,7 @@ const filterClass = 'inline-flex min-h-11 cursor-pointer items-center gap-2 roun
     type CatalogPreferences,
   } from '../lib/puzzleCatalogPreferences'
   import {
+    completedOnlyKey,
     favoritesKey,
     favoritesOnlyKey,
     guestPreferences,
@@ -74,6 +81,7 @@ const filterClass = 'inline-flex min-h-11 cursor-pointer items-center gap-2 roun
   const grid = document.querySelector<HTMLElement>('#puzzle-cards')
   const filter = controls?.querySelector<HTMLButtonElement>('[data-favorites-filter]')
   const progressFilter = controls?.querySelector<HTMLButtonElement>('[data-progress-filter]')
+  const completedFilter = controls?.querySelector<HTMLButtonElement>('[data-completed-filter]')
   const progressSource = document.querySelector<HTMLElement>('#continue-practicing')
   const select = controls?.querySelector<HTMLSelectElement>('#puzzle-catalog-sort')
   const filterSummary = document.querySelector<HTMLElement>('[data-filter-summary]')
@@ -84,7 +92,7 @@ const filterClass = 'inline-flex min-h-11 cursor-pointer items-center gap-2 roun
   const syncMessage = syncError?.querySelector('[data-preferences-message]')
   const retry = syncError?.querySelector<HTMLButtonElement>('[data-preferences-retry]')
 
-  if (controls && grid && filter && progressFilter && select && filterSummary && filterCount && showAll && empty && syncError && syncMessage && retry) {
+  if (controls && grid && filter && progressFilter && completedFilter && select && filterSummary && filterCount && showAll && empty && syncError && syncMessage && retry) {
     const cards = Array.from(grid.querySelectorAll<HTMLElement>('[data-collection]')).flatMap((card) => {
       const star = card.querySelector<HTMLButtonElement>('[data-favorite]')
       const progressCard = card.querySelector('puzzle-collection-card')
@@ -94,6 +102,7 @@ const filterClass = 'inline-flex min-h-11 cursor-pointer items-center gap-2 roun
     let favorites = new Set<string>()
     let favoritesOnly = false
     let inProgressOnly = false
+    let completedOnly = false
     let sort = readCatalogSort(null)
     let lastPracticed = new Map<string, number>()
     let request: AbortController | undefined
@@ -107,22 +116,27 @@ const filterClass = 'inline-flex min-h-11 cursor-pointer items-center gap-2 roun
       select.value = sort
       filter.setAttribute('aria-pressed', String(favoritesOnly))
       progressFilter.setAttribute('aria-pressed', String(inProgressOnly))
+      completedFilter.setAttribute('aria-pressed', String(completedOnly))
+      const practiceAttribute = completedOnly ? 'data-collection-completed'
+        : inProgressOnly ? 'data-collection-in-progress' : null
       let visible = 0
       for (const [index, { card, star, progressCard, slug }] of orderCatalog(cards, sort, lastPracticed).entries()) {
         const favorite = favorites.has(slug)
         star.setAttribute('aria-pressed', String(favorite))
-        card.hidden = (favoritesOnly && !favorite) || (inProgressOnly && !progressCard.hasAttribute('data-collection-in-progress'))
+        card.hidden = (favoritesOnly && !favorite) || Boolean(practiceAttribute && !progressCard.hasAttribute(practiceAttribute))
         if (!card.hidden) visible++
         if (grid.children[index] !== card) grid.insertBefore(card, grid.children[index] ?? null)
       }
-      const filtered = favoritesOnly || inProgressOnly
+      const filtered = favoritesOnly || Boolean(practiceAttribute)
       const progressStatus = progressSource?.dataset.collectionProgress
-      const progressPending = inProgressOnly && progressStatus !== 'ready'
+      const progressPending = Boolean(practiceAttribute) && progressStatus !== 'ready'
       let message = ''
       if (progressPending) {
         message = progressStatus === 'unavailable' ? 'Could not load practice progress.' : 'Loading practice progress…'
       } else if (filtered && visible === 0) {
-        if (inProgressOnly) {
+        if (completedOnly) {
+          message = favoritesOnly ? 'None of your favorites are completed.' : 'No completed collections yet.'
+        } else if (inProgressOnly) {
           message = favoritesOnly ? 'None of your favorites are in progress.' : 'No collections in progress yet.'
         } else {
           message = 'No favorites yet. Show all collections to find ones to star.'
@@ -156,6 +170,7 @@ const filterClass = 'inline-flex min-h-11 cursor-pointer items-center gap-2 roun
       favorites = new Set(preferences.favorites)
       favoritesOnly = preferences.favoritesOnly === true
       inProgressOnly = preferences.inProgressOnly === true
+      completedOnly = preferences.completedOnly === true && !inProgressOnly
       const changedSort = sort !== preferences.sort
       sort = preferences.sort
       render()
@@ -204,7 +219,7 @@ const filterClass = 'inline-flex min-h-11 cursor-pointer items-center gap-2 roun
             preferenceRevision++
             controls.hidden = true
             for (const { star } of cards) star.hidden = true
-            setPreferences({ sort: 'title', favorites: [], favoritesOnly: false, inProgressOnly: false })
+            setPreferences({ sort: 'title', favorites: [], favoritesOnly: false, inProgressOnly: false, completedOnly: false })
             await restorePreferences()
             return
           }
@@ -232,6 +247,7 @@ const filterClass = 'inline-flex min-h-11 cursor-pointer items-center gap-2 roun
       } else if (change.kind === 'filter') {
         if (change.favoritesOnly !== undefined) savePreference(favoritesOnlyKey, String(change.favoritesOnly))
         if (change.inProgressOnly !== undefined) savePreference(inProgressOnlyKey, String(change.inProgressOnly))
+        if (change.completedOnly !== undefined) savePreference(completedOnlyKey, String(change.completedOnly))
       } else {
         savePreference(sortKey, change.sort)
       }
@@ -250,16 +266,22 @@ const filterClass = 'inline-flex min-h-11 cursor-pointer items-center gap-2 roun
     const setFilters = (change: CatalogFilterChange) => {
       favoritesOnly = change.favoritesOnly ?? favoritesOnly
       inProgressOnly = change.inProgressOnly ?? inProgressOnly
+      completedOnly = change.completedOnly ?? completedOnly
       saveChange(change)
       render()
     }
     filter.addEventListener('click', () => setFilters({ kind: 'filter', favoritesOnly: !favoritesOnly }))
     progressFilter.addEventListener('click', () => {
-      setFilters({ kind: 'filter', inProgressOnly: !inProgressOnly })
+      if (inProgressOnly) setFilters({ kind: 'filter', inProgressOnly: false })
+      else setFilters({ kind: 'filter', inProgressOnly: true, completedOnly: false })
+    })
+    completedFilter.addEventListener('click', () => {
+      if (completedOnly) setFilters({ kind: 'filter', completedOnly: false })
+      else setFilters({ kind: 'filter', completedOnly: true, inProgressOnly: false })
     })
     showAll.addEventListener('click', () => {
-      const focusTarget = favoritesOnly ? filter : progressFilter
-      setFilters({ kind: 'filter', favoritesOnly: false, inProgressOnly: false })
+      const focusTarget = favoritesOnly ? filter : completedOnly ? completedFilter : progressFilter
+      setFilters({ kind: 'filter', favoritesOnly: false, inProgressOnly: false, completedOnly: false })
       focusTarget.focus()
     })
     select.addEventListener('change', () => {
@@ -274,10 +296,10 @@ const filterClass = 'inline-flex min-h-11 cursor-pointer items-center gap-2 roun
       else void restorePreferences()
     })
     document.addEventListener('collection-progress-updated', () => {
-      if (inProgressOnly) render()
+      if (inProgressOnly || completedOnly) render()
     })
     window.addEventListener('storage', (event) => {
-      if (account === null && [favoritesKey, favoritesOnlyKey, inProgressOnlyKey, sortKey, null].includes(event.key)) {
+      if (account === null && [favoritesKey, favoritesOnlyKey, inProgressOnlyKey, completedOnlyKey, sortKey, null].includes(event.key)) {
         if (setPreferences(guestPreferences())) void refreshPractice()
       }
     })
