@@ -26,12 +26,19 @@ const featuredCollections = ['checkmate-patterns', 'chess-steps-2', 'must-know-c
     </div>
 
     <p hidden data-home-favorite-error role="status" class="mt-4 text-sm font-semibold text-amber-900"></p>
-    <div id="home-featured-puzzles" class="mt-8 grid gap-4 lg:grid-cols-3">
-      {featuredCollections.map((collection) => (
-        <PuzzleCollectionCard collection={collection} featured />
-      ))}
-    </div>
     <div hidden id="home-favorite-puzzles" class="mt-8 grid gap-4 lg:grid-cols-3"></div>
+    <div id="home-featured-puzzles" class="mt-8">
+      <h2 hidden id="home-featured-heading" class="mb-4 text-2xl font-bold tracking-tight text-stone-950">
+        Featured collections
+      </h2>
+      <div class="grid gap-4 lg:grid-cols-3">
+        {featuredCollections.map((collection) => (
+          <div data-home-featured={collection.slug}>
+            <PuzzleCollectionCard collection={collection} featured />
+          </div>
+        ))}
+      </div>
+    </div>
     {puzzleCards.map((collection) => (
       <template data-home-favorite={collection.slug}>
         <PuzzleCollectionCard collection={collection} featured />
@@ -52,12 +59,14 @@ const featuredCollections = ['checkmate-patterns', 'chess-steps-2', 'must-know-c
   const heading = section?.querySelector('#practice-heading')
   const intro = section?.querySelector<HTMLElement>('#featured-puzzle-intro')
   const featured = section?.querySelector<HTMLElement>('#home-featured-puzzles')
+  const featuredHeading = featured?.querySelector<HTMLElement>('#home-featured-heading')
   const favorites = section?.querySelector<HTMLElement>('#home-favorite-puzzles')
   const error = section?.querySelector<HTMLElement>('[data-home-favorite-error]')
 
-  if (section && heading && intro && featured && favorites && error) {
+  if (section && heading && intro && featured && featuredHeading && favorites && error) {
     const templates = Array.from(section.querySelectorAll<HTMLTemplateElement>('template[data-home-favorite]'))
     const visibleSlugs = templates.map((template) => template.dataset.homeFavorite!)
+    const featuredCards = Array.from(featured.querySelectorAll<HTMLElement>('[data-home-featured]'))
     const defaultHeading = heading.textContent
     let request: AbortController | undefined
     let currentFavorites = ''
@@ -65,8 +74,7 @@ const featuredCollections = ['checkmate-patterns', 'chess-steps-2', 'must-know-c
     let saving = false
 
     const stars = () => Array.from(section.querySelectorAll<HTMLButtonElement>('button[data-favorite]'))
-    const activeStars = () => (favorites.hidden ? featured : favorites)
-      .querySelectorAll<HTMLButtonElement>('button[data-favorite]')
+    const activeStars = () => stars().filter((star) => !star.closest('[hidden]'))
 
     const showError = (message: string) => {
       error.textContent = message
@@ -82,7 +90,9 @@ const featuredCollections = ['checkmate-patterns', 'chess-steps-2', 'must-know-c
         const showFavorites = cards.length > 0
         favorites.replaceChildren(...cards.map((template) => template.content.cloneNode(true)))
         favorites.hidden = !showFavorites
-        featured.hidden = showFavorites
+        for (const card of featuredCards) card.hidden = slugs.has(card.dataset.homeFeatured!)
+        featured.hidden = featuredCards.every((card) => card.hidden)
+        featuredHeading.hidden = !showFavorites
         intro.hidden = showFavorites
         heading.textContent = showFavorites ? 'Your favorite collections' : defaultHeading
       }
@@ -112,7 +122,7 @@ const featuredCollections = ['checkmate-patterns', 'chess-steps-2', 'must-know-c
 
       request?.abort()
       const favorite = star.getAttribute('aria-pressed') !== 'true'
-      const index = Array.from(activeStars()).indexOf(star)
+      const index = activeStars().indexOf(star)
       let refreshAccount = false
       saving = true
       showError('')
@@ -136,7 +146,7 @@ const featuredCollections = ['checkmate-patterns', 'chess-steps-2', 'must-know-c
         const moveFocus = document.activeElement === star
         render()
         if (moveFocus) {
-          const buttons = Array.from(activeStars())
+          const buttons = activeStars()
           const next = buttons.find((button) => button.dataset.favorite === slug)
             ?? buttons[Math.min(index, buttons.length - 1)]
           next?.focus()
