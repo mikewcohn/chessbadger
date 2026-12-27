@@ -45,6 +45,7 @@ const { class: spacing = 'mb-5' } = Astro.props
 
       render() {
         const progress = summaries.get(this.dataset.progressCollection ?? '')
+        this.toggleAttribute('data-collection-in-progress', Boolean(progress?.next))
         const count = this.querySelector<HTMLElement>('[data-collection-count]')
         const solved = this.querySelector<HTMLElement>('[data-collection-solved]')
         const resume = this.querySelector<HTMLAnchorElement>('[data-collection-resume]')
@@ -60,9 +61,11 @@ const { class: spacing = 'mb-5' } = Astro.props
     }
     customElements.define('puzzle-collection-card', PuzzleCollectionCard)
 
-    const renderCards = (progress: Map<string, CollectionPracticeProgress>) => {
+    const renderCards = (progress: Map<string, CollectionPracticeProgress>, available = true) => {
       summaries = progress
       for (const card of document.querySelectorAll<PuzzleCollectionCard>('puzzle-collection-card')) card.render()
+      banner.dataset.collectionProgress = available ? 'ready' : 'unavailable'
+      document.dispatchEvent(new Event('collection-progress-updated'))
     }
 
     const refresh = async () => {
@@ -77,7 +80,7 @@ const { class: spacing = 'mb-5' } = Astro.props
       const cachedAttempts = getCachedPracticeAttempts()
       if (!progress?.latestAttempt && cachedAttempts.length === 0) {
         banner.hidden = true
-        renderCards(new Map())
+        renderCards(new Map(), Boolean(progress))
         return
       }
 
@@ -85,7 +88,7 @@ const { class: spacing = 'mb-5' } = Astro.props
       if (controller.signal.aborted) return
       if (!catalog) {
         banner.hidden = true
-        renderCards(new Map())
+        renderCards(new Map(), false)
         return
       }
 

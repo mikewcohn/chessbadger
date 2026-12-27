@@ -1,22 +1,27 @@
 ---
 import PuzzleCatalogSort from './PuzzleCatalogSort.astro'
+
+const filterClass = 'inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-stone-300 bg-white px-3 text-sm font-bold text-stone-800 transition hover:border-amber-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-800 aria-pressed:border-amber-700 aria-pressed:bg-amber-100 aria-pressed:text-amber-950'
 ---
 
 <div id="puzzle-catalog">
   <div hidden data-catalog-controls class="mb-4">
     <div class="flex flex-wrap items-center justify-between gap-3">
-      <button
-        type="button"
-        data-favorites-filter
-        aria-controls="puzzle-cards"
-        aria-pressed="false"
-        class="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-stone-300 bg-white px-3 text-sm font-bold text-stone-800 transition hover:border-amber-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-800 aria-pressed:border-amber-700 aria-pressed:bg-amber-100 aria-pressed:text-amber-950"
-      >
-        <svg viewBox="0 0 24 24" aria-hidden="true" class="size-4 fill-none stroke-current" stroke-width="1.8">
-          <path d="m12 3 2.8 5.8 6.4.9-4.6 4.5 1.1 6.3-5.7-3-5.7 3 1.1-6.3-4.6-4.5 6.4-.9L12 3Z" stroke-linejoin="round" />
-        </svg>
-        Favorites
-      </button>
+      <div class="flex flex-wrap gap-2">
+        <button type="button" data-favorites-filter aria-controls="puzzle-cards" aria-pressed="false" class={filterClass}>
+          <svg viewBox="0 0 24 24" aria-hidden="true" class="size-4 fill-none stroke-current" stroke-width="1.8">
+            <path d="m12 3 2.8 5.8 6.4.9-4.6 4.5 1.1 6.3-5.7-3-5.7 3 1.1-6.3-4.6-4.5 6.4-.9L12 3Z" stroke-linejoin="round" />
+          </svg>
+          Favorites
+        </button>
+        <button type="button" data-progress-filter aria-controls="puzzle-cards" aria-pressed="false" class={filterClass}>
+          <svg viewBox="0 0 24 24" aria-hidden="true" class="size-4 fill-none stroke-current" stroke-width="1.8">
+            <circle cx="12" cy="12" r="8.5" />
+            <path d="M12 7.5v5l3 1.5" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+          In progress
+        </button>
+      </div>
       <PuzzleCatalogSort id="puzzle-catalog-sort" />
     </div>
   </div>
@@ -37,9 +42,7 @@ import PuzzleCatalogSort from './PuzzleCatalogSort.astro'
       Show all
     </button>
   </div>
-  <p hidden data-favorites-empty class="rounded-2xl border border-stone-200 bg-white p-5 text-stone-600" role="status">
-    No favorites yet. Show all collections to find ones to star.
-  </p>
+  <p hidden data-filter-empty class="rounded-2xl border border-stone-200 bg-white p-5 text-stone-600" role="status"></p>
   <div id="puzzle-cards" class="grid gap-4 md:grid-cols-2">
     <slot />
   </div>
@@ -68,23 +71,27 @@ import PuzzleCatalogSort from './PuzzleCatalogSort.astro'
   const controls = document.querySelector<HTMLElement>('[data-catalog-controls]')
   const grid = document.querySelector<HTMLElement>('#puzzle-cards')
   const filter = controls?.querySelector<HTMLButtonElement>('[data-favorites-filter]')
+  const progressFilter = controls?.querySelector<HTMLButtonElement>('[data-progress-filter]')
+  const progressSource = document.querySelector<HTMLElement>('#continue-practicing')
   const select = controls?.querySelector<HTMLSelectElement>('#puzzle-catalog-sort')
   const filterSummary = document.querySelector<HTMLElement>('[data-filter-summary]')
   const filterCount = filterSummary?.querySelector('[data-filter-count]')
   const showAll = filterSummary?.querySelector<HTMLButtonElement>('[data-show-all]')
-  const empty = document.querySelector<HTMLElement>('[data-favorites-empty]')
+  const empty = document.querySelector<HTMLElement>('[data-filter-empty]')
   const syncError = document.querySelector<HTMLElement>('[data-preferences-error]')
   const syncMessage = syncError?.querySelector('[data-preferences-message]')
   const retry = syncError?.querySelector<HTMLButtonElement>('[data-preferences-retry]')
 
-  if (controls && grid && filter && select && filterSummary && filterCount && showAll && empty && syncError && syncMessage && retry) {
+  if (controls && grid && filter && progressFilter && select && filterSummary && filterCount && showAll && empty && syncError && syncMessage && retry) {
     const cards = Array.from(grid.querySelectorAll<HTMLElement>('[data-collection]')).flatMap((card) => {
       const star = card.querySelector<HTMLButtonElement>('[data-favorite]')
+      const progressCard = card.querySelector('puzzle-collection-card')
       const slug = card.dataset.collection
-      return star && slug ? [{ card, star, slug, addedAt: Date.parse(card.dataset.addedAt ?? '') || 0 }] : []
+      return star && slug && progressCard ? [{ card, star, progressCard, slug, addedAt: Date.parse(card.dataset.addedAt ?? '') || 0 }] : []
     })
     let favorites = new Set<string>()
     let favoritesOnly = false
+    let inProgressOnly = false
     let sort = readCatalogSort(null)
     let lastPracticed = new Map<string, number>()
     let request: AbortController | undefined
@@ -97,17 +104,32 @@ import PuzzleCatalogSort from './PuzzleCatalogSort.astro'
     const render = () => {
       select.value = sort
       filter.setAttribute('aria-pressed', String(favoritesOnly))
+      progressFilter.setAttribute('aria-pressed', String(inProgressOnly))
       let visible = 0
-      for (const [index, { card, star, slug }] of orderCatalog(cards, sort, lastPracticed).entries()) {
+      for (const [index, { card, star, progressCard, slug }] of orderCatalog(cards, sort, lastPracticed).entries()) {
         const favorite = favorites.has(slug)
         star.setAttribute('aria-pressed', String(favorite))
-        card.hidden = favoritesOnly && !favorite
+        card.hidden = (favoritesOnly && !favorite) || (inProgressOnly && !progressCard.hasAttribute('data-collection-in-progress'))
         if (!card.hidden) visible++
         if (grid.children[index] !== card) grid.insertBefore(card, grid.children[index] ?? null)
       }
-      empty.hidden = visible > 0
-      filterSummary.hidden = !favoritesOnly
-      const count = favoritesOnly ? `Showing ${visible} of ${cards.length} collections` : ''
+      const filtered = favoritesOnly || inProgressOnly
+      const progressStatus = progressSource?.dataset.collectionProgress
+      const progressPending = inProgressOnly && progressStatus !== 'ready'
+      let message = ''
+      if (progressPending) {
+        message = progressStatus === 'unavailable' ? 'Could not load practice progress.' : 'Loading practice progress…'
+      } else if (filtered && visible === 0) {
+        if (inProgressOnly) {
+          message = favoritesOnly ? 'None of your favorites are in progress.' : 'No collections in progress yet.'
+        } else {
+          message = 'No favorites yet. Show all collections to find ones to star.'
+        }
+      }
+      empty.hidden = !message
+      if (empty.textContent !== message) empty.textContent = message
+      filterSummary.hidden = !filtered
+      const count = filtered && !progressPending ? `Showing ${visible} of ${cards.length} collections` : ''
       if (filterCount.textContent !== count) filterCount.textContent = count
     }
 
@@ -227,9 +249,16 @@ import PuzzleCatalogSort from './PuzzleCatalogSort.astro'
       render()
     }
     filter.addEventListener('click', () => setFavoritesOnly(!favoritesOnly))
+    progressFilter.addEventListener('click', () => {
+      inProgressOnly = !inProgressOnly
+      render()
+    })
     showAll.addEventListener('click', () => {
-      setFavoritesOnly(false)
-      filter.focus()
+      const focusTarget = favoritesOnly ? filter : progressFilter
+      inProgressOnly = false
+      if (favoritesOnly) setFavoritesOnly(false)
+      else render()
+      focusTarget.focus()
     })
     select.addEventListener('change', () => {
       sort = readCatalogSort(select.value)
@@ -241,6 +270,9 @@ import PuzzleCatalogSort from './PuzzleCatalogSort.astro'
     retry.addEventListener('click', () => {
       if (pendingChanges.length) void flushChanges()
       else void restorePreferences()
+    })
+    document.addEventListener('collection-progress-updated', () => {
+      if (inProgressOnly) render()
     })
     window.addEventListener('storage', (event) => {
       if (account === null && [favoritesKey, favoritesOnlyKey, sortKey, null].includes(event.key)) {
