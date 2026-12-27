@@ -26,6 +26,12 @@
       </div>
     </div>
   </div>
+  <div hidden data-preferences-error class="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-stone-800">
+    <span data-preferences-message role="status"></span>
+    <button type="button" data-preferences-retry class="ml-2 min-h-9 cursor-pointer font-bold text-amber-900 underline underline-offset-2 hover:text-amber-700 focus-visible:outline-2 focus-visible:outline-offset-2">
+      Retry
+    </button>
+  </div>
   <p hidden data-favorites-empty class="rounded-2xl border border-stone-200 bg-white p-5 text-stone-600" role="status">
     No favorites yet. Select Favorites again to show all collections, then star the ones you want to keep.
   </p>
@@ -36,11 +42,19 @@
 
 <script>
   import { loadResumeCatalog } from '../lib/continuePracticing'
-  import { collectionPracticeDates, orderCatalog, readCatalogSort } from '../lib/puzzleCatalogPreferences'
+  import {
+    collectionPracticeDates,
+    orderCatalog,
+    readCatalogSort,
+    type CatalogPreferenceChange,
+    type CatalogPreferences,
+  } from '../lib/puzzleCatalogPreferences'
   import { getCachedPracticeAttempts } from '../lib/practiceClient'
 
   const sortKey = 'chessbadger.puzzle-catalog.sort'
   const favoritesKey = 'chessbadger.puzzle-catalog.favorites'
+  const preferencesUrl = '/api/players/catalog-preferences'
+  type AccountPreferences = { account: string | null; preferences: CatalogPreferences | null }
 
   const readPreference = (key: string) => {
     try { return localStorage.getItem(key) } catch { return null }
@@ -62,18 +76,26 @@
   const filter = controls?.querySelector<HTMLButtonElement>('[data-favorites-filter]')
   const select = controls?.querySelector<HTMLSelectElement>('#puzzle-catalog-sort')
   const empty = document.querySelector<HTMLElement>('[data-favorites-empty]')
+  const syncError = document.querySelector<HTMLElement>('[data-preferences-error]')
+  const syncMessage = syncError?.querySelector('[data-preferences-message]')
+  const retry = syncError?.querySelector<HTMLButtonElement>('[data-preferences-retry]')
 
-  if (controls && grid && filter && select && empty) {
+  if (controls && grid && filter && select && empty && syncError && syncMessage && retry) {
     const cards = Array.from(grid.querySelectorAll<HTMLElement>('[data-collection]')).flatMap((card) => {
       const star = card.querySelector<HTMLButtonElement>('[data-favorite]')
       const slug = card.dataset.collection
       return star && slug ? [{ card, star, slug, addedAt: Date.parse(card.dataset.addedAt ?? '') || 0 }] : []
     })
-    let favorites = readFavorites()
+    let favorites = new Set<string>()
     let favoritesOnly = false
-    let sort = readCatalogSort(readPreference(sortKey))
+    let sort = readCatalogSort(null)
     let lastPracticed = new Map<string, number>()
     let request: AbortController | undefined
+    let account: string | null | undefined
+    let loadingPreferences = false
+    let savingPreferences = false
+    let preferenceRevision = 0
+    const pendingChanges: CatalogPreferenceChange[] = []
 
     const render = () => {
       select.value = sort
@@ -107,13 +129,122 @@
       render()
     }
 
-    for (const { star, slug } of cards) {
-      star.hidden = false
-      star.addEventListener('click', () => {
-        if (favorites.has(slug)) favorites.delete(slug)
-        else favorites.add(slug)
+    const showSyncError = (message: string) => {
+      syncMessage.textContent = message
+      syncError.hidden = !message
+    }
+
+    const setPreferences = (preferences: CatalogPreferences) => {
+      favorites = new Set(preferences.favorites)
+      const changedSort = sort !== preferences.sort
+      sort = preferences.sort
+      render()
+      return changedSort
+    }
+
+    const guestPreferences = (): CatalogPreferences => ({
+      sort: readCatalogSort(readPreference(sortKey)),
+      favorites: [...readFavorites()],
+    })
+
+    const writePreferences = (
+      player: string,
+      change: CatalogPreferenceChange | ({ kind: 'initialize' } & CatalogPreferences),
+    ) => fetch(preferencesUrl, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ account: player, ...change }),
+      keepalive: true,
+    })
+
+    const restorePreferences = async () => {
+      if (loadingPreferences || pendingChanges.length) return
+      loadingPreferences = true
+      const revision = preferenceRevision
+      try {
+        const response = await fetch(preferencesUrl)
+        if (!response.ok) throw new Error('Could not read preferences.')
+        let saved = await response.json() as AccountPreferences
+        if (revision !== preferenceRevision) return
+        if (saved.account && !saved.preferences) {
+          const guest = guestPreferences()
+          const initialized = await writePreferences(saved.account, {
+            kind: 'initialize',
+            sort: guest.sort,
+            favorites: cards.filter(({ slug }) => guest.favorites.includes(slug)).map(({ slug }) => slug),
+          })
+          if (!initialized.ok) throw new Error('Could not initialize preferences.')
+          saved = await initialized.json() as AccountPreferences
+        }
+        if (revision !== preferenceRevision) return
+
+        if (account !== undefined && account !== saved.account) favoritesOnly = false
+        account = saved.account
+        setPreferences(saved.preferences ?? guestPreferences())
+        controls.hidden = false
+        for (const { star } of cards) star.hidden = false
+        showSyncError('')
+        void refreshPractice()
+      } catch {
+        showSyncError('Could not load catalog preferences.')
+      } finally {
+        loadingPreferences = false
+        if (account === undefined && revision !== preferenceRevision) void restorePreferences()
+      }
+    }
+
+    const flushChanges = async () => {
+      if (savingPreferences || !account) return
+      const player = account
+      savingPreferences = true
+      showSyncError('')
+      try {
+        while (pendingChanges.length) {
+          const response = await writePreferences(player, pendingChanges[0])
+          if (response.status === 401 || response.status === 409) {
+            pendingChanges.length = 0
+            account = undefined
+            preferenceRevision++
+            controls.hidden = true
+            for (const { star } of cards) star.hidden = true
+            favoritesOnly = false
+            setPreferences({ sort: 'title', favorites: [] })
+            await restorePreferences()
+            return
+          }
+          if (!response.ok) throw new Error('Could not save preferences.')
+          const saved = await response.json() as AccountPreferences
+          pendingChanges.shift()
+          if (!pendingChanges.length && saved.preferences && setPreferences(saved.preferences)) {
+            void refreshPractice()
+          }
+        }
+      } catch {
+        showSyncError('Could not sync catalog changes.')
+      } finally {
+        savingPreferences = false
+      }
+    }
+
+    const saveChange = (change: CatalogPreferenceChange) => {
+      preferenceRevision++
+      if (account) {
+        pendingChanges.push(change)
+        void flushChanges()
+      } else if (change.kind === 'favorite') {
         savePreference(favoritesKey, JSON.stringify([...favorites]))
-        if (favoritesOnly && !favorites.has(slug)) filter.focus()
+      } else {
+        savePreference(sortKey, change.sort)
+      }
+    }
+
+    for (const { star, slug } of cards) {
+      star.addEventListener('click', () => {
+        const favorite = !favorites.has(slug)
+        if (favorite) favorites.add(slug)
+        else favorites.delete(slug)
+        saveChange({ kind: 'favorite', slug, favorite })
+        if (favoritesOnly && !favorite) filter.focus()
         render()
       })
     }
@@ -123,27 +254,31 @@
     })
     select.addEventListener('change', () => {
       sort = readCatalogSort(select.value)
-      savePreference(sortKey, sort)
+      saveChange({ kind: 'sort', sort })
       render()
       void refreshPractice()
     })
 
-    const restorePreferences = () => {
-      favorites = readFavorites()
-      sort = readCatalogSort(readPreference(sortKey))
-      render()
-      void refreshPractice()
-    }
+    retry.addEventListener('click', () => {
+      if (pendingChanges.length) void flushChanges()
+      else void restorePreferences()
+    })
     window.addEventListener('storage', (event) => {
-      if (event.key === favoritesKey || event.key === sortKey || event.key === null) restorePreferences()
+      if (account === null && (event.key === favoritesKey || event.key === sortKey || event.key === null)) {
+        if (setPreferences(guestPreferences())) void refreshPractice()
+      }
     })
     window.addEventListener('pageshow', (event) => {
-      if (event.persisted) restorePreferences()
+      if (event.persisted) void restorePreferences()
+    })
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        if (pendingChanges.length) void flushChanges()
+        else void restorePreferences()
+      }
     })
     window.addEventListener('pagehide', () => request?.abort())
 
-    render()
-    controls.hidden = false
-    void refreshPractice()
+    void restorePreferences()
   }
 </script>

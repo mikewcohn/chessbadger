@@ -3,8 +3,17 @@ import type { PracticeAttemptSummary } from './practiceClient'
 
 export type CatalogSort = 'title' | 'last-practiced' | 'newest'
 
+export type CatalogPreferences = { sort: CatalogSort; favorites: string[] }
+
+export type CatalogPreferenceChange =
+  | { kind: 'sort'; sort: CatalogSort }
+  | { kind: 'favorite'; slug: string; favorite: boolean }
+
+export const isCatalogSort = (value: unknown): value is CatalogSort =>
+  value === 'title' || value === 'last-practiced' || value === 'newest'
+
 export function readCatalogSort(value: string | null): CatalogSort {
-  return value === 'last-practiced' || value === 'newest' ? value : 'title'
+  return isCatalogSort(value) ? value : 'title'
 }
 
 export function collectionPracticeDates(
