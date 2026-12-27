@@ -1,4 +1,9 @@
-<section hidden id="continue-practicing" aria-labelledby="continue-practicing-heading" class="mb-5">
+---
+type Props = { class?: string }
+const { class: spacing = 'mb-5' } = Astro.props
+---
+
+<section hidden id="continue-practicing" aria-labelledby="continue-practicing-heading" class={spacing}>
   <div class="flex flex-col gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
     <div class="min-w-0">
       <h2 id="continue-practicing-heading" class="text-lg font-bold text-stone-950">Continue practicing</h2>
