@@ -1,0 +1,50 @@
+import {
+  readCatalogSort,
+  type AccountCatalogPreferences,
+  type CatalogPreferenceChange,
+  type CatalogPreferences,
+} from './puzzleCatalogPreferences'
+
+export const sortKey = 'chessbadger.puzzle-catalog.sort'
+export const favoritesKey = 'chessbadger.puzzle-catalog.favorites'
+export const preferencesUrl = '/api/players/catalog-preferences'
+
+const readPreference = (key: string) => {
+  try { return localStorage.getItem(key) } catch { return null }
+}
+
+export const savePreference = (key: string, value: string) => {
+  try { localStorage.setItem(key, value) } catch { /* Keep the current page usable without storage. */ }
+}
+
+export const guestPreferences = (): CatalogPreferences => {
+  const sort = readCatalogSort(readPreference(sortKey))
+  try {
+    const value: unknown = JSON.parse(readPreference(favoritesKey) ?? '[]')
+    const favorites = Array.isArray(value) ? value.filter((slug): slug is string => typeof slug === 'string') : []
+    return { sort, favorites: [...new Set(favorites)] }
+  } catch {
+    return { sort, favorites: [] }
+  }
+}
+
+export const writePreferences = (
+  account: string,
+  change: CatalogPreferenceChange | ({ kind: 'initialize' } & CatalogPreferences),
+) => fetch(preferencesUrl, {
+  method: 'PUT',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ account, ...change }),
+  keepalive: true,
+})
+
+export const initializePreferences = async (account: string, visibleSlugs: string[]) => {
+  const guest = guestPreferences()
+  const response = await writePreferences(account, {
+    kind: 'initialize',
+    sort: guest.sort,
+    favorites: visibleSlugs.filter((slug) => guest.favorites.includes(slug)),
+  })
+  if (!response.ok) throw new Error('Could not initialize preferences.')
+  return response.json() as Promise<AccountCatalogPreferences>
+}

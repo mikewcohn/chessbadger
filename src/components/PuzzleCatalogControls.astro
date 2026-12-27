@@ -52,24 +52,15 @@
   } from '../lib/puzzleCatalogPreferences'
   import { getCachedPracticeAttempts } from '../lib/practiceClient'
 
-  const sortKey = 'chessbadger.puzzle-catalog.sort'
-  const favoritesKey = 'chessbadger.puzzle-catalog.favorites'
-  const preferencesUrl = '/api/players/catalog-preferences'
-
-  const readPreference = (key: string) => {
-    try { return localStorage.getItem(key) } catch { return null }
-  }
-  const savePreference = (key: string, value: string) => {
-    try { localStorage.setItem(key, value) } catch { /* Keep the current page usable without storage. */ }
-  }
-  const readFavorites = (): Set<string> => {
-    try {
-      const value: unknown = JSON.parse(readPreference(favoritesKey) ?? '[]')
-      return new Set(Array.isArray(value) ? value.filter((slug): slug is string => typeof slug === 'string') : [])
-    } catch {
-      return new Set()
-    }
-  }
+  import {
+    favoritesKey,
+    guestPreferences,
+    initializePreferences,
+    preferencesUrl,
+    savePreference,
+    sortKey,
+    writePreferences,
+  } from '../lib/puzzleCatalogPreferenceClient'
 
   const controls = document.querySelector<HTMLElement>('[data-catalog-controls]')
   const grid = document.querySelector<HTMLElement>('#puzzle-cards')
@@ -142,21 +133,6 @@
       return changedSort
     }
 
-    const guestPreferences = (): CatalogPreferences => ({
-      sort: readCatalogSort(readPreference(sortKey)),
-      favorites: [...readFavorites()],
-    })
-
-    const writePreferences = (
-      player: string,
-      change: CatalogPreferenceChange | ({ kind: 'initialize' } & CatalogPreferences),
-    ) => fetch(preferencesUrl, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ account: player, ...change }),
-      keepalive: true,
-    })
-
     const restorePreferences = async () => {
       if (loadingPreferences || pendingChanges.length) return
       loadingPreferences = true
@@ -167,14 +143,7 @@
         let saved = await response.json() as AccountCatalogPreferences
         if (revision !== preferenceRevision) return
         if (saved.account && !saved.preferences) {
-          const guest = guestPreferences()
-          const initialized = await writePreferences(saved.account, {
-            kind: 'initialize',
-            sort: guest.sort,
-            favorites: cards.filter(({ slug }) => guest.favorites.includes(slug)).map(({ slug }) => slug),
-          })
-          if (!initialized.ok) throw new Error('Could not initialize preferences.')
-          saved = await initialized.json() as AccountCatalogPreferences
+          saved = await initializePreferences(saved.account, cards.map(({ slug }) => slug))
         }
         if (revision !== preferenceRevision) return
 

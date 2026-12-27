@@ -33,18 +33,6 @@ const legacyPuzzleRoutes = steps2Workbook.puzzles.map((puzzle) => {
         {puzzleCards.map((collection) => (
           <article data-collection={collection.slug} data-added-at={collection.addedAt ?? ''} class="relative">
             <PuzzleCollectionCard collection={collection} />
-            <button
-              hidden
-              type="button"
-              data-favorite
-              aria-label={`Favorite ${collection.title}${collection.subtitle ? ` · ${collection.subtitle}` : ''}`}
-              aria-pressed="false"
-              class="absolute right-3 top-3 grid size-11 cursor-pointer place-items-center rounded-full border border-stone-200 bg-white text-stone-600 transition hover:border-amber-400 hover:bg-amber-50 hover:text-amber-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-800 aria-pressed:border-amber-300 aria-pressed:bg-amber-100 aria-pressed:text-amber-900 aria-pressed:[&_svg]:fill-current sm:right-4 sm:top-4"
-            >
-              <svg viewBox="0 0 24 24" aria-hidden="true" class="size-5 fill-none stroke-current" stroke-width="1.8">
-                <path d="m12 3 2.8 5.8 6.4.9-4.6 4.5 1.1 6.3-5.7-3-5.7 3 1.1-6.3-4.6-4.5 6.4-.9L12 3Z" stroke-linejoin="round" />
-              </svg>
-            </button>
           </article>
         ))}
       </PuzzleCatalogControls>
