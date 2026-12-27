@@ -1,4 +1,5 @@
 ---
+import PuzzleCatalogSort from './PuzzleCatalogSort.astro'
 ---
 
 <div id="puzzle-catalog">
@@ -16,14 +17,7 @@
         </svg>
         Favorites
       </button>
-      <div class="flex min-w-0 items-center gap-2">
-        <label for="puzzle-catalog-sort" class="text-sm font-bold text-stone-700">Sort by</label>
-        <select id="puzzle-catalog-sort" class="min-h-11 min-w-0 cursor-pointer rounded-lg border border-stone-300 bg-white px-2 text-sm font-semibold text-stone-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-800 sm:px-3">
-          <option value="title">A–Z</option>
-          <option value="last-practiced">Last practiced</option>
-          <option value="newest">Newest collections</option>
-        </select>
-      </div>
+      <PuzzleCatalogSort id="puzzle-catalog-sort" />
     </div>
   </div>
   <div hidden data-preferences-error class="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-stone-800">

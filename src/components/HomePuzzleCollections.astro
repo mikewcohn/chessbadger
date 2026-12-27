@@ -1,4 +1,5 @@
 ---
+import PuzzleCatalogSort from './PuzzleCatalogSort.astro'
 import PuzzleCollectionCard from './PuzzleCollectionCard.astro'
 import { puzzleCards } from '../lib/puzzleCards'
 
@@ -26,7 +27,12 @@ const featuredCollections = ['checkmate-patterns', 'chess-steps-2', 'must-know-c
     </div>
 
     <p hidden data-home-favorite-error role="status" class="mt-4 text-sm font-semibold text-amber-900"></p>
-    <div hidden id="home-favorite-puzzles" class="mt-8 grid gap-4 lg:grid-cols-3"></div>
+    <div hidden id="home-favorites" class="mt-8">
+      <div class="mb-4 flex sm:justify-end">
+        <PuzzleCatalogSort id="home-favorites-sort" />
+      </div>
+      <div id="home-favorite-puzzles" class="grid gap-4 lg:grid-cols-3"></div>
+    </div>
     <div id="home-featured-puzzles" class="mt-8">
       <h2 hidden id="home-featured-heading" class="mb-4 text-2xl font-bold tracking-tight text-stone-950">
         Featured collections
@@ -54,17 +60,24 @@ const featuredCollections = ['checkmate-patterns', 'chess-steps-2', 'must-know-c
     preferencesUrl,
     writePreferences,
   } from '../lib/puzzleCatalogPreferenceClient'
-  import { orderCatalog, type AccountCatalogPreferences } from '../lib/puzzleCatalogPreferences'
+  import {
+    orderCatalog,
+    readCatalogSort,
+    type AccountCatalogPreferences,
+    type CatalogPreferenceChange,
+  } from '../lib/puzzleCatalogPreferences'
 
   const section = document.querySelector('section[aria-labelledby="practice-heading"]')
   const heading = section?.querySelector('#practice-heading')
   const intro = section?.querySelector<HTMLElement>('#featured-puzzle-intro')
   const featured = section?.querySelector<HTMLElement>('#home-featured-puzzles')
   const featuredHeading = featured?.querySelector<HTMLElement>('#home-featured-heading')
-  const favorites = section?.querySelector<HTMLElement>('#home-favorite-puzzles')
+  const favoritesSection = section?.querySelector<HTMLElement>('#home-favorites')
+  const favorites = favoritesSection?.querySelector<HTMLElement>('#home-favorite-puzzles')
+  const select = favoritesSection?.querySelector<HTMLSelectElement>('#home-favorites-sort')
   const error = section?.querySelector<HTMLElement>('[data-home-favorite-error]')
 
-  if (section && heading && intro && featured && featuredHeading && favorites && error) {
+  if (section && heading && intro && featured && featuredHeading && favoritesSection && favorites && select && error) {
     const collections = Array.from(section.querySelectorAll<HTMLTemplateElement>('template[data-home-favorite]'))
       .flatMap((template) => {
         const slug = template.dataset.homeFavorite
@@ -94,9 +107,11 @@ const featuredCollections = ['checkmate-patterns', 'chess-steps-2', 'must-know-c
 
     const render = (lastPracticed = new Map<string, number>()) => {
       const slugs = new Set(saved.account ? saved.preferences?.favorites : [])
+      const sort = saved.preferences?.sort ?? 'title'
+      select.value = sort
       const cards = orderCatalog(
         collections.filter(({ slug }) => slugs.has(slug)),
-        saved.preferences?.sort ?? 'title',
+        sort,
         lastPracticed,
       )
       const nextFavorites = cards.map(({ slug }) => slug).join(',')
@@ -104,7 +119,7 @@ const featuredCollections = ['checkmate-patterns', 'chess-steps-2', 'must-know-c
         currentFavorites = nextFavorites
         const showFavorites = cards.length > 0
         favorites.replaceChildren(...cards.map(({ template }) => template.content.cloneNode(true)))
-        favorites.hidden = !showFavorites
+        favoritesSection.hidden = !showFavorites
         for (const card of featuredCards) card.hidden = slugs.has(card.dataset.homeFeatured!)
         featured.hidden = featuredCards.every((card) => card.hidden)
         featuredHeading.hidden = !showFavorites
@@ -132,48 +147,51 @@ const featuredCollections = ['checkmate-patterns', 'chess-steps-2', 'must-know-c
       render(lastPracticed)
     }
 
-    const toggleFavorite = async (star: HTMLButtonElement) => {
+    const saveChange = async (change: CatalogPreferenceChange, star?: HTMLButtonElement) => {
       const player = saved.account
-      const slug = star.dataset.favorite
-      if (!player || !slug || saving) return
+      if (!player || saving) return
 
       request?.abort()
-      const favorite = star.getAttribute('aria-pressed') !== 'true'
-      const index = activeStars().indexOf(star)
+      const index = star ? activeStars().indexOf(star) : -1
+      const restoreSortFocus = document.activeElement === select
       let refreshAccount = false
       saving = true
       showError('')
+      select.disabled = true
       for (const button of stars()) button.setAttribute('aria-disabled', 'true')
 
       try {
         if (!saved.preferences) {
           await initializePreferences(player, visibleSlugs)
         }
-        const response = await writePreferences(player, { kind: 'favorite', slug, favorite })
+        const response = await writePreferences(player, change)
         if (response.status === 401 || response.status === 409) {
           saved = { account: null, preferences: null }
           render()
           refreshAccount = true
-          showError('Your sign-in changed. Try again once your favorites reload.')
+          showError('Your sign-in changed. Try again once your preferences reload.')
           return
         }
-        if (!response.ok) throw new Error('Could not save favorite.')
+        if (!response.ok) throw new Error('Could not save preferences.')
 
         const preferences = await response.json() as AccountCatalogPreferences
         const lastPracticed = await practiceDatesFor(preferences)
         saved = preferences
-        const moveFocus = document.activeElement === star
+        const moveFocus = star && document.activeElement === star
         render(lastPracticed)
-        if (moveFocus) {
+        if (moveFocus && change.kind === 'favorite') {
           const buttons = activeStars()
-          const next = buttons.find((button) => button.dataset.favorite === slug)
+          const next = buttons.find((button) => button.dataset.favorite === change.slug)
             ?? buttons[Math.min(index, buttons.length - 1)]
           next?.focus()
         }
       } catch {
-        showError('Could not save your favorite. Try again.')
+        select.value = saved.preferences?.sort ?? 'title'
+        showError(change.kind === 'sort' ? 'Could not save your sort order. Try again.' : 'Could not save your favorite. Try again.')
       } finally {
         saving = false
+        select.disabled = false
+        if (restoreSortFocus && document.activeElement === document.body) select.focus()
         for (const button of stars()) button.removeAttribute('aria-disabled')
         if (refreshAccount) void refresh()
       }
@@ -181,7 +199,14 @@ const featuredCollections = ['checkmate-patterns', 'chess-steps-2', 'must-know-c
 
     section.addEventListener('click', (event) => {
       const star = (event.target as Element).closest<HTMLButtonElement>('button[data-favorite]')
-      if (star) void toggleFavorite(star)
+      const slug = star?.dataset.favorite
+      if (star && slug) {
+        const favorite = star.getAttribute('aria-pressed') !== 'true'
+        void saveChange({ kind: 'favorite', slug, favorite }, star)
+      }
+    })
+    select.addEventListener('change', () => {
+      void saveChange({ kind: 'sort', sort: readCatalogSort(select.value) })
     })
     void refresh()
     window.addEventListener('pageshow', (event) => {
