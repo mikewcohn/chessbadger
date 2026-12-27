@@ -53,6 +53,7 @@ const filterClass = 'inline-flex min-h-11 cursor-pointer items-center gap-2 roun
     orderCatalog,
     readCatalogSort,
     type AccountCatalogPreferences,
+    type CatalogFilterChange,
     type CatalogPreferenceChange,
     type CatalogPreferences,
   } from '../lib/puzzleCatalogPreferences'
@@ -60,6 +61,7 @@ const filterClass = 'inline-flex min-h-11 cursor-pointer items-center gap-2 roun
     favoritesKey,
     favoritesOnlyKey,
     guestPreferences,
+    inProgressOnlyKey,
     initializePreferences,
     loadCollectionPracticeDates,
     preferencesUrl,
@@ -153,6 +155,7 @@ const filterClass = 'inline-flex min-h-11 cursor-pointer items-center gap-2 roun
     const setPreferences = (preferences: CatalogPreferences) => {
       favorites = new Set(preferences.favorites)
       favoritesOnly = preferences.favoritesOnly === true
+      inProgressOnly = preferences.inProgressOnly === true
       const changedSort = sort !== preferences.sort
       sort = preferences.sort
       render()
@@ -201,7 +204,7 @@ const filterClass = 'inline-flex min-h-11 cursor-pointer items-center gap-2 roun
             preferenceRevision++
             controls.hidden = true
             for (const { star } of cards) star.hidden = true
-            setPreferences({ sort: 'title', favorites: [], favoritesOnly: false })
+            setPreferences({ sort: 'title', favorites: [], favoritesOnly: false, inProgressOnly: false })
             await restorePreferences()
             return
           }
@@ -227,7 +230,8 @@ const filterClass = 'inline-flex min-h-11 cursor-pointer items-center gap-2 roun
       } else if (change.kind === 'favorite') {
         savePreference(favoritesKey, JSON.stringify([...favorites]))
       } else if (change.kind === 'filter') {
-        savePreference(favoritesOnlyKey, String(change.favoritesOnly))
+        if (change.favoritesOnly !== undefined) savePreference(favoritesOnlyKey, String(change.favoritesOnly))
+        if (change.inProgressOnly !== undefined) savePreference(inProgressOnlyKey, String(change.inProgressOnly))
       } else {
         savePreference(sortKey, change.sort)
       }
@@ -243,21 +247,19 @@ const filterClass = 'inline-flex min-h-11 cursor-pointer items-center gap-2 roun
         render()
       })
     }
-    const setFavoritesOnly = (active: boolean) => {
-      favoritesOnly = active
-      saveChange({ kind: 'filter', favoritesOnly })
+    const setFilters = (change: CatalogFilterChange) => {
+      favoritesOnly = change.favoritesOnly ?? favoritesOnly
+      inProgressOnly = change.inProgressOnly ?? inProgressOnly
+      saveChange(change)
       render()
     }
-    filter.addEventListener('click', () => setFavoritesOnly(!favoritesOnly))
+    filter.addEventListener('click', () => setFilters({ kind: 'filter', favoritesOnly: !favoritesOnly }))
     progressFilter.addEventListener('click', () => {
-      inProgressOnly = !inProgressOnly
-      render()
+      setFilters({ kind: 'filter', inProgressOnly: !inProgressOnly })
     })
     showAll.addEventListener('click', () => {
       const focusTarget = favoritesOnly ? filter : progressFilter
-      inProgressOnly = false
-      if (favoritesOnly) setFavoritesOnly(false)
-      else render()
+      setFilters({ kind: 'filter', favoritesOnly: false, inProgressOnly: false })
       focusTarget.focus()
     })
     select.addEventListener('change', () => {
@@ -275,7 +277,7 @@ const filterClass = 'inline-flex min-h-11 cursor-pointer items-center gap-2 roun
       if (inProgressOnly) render()
     })
     window.addEventListener('storage', (event) => {
-      if (account === null && [favoritesKey, favoritesOnlyKey, sortKey, null].includes(event.key)) {
+      if (account === null && [favoritesKey, favoritesOnlyKey, inProgressOnlyKey, sortKey, null].includes(event.key)) {
         if (setPreferences(guestPreferences())) void refreshPractice()
       }
     })
