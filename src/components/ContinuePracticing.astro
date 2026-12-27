@@ -1,0 +1,69 @@
+<section hidden id="continue-practicing" aria-labelledby="continue-practicing-heading" class="mb-5">
+  <div class="flex flex-col gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
+    <div class="min-w-0">
+      <h2 id="continue-practicing-heading" class="text-lg font-bold text-stone-950">Continue practicing</h2>
+      <p data-resume-collection class="mt-1 font-bold leading-snug text-stone-900"></p>
+      <p data-resume-puzzle class="mt-0.5 text-sm leading-snug text-stone-600"></p>
+    </div>
+    <a data-resume-link class="inline-flex min-h-11 w-fit max-w-full shrink-0 items-center gap-2 rounded-lg bg-amber-800 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-amber-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-800">
+      Resume practice
+      <svg viewBox="0 0 24 24" aria-hidden="true" class="size-4 fill-none stroke-current" stroke-width="2.5">
+        <path d="M6 12h12m-5-5 5 5-5 5" stroke-linecap="round" stroke-linejoin="round"></path>
+      </svg>
+    </a>
+  </div>
+</section>
+
+<script>
+  import { findContinuePuzzle, type ResumeCollection, type ResumeProgress } from '../lib/continuePracticing'
+  import { getCachedPracticeAttempts } from '../lib/practiceClient'
+
+  const banner = document.querySelector<HTMLElement>('#continue-practicing')
+  const collectionLabel = banner?.querySelector('[data-resume-collection]')
+  const puzzleLabel = banner?.querySelector('[data-resume-puzzle]')
+  const link = banner?.querySelector<HTMLAnchorElement>('[data-resume-link]')
+
+  if (banner && collectionLabel && puzzleLabel && link) {
+    let catalog: ResumeCollection[] | undefined
+    let request: AbortController | undefined
+
+    const refresh = async () => {
+      request?.abort()
+      const controller = new AbortController()
+      request = controller
+      const progress = await fetch('/api/practice/resume', { signal: controller.signal })
+        .then((response) => response.ok ? response.json() as Promise<ResumeProgress> : null)
+        .catch(() => null)
+      if (controller.signal.aborted) return
+
+      const cachedAttempts = getCachedPracticeAttempts()
+      if (!progress?.latestAttempt && cachedAttempts.length === 0) {
+        banner.hidden = true
+        return
+      }
+
+      catalog ??= await fetch('/puzzles/resume-catalog.json', { signal: controller.signal })
+        .then((response) => response.ok ? response.json() as Promise<ResumeCollection[]> : undefined)
+        .catch(() => undefined)
+      if (controller.signal.aborted) return
+      if (!catalog) {
+        banner.hidden = true
+        return
+      }
+
+      const next = findContinuePuzzle(catalog, progress ?? { latestAttempt: null, solvedPuzzleIds: [] }, cachedAttempts)
+      banner.hidden = !next
+      if (!next) return
+
+      link.href = next.href
+      collectionLabel.textContent = next.collectionTitle
+      puzzleLabel.textContent = `${next.sectionTitle} · ${next.puzzleTitle}`
+    }
+
+    void refresh()
+    window.addEventListener('pageshow', (event) => {
+      if (event.persisted) void refresh()
+    })
+    window.addEventListener('pagehide', () => request?.abort())
+  }
+</script>
