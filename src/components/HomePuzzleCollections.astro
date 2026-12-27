@@ -1,0 +1,88 @@
+---
+import PuzzleCollectionCard from './PuzzleCollectionCard.astro'
+import { puzzleCards } from '../lib/puzzleCards'
+
+const featuredCollections = ['checkmate-patterns', 'chess-steps-2', 'must-know-checkmates']
+  .map((slug) => puzzleCards.find((collection) => collection.slug === slug))
+  .filter((collection) => collection !== undefined)
+---
+
+<section class="bg-white" aria-labelledby="practice-heading">
+  <div class="mx-auto max-w-6xl px-6 py-16 sm:py-20">
+    <div class="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+      <div>
+        <p class="text-sm font-black uppercase tracking-[0.2em] text-amber-800">Practice</p>
+        <h2 id="practice-heading" class="mt-3 max-w-3xl text-4xl font-black tracking-tight text-stone-950 sm:text-5xl">
+          Choose your next challenge.
+        </h2>
+        <p id="featured-puzzle-intro" class="mt-4 max-w-2xl text-lg leading-8 text-stone-600">
+          Follow a structured workbook, sharpen a specific skill, or practice mixed positions without a hint.
+        </p>
+      </div>
+
+      <a href="/puzzles" class="shrink-0 text-sm font-bold text-amber-900 underline decoration-amber-300 decoration-2 underline-offset-4 hover:text-amber-700">
+        Browse all puzzles
+      </a>
+    </div>
+
+    <div id="home-featured-puzzles" class="mt-8 grid gap-4 lg:grid-cols-3">
+      {featuredCollections.map((collection) => (
+        <PuzzleCollectionCard collection={collection} featured />
+      ))}
+    </div>
+    <div hidden id="home-favorite-puzzles" class="mt-8 grid gap-4 lg:grid-cols-3"></div>
+    {puzzleCards.map((collection) => (
+      <template data-home-favorite={collection.slug}>
+        <PuzzleCollectionCard collection={collection} featured />
+      </template>
+    ))}
+  </div>
+</section>
+
+<script>
+  import type { AccountCatalogPreferences } from '../lib/puzzleCatalogPreferences'
+
+  const heading = document.querySelector('#practice-heading')
+  const intro = document.querySelector<HTMLElement>('#featured-puzzle-intro')
+  const featured = document.querySelector<HTMLElement>('#home-featured-puzzles')
+  const favorites = document.querySelector<HTMLElement>('#home-favorite-puzzles')
+  const templates = Array.from(document.querySelectorAll<HTMLTemplateElement>('template[data-home-favorite]'))
+
+  if (heading && intro && featured && favorites) {
+    const defaultHeading = heading.textContent
+    let request: AbortController | undefined
+    let currentFavorites = ''
+
+    const refresh = async () => {
+      request?.abort()
+      const controller = new AbortController()
+      request = controller
+      const saved = await fetch('/api/players/catalog-preferences', { signal: controller.signal })
+        .then((response) => response.ok ? response.json() as Promise<AccountCatalogPreferences> : null)
+        .catch(() => null)
+      if (controller.signal.aborted) return
+
+      const slugs = new Set(saved?.account ? saved.preferences?.favorites : [])
+      const cards = templates.filter((template) => slugs.has(template.dataset.homeFavorite ?? ''))
+      const nextFavorites = cards.map((template) => template.dataset.homeFavorite).join(',')
+      if (nextFavorites === currentFavorites) return
+      currentFavorites = nextFavorites
+
+      const showFavorites = cards.length > 0
+      favorites.replaceChildren(...cards.map((template) => template.content.cloneNode(true)))
+      favorites.hidden = !showFavorites
+      featured.hidden = showFavorites
+      intro.hidden = showFavorites
+      heading.textContent = showFavorites ? 'Your favorite collections' : defaultHeading
+    }
+
+    void refresh()
+    window.addEventListener('pageshow', (event) => {
+      if (event.persisted) void refresh()
+    })
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') void refresh()
+    })
+    window.addEventListener('pagehide', () => request?.abort())
+  }
+</script>

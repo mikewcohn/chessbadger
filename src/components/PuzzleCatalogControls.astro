@@ -46,6 +46,7 @@
     collectionPracticeDates,
     orderCatalog,
     readCatalogSort,
+    type AccountCatalogPreferences,
     type CatalogPreferenceChange,
     type CatalogPreferences,
   } from '../lib/puzzleCatalogPreferences'
@@ -54,7 +55,6 @@
   const sortKey = 'chessbadger.puzzle-catalog.sort'
   const favoritesKey = 'chessbadger.puzzle-catalog.favorites'
   const preferencesUrl = '/api/players/catalog-preferences'
-  type AccountPreferences = { account: string | null; preferences: CatalogPreferences | null }
 
   const readPreference = (key: string) => {
     try { return localStorage.getItem(key) } catch { return null }
@@ -164,7 +164,7 @@
       try {
         const response = await fetch(preferencesUrl)
         if (!response.ok) throw new Error('Could not read preferences.')
-        let saved = await response.json() as AccountPreferences
+        let saved = await response.json() as AccountCatalogPreferences
         if (revision !== preferenceRevision) return
         if (saved.account && !saved.preferences) {
           const guest = guestPreferences()
@@ -174,7 +174,7 @@
             favorites: cards.filter(({ slug }) => guest.favorites.includes(slug)).map(({ slug }) => slug),
           })
           if (!initialized.ok) throw new Error('Could not initialize preferences.')
-          saved = await initialized.json() as AccountPreferences
+          saved = await initialized.json() as AccountCatalogPreferences
         }
         if (revision !== preferenceRevision) return
 
@@ -213,7 +213,7 @@
             return
           }
           if (!response.ok) throw new Error('Could not save preferences.')
-          const saved = await response.json() as AccountPreferences
+          const saved = await response.json() as AccountCatalogPreferences
           pendingChanges.shift()
           if (!pendingChanges.length && saved.preferences && setPreferences(saved.preferences)) {
             void refreshPractice()

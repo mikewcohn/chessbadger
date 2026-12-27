@@ -1,4 +1,5 @@
 import { puzzleCollections } from './puzzleCollections'
+import { isPuzzleCollectionListed } from './puzzleCollectionVisibility'
 
 const cardDetails: Record<string, { title?: string; author?: string; subtitle?: string; description?: string | null }> = {
   'steps-2-workbook': {
@@ -31,7 +32,7 @@ const cardDetails: Record<string, { title?: string; author?: string; subtitle?: 
 
 const titleOrder = new Intl.Collator('en', { numeric: true, sensitivity: 'base' })
 
-export const puzzleCards = puzzleCollections.map((collection) => ({
+export const puzzleCards = puzzleCollections.filter(({ slug }) => isPuzzleCollectionListed(slug)).map((collection) => ({
   ...collection,
   ...cardDetails[collection.slug],
 })).sort((first, second) =>

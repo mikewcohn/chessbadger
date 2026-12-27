@@ -1,5 +1,6 @@
 import { json, type FunctionContext } from '../../lib/practice.ts'
 import { currentPlayer } from '../../lib/players.ts'
+import { hiddenPuzzleCollections } from '../../../src/lib/puzzleCollectionVisibility.ts'
 
 type ResumeRow = {
   puzzleId: string | null
@@ -13,10 +14,12 @@ export const onRequestGet = async ({ request, env }: FunctionContext) => {
 
   const row = await env.DB.prepare(`
     WITH latest AS (
-      SELECT puzzle_id, checked_at
-      FROM practice_attempts
-      WHERE player_id = ?1
-      ORDER BY checked_at DESC, rowid DESC
+      SELECT attempts.puzzle_id, attempts.checked_at
+      FROM practice_attempts AS attempts
+      JOIN puzzles ON puzzles.id = attempts.puzzle_id
+      WHERE attempts.player_id = ?1
+        AND puzzles.collection_slug NOT IN (SELECT value FROM json_each(?2))
+      ORDER BY attempts.checked_at DESC, attempts.rowid DESC
       LIMIT 1
     )
     SELECT
@@ -27,7 +30,7 @@ export const onRequestGet = async ({ request, env }: FunctionContext) => {
         FROM practice_attempts
         WHERE player_id = ?1 AND result = 'correct'
       ) AS solvedPuzzleIds
-  `).bind(player.id).first<ResumeRow>()
+  `).bind(player.id, JSON.stringify(hiddenPuzzleCollections)).first<ResumeRow>()
 
   return json({
     latestAttempt: row?.puzzleId && row.checkedAt ? { puzzleId: row.puzzleId, checkedAt: row.checkedAt } : null,

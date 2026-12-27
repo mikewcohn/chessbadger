@@ -4,8 +4,7 @@ import {PortableText} from 'astro-portabletext'
 import type {PortableTextBlock} from '@portabletext/types'
 import BaseLayout from '../layouts/BaseLayout.astro'
 import ContinuePracticing from '../components/ContinuePracticing.astro'
-import PuzzleCollectionCard from '../components/PuzzleCollectionCard.astro'
-import {puzzleCollections} from '../lib/puzzleCollections'
+import HomePuzzleCollections from '../components/HomePuzzleCollections.astro'
 import {puzzleCards} from '../lib/puzzleCards'
 
 type HomePage = {
@@ -54,11 +53,8 @@ const articles = await sanityClient.fetch<Article[]>(`
 
 const heroTitle = homePage?.heroTitle ?? 'Practical chess improvement for real games.'
 const punctuatedHeroTitle = heroTitle.endsWith('.') ? heroTitle : `${heroTitle}.`
-const totalPuzzles = puzzleCollections.reduce((total, collection) => total + collection.puzzles.length, 0)
-const totalSections = puzzleCollections.reduce((total, collection) => total + collection.sections.length, 0)
-const featuredCollections = ['checkmate-patterns', 'chess-steps-2', 'must-know-checkmates']
-  .map((slug) => puzzleCards.find((collection) => collection.slug === slug))
-  .filter((collection) => collection !== undefined)
+const totalPuzzles = puzzleCards.reduce((total, collection) => total + collection.puzzles.length, 0)
+const totalSections = puzzleCards.reduce((total, collection) => total + collection.sections.length, 0)
 const pageDescription = `Practice ${totalPuzzles.toLocaleString('en-US')} chess puzzles in structured collections, track your progress, and read practical chess lessons.`
 ---
 
@@ -129,31 +125,7 @@ const pageDescription = `Practice ${totalPuzzles.toLocaleString('en-US')} chess 
     </div>
   </section>
 
-  <section class="bg-white" aria-labelledby="practice-heading">
-    <div class="mx-auto max-w-6xl px-6 py-16 sm:py-20">
-      <div class="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p class="text-sm font-black uppercase tracking-[0.2em] text-amber-800">Practice</p>
-          <h2 id="practice-heading" class="mt-3 max-w-3xl text-4xl font-black tracking-tight text-stone-950 sm:text-5xl">
-            Choose your next challenge.
-          </h2>
-          <p class="mt-4 max-w-2xl text-lg leading-8 text-stone-600">
-            Follow a structured workbook, sharpen a specific skill, or practice mixed positions without a hint.
-          </p>
-        </div>
-
-        <a href="/puzzles" class="shrink-0 text-sm font-bold text-amber-900 underline decoration-amber-300 decoration-2 underline-offset-4 hover:text-amber-700">
-          Browse all puzzles
-        </a>
-      </div>
-
-      <div class="mt-8 grid gap-4 lg:grid-cols-3">
-        {featuredCollections.map((collection) => (
-          <PuzzleCollectionCard collection={collection} featured />
-        ))}
-      </div>
-    </div>
-  </section>
+  <HomePuzzleCollections />
 
   {Array.isArray(homePage?.body) && homePage.body.length > 0 && (
     <section class="bg-stone-100">

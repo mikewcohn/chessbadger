@@ -5,6 +5,8 @@ export type CatalogSort = 'title' | 'last-practiced' | 'newest'
 
 export type CatalogPreferences = { sort: CatalogSort; favorites: string[] }
 
+export type AccountCatalogPreferences = { account: string | null; preferences: CatalogPreferences | null }
+
 export type CatalogPreferenceChange =
   | { kind: 'sort'; sort: CatalogSort }
   | { kind: 'favorite'; slug: string; favorite: boolean }
