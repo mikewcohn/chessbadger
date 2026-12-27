@@ -1,4 +1,7 @@
+import { loadResumeCatalog } from './continuePracticing'
+import { getCachedPracticeAttempts } from './practiceClient'
 import {
+  collectionPracticeDates,
   readCatalogSort,
   type AccountCatalogPreferences,
   type CatalogPreferenceChange,
@@ -8,6 +11,17 @@ import {
 export const sortKey = 'chessbadger.puzzle-catalog.sort'
 export const favoritesKey = 'chessbadger.puzzle-catalog.favorites'
 export const preferencesUrl = '/api/players/catalog-preferences'
+
+export async function loadCollectionPracticeDates(signal?: AbortSignal) {
+  const attempts = getCachedPracticeAttempts()
+  const [saved, catalog] = await Promise.all([
+    fetch('/api/practice/collections', { signal })
+      .then((response) => response.ok ? response.json() as Promise<{ lastPracticed: Record<string, string> }> : null)
+      .catch(() => null),
+    attempts.length ? loadResumeCatalog() : undefined,
+  ])
+  return collectionPracticeDates(saved?.lastPracticed ?? {}, catalog ?? [], attempts)
+}
 
 const readPreference = (key: string) => {
   try { return localStorage.getItem(key) } catch { return null }

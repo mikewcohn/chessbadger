@@ -40,7 +40,7 @@ const featuredCollections = ['checkmate-patterns', 'chess-steps-2', 'must-know-c
       </div>
     </div>
     {puzzleCards.map((collection) => (
-      <template data-home-favorite={collection.slug}>
+      <template data-home-favorite={collection.slug} data-added-at={collection.addedAt ?? ''}>
         <PuzzleCollectionCard collection={collection} featured />
       </template>
     ))}
@@ -50,10 +50,11 @@ const featuredCollections = ['checkmate-patterns', 'chess-steps-2', 'must-know-c
 <script>
   import {
     initializePreferences,
+    loadCollectionPracticeDates,
     preferencesUrl,
     writePreferences,
   } from '../lib/puzzleCatalogPreferenceClient'
-  import type { AccountCatalogPreferences } from '../lib/puzzleCatalogPreferences'
+  import { orderCatalog, type AccountCatalogPreferences } from '../lib/puzzleCatalogPreferences'
 
   const section = document.querySelector('section[aria-labelledby="practice-heading"]')
   const heading = section?.querySelector('#practice-heading')
@@ -64,8 +65,12 @@ const featuredCollections = ['checkmate-patterns', 'chess-steps-2', 'must-know-c
   const error = section?.querySelector<HTMLElement>('[data-home-favorite-error]')
 
   if (section && heading && intro && featured && featuredHeading && favorites && error) {
-    const templates = Array.from(section.querySelectorAll<HTMLTemplateElement>('template[data-home-favorite]'))
-    const visibleSlugs = templates.map((template) => template.dataset.homeFavorite!)
+    const collections = Array.from(section.querySelectorAll<HTMLTemplateElement>('template[data-home-favorite]'))
+      .flatMap((template) => {
+        const slug = template.dataset.homeFavorite
+        return slug ? [{ template, slug, addedAt: Date.parse(template.dataset.addedAt ?? '') || 0 }] : []
+      })
+    const visibleSlugs = collections.map(({ slug }) => slug)
     const featuredCards = Array.from(featured.querySelectorAll<HTMLElement>('[data-home-featured]'))
     const defaultHeading = heading.textContent
     let request: AbortController | undefined
@@ -81,14 +86,24 @@ const featuredCollections = ['checkmate-patterns', 'chess-steps-2', 'must-know-c
       error.hidden = !message
     }
 
-    const render = () => {
+    const practiceDatesFor = ({ account, preferences }: AccountCatalogPreferences, signal?: AbortSignal) => {
+      if (account && preferences?.sort === 'last-practiced' && preferences.favorites.length > 1) {
+        return loadCollectionPracticeDates(signal)
+      }
+    }
+
+    const render = (lastPracticed = new Map<string, number>()) => {
       const slugs = new Set(saved.account ? saved.preferences?.favorites : [])
-      const cards = templates.filter((template) => slugs.has(template.dataset.homeFavorite!))
-      const nextFavorites = cards.map((template) => template.dataset.homeFavorite).join(',')
+      const cards = orderCatalog(
+        collections.filter(({ slug }) => slugs.has(slug)),
+        saved.preferences?.sort ?? 'title',
+        lastPracticed,
+      )
+      const nextFavorites = cards.map(({ slug }) => slug).join(',')
       if (nextFavorites !== currentFavorites) {
         currentFavorites = nextFavorites
         const showFavorites = cards.length > 0
-        favorites.replaceChildren(...cards.map((template) => template.content.cloneNode(true)))
+        favorites.replaceChildren(...cards.map(({ template }) => template.content.cloneNode(true)))
         favorites.hidden = !showFavorites
         for (const card of featuredCards) card.hidden = slugs.has(card.dataset.homeFeatured!)
         featured.hidden = featuredCards.every((card) => card.hidden)
@@ -110,9 +125,11 @@ const featuredCollections = ['checkmate-patterns', 'chess-steps-2', 'must-know-c
       const preferences = await fetch(preferencesUrl, { signal: controller.signal })
         .then((response) => response.ok ? response.json() as Promise<AccountCatalogPreferences> : null)
         .catch(() => null)
-      if (controller.signal.aborted || !preferences) return
+      if (!preferences || controller.signal.aborted) return
+      const lastPracticed = await practiceDatesFor(preferences, controller.signal)
+      if (controller.signal.aborted) return
       saved = preferences
-      render()
+      render(lastPracticed)
     }
 
     const toggleFavorite = async (star: HTMLButtonElement) => {
@@ -142,9 +159,11 @@ const featuredCollections = ['checkmate-patterns', 'chess-steps-2', 'must-know-c
         }
         if (!response.ok) throw new Error('Could not save favorite.')
 
-        saved = await response.json() as AccountCatalogPreferences
+        const preferences = await response.json() as AccountCatalogPreferences
+        const lastPracticed = await practiceDatesFor(preferences)
+        saved = preferences
         const moveFocus = document.activeElement === star
-        render()
+        render(lastPracticed)
         if (moveFocus) {
           const buttons = activeStars()
           const next = buttons.find((button) => button.dataset.favorite === slug)

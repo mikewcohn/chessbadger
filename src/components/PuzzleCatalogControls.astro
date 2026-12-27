@@ -41,21 +41,18 @@
 </div>
 
 <script>
-  import { loadResumeCatalog } from '../lib/continuePracticing'
   import {
-    collectionPracticeDates,
     orderCatalog,
     readCatalogSort,
     type AccountCatalogPreferences,
     type CatalogPreferenceChange,
     type CatalogPreferences,
   } from '../lib/puzzleCatalogPreferences'
-  import { getCachedPracticeAttempts } from '../lib/practiceClient'
-
   import {
     favoritesKey,
     guestPreferences,
     initializePreferences,
+    loadCollectionPracticeDates,
     preferencesUrl,
     savePreference,
     sortKey,
@@ -108,15 +105,9 @@
 
       const controller = new AbortController()
       request = controller
-      const attempts = getCachedPracticeAttempts()
-      const [saved, catalog] = await Promise.all([
-        fetch('/api/practice/collections', { signal: controller.signal })
-          .then((response) => response.ok ? response.json() as Promise<{ lastPracticed: Record<string, string> }> : null)
-          .catch(() => null),
-        attempts.length ? loadResumeCatalog() : undefined,
-      ])
+      const dates = await loadCollectionPracticeDates(controller.signal)
       if (controller.signal.aborted) return
-      lastPracticed = collectionPracticeDates(saved?.lastPracticed ?? {}, catalog ?? [], attempts)
+      lastPracticed = dates
       render()
     }
 
