@@ -29,7 +29,12 @@ const cardDetails: Record<string, { title?: string; author?: string; subtitle?: 
   },
 }
 
+const titleOrder = new Intl.Collator('en', { numeric: true, sensitivity: 'base' })
+
 export const puzzleCards = puzzleCollections.map((collection) => ({
   ...collection,
   ...cardDetails[collection.slug],
-}))
+})).sort((first, second) =>
+  titleOrder.compare(first.title, second.title)
+  || titleOrder.compare(first.subtitle ?? '', second.subtitle ?? ''),
+)

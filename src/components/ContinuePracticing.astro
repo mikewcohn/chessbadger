@@ -15,7 +15,7 @@
 </section>
 
 <script>
-  import { findContinuePuzzle, type ResumeCollection, type ResumeProgress } from '../lib/continuePracticing'
+  import { findContinuePuzzle, loadResumeCatalog, type ResumeProgress } from '../lib/continuePracticing'
   import { getCachedPracticeAttempts } from '../lib/practiceClient'
 
   const banner = document.querySelector<HTMLElement>('#continue-practicing')
@@ -24,7 +24,6 @@
   const link = banner?.querySelector<HTMLAnchorElement>('[data-resume-link]')
 
   if (banner && collectionLabel && puzzleLabel && link) {
-    let catalog: ResumeCollection[] | undefined
     let request: AbortController | undefined
 
     const refresh = async () => {
@@ -42,9 +41,7 @@
         return
       }
 
-      catalog ??= await fetch('/puzzles/resume-catalog.json', { signal: controller.signal })
-        .then((response) => response.ok ? response.json() as Promise<ResumeCollection[]> : undefined)
-        .catch(() => undefined)
+      const catalog = await loadResumeCatalog()
       if (controller.signal.aborted) return
       if (!catalog) {
         banner.hidden = true

@@ -4,6 +4,7 @@ export type PuzzleCollection = {
   slug: string
   title: string
   description: string
+  addedAt?: string
   sections: PuzzleSection[]
   puzzles: Puzzle[]
 }

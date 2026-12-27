@@ -10,6 +10,21 @@ export type ResumeProgress = {
   solvedPuzzleIds: string[]
 }
 
+let resumeCatalogRequest: Promise<ResumeCollection[] | undefined> | undefined
+
+export function loadResumeCatalog() {
+  resumeCatalogRequest ??= fetch('/puzzles/resume-catalog.json')
+    .then((response) => {
+      if (!response.ok) throw new Error('Could not load puzzle catalog.')
+      return response.json() as Promise<ResumeCollection[]>
+    })
+    .catch(() => {
+      resumeCatalogRequest = undefined
+      return undefined
+    })
+  return resumeCatalogRequest
+}
+
 export function findContinuePuzzle(
   collections: ResumeCollection[],
   progress: ResumeProgress,

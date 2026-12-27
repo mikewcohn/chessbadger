@@ -1,7 +1,7 @@
 import type { PuzzleCollection, PuzzleSection, WorkedExample } from '../types/puzzleCollections'
 import type { Puzzle } from '../types/puzzles'
 
-type CollectionRow = { slug: string; title: string; description: string; sort_order: number }
+type CollectionRow = { slug: string; title: string; description: string; sort_order: number; added_at?: string }
 type SectionRow = CollectionRow & {
   collection_slug: string
   workbook_pages: string
@@ -41,6 +41,7 @@ export async function readPuzzleCatalog(query: CatalogQuery): Promise<PuzzleColl
     slug: collection.slug,
     title: collection.title,
     description: collection.description,
+    ...(collection.added_at && { addedAt: collection.added_at }),
     puzzles: rows.filter((row) => row.collection_slug === collection.slug)
       .sort((a, b) => a.sort_order - b.sort_order).map((row) => puzzles.get(row.id)!),
     sections: sections.filter((section) => section.collection_slug === collection.slug)
