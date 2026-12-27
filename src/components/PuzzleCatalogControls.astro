@@ -26,8 +26,19 @@ import PuzzleCatalogSort from './PuzzleCatalogSort.astro'
       Retry
     </button>
   </div>
+  <div hidden data-filter-summary class="mb-3 flex flex-wrap items-center gap-x-3 text-sm text-stone-700">
+    <span data-filter-count role="status"></span>
+    <button
+      type="button"
+      data-show-all
+      aria-controls="puzzle-cards"
+      class="min-h-11 cursor-pointer font-bold text-amber-900 underline decoration-amber-300 decoration-2 underline-offset-4 hover:text-amber-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-800"
+    >
+      Show all
+    </button>
+  </div>
   <p hidden data-favorites-empty class="rounded-2xl border border-stone-200 bg-white p-5 text-stone-600" role="status">
-    No favorites yet. Select Favorites again to show all collections, then star the ones you want to keep.
+    No favorites yet. Show all collections to find ones to star.
   </p>
   <div id="puzzle-cards" class="grid gap-4 md:grid-cols-2">
     <slot />
@@ -58,12 +69,15 @@ import PuzzleCatalogSort from './PuzzleCatalogSort.astro'
   const grid = document.querySelector<HTMLElement>('#puzzle-cards')
   const filter = controls?.querySelector<HTMLButtonElement>('[data-favorites-filter]')
   const select = controls?.querySelector<HTMLSelectElement>('#puzzle-catalog-sort')
+  const filterSummary = document.querySelector<HTMLElement>('[data-filter-summary]')
+  const filterCount = filterSummary?.querySelector('[data-filter-count]')
+  const showAll = filterSummary?.querySelector<HTMLButtonElement>('[data-show-all]')
   const empty = document.querySelector<HTMLElement>('[data-favorites-empty]')
   const syncError = document.querySelector<HTMLElement>('[data-preferences-error]')
   const syncMessage = syncError?.querySelector('[data-preferences-message]')
   const retry = syncError?.querySelector<HTMLButtonElement>('[data-preferences-retry]')
 
-  if (controls && grid && filter && select && empty && syncError && syncMessage && retry) {
+  if (controls && grid && filter && select && filterSummary && filterCount && showAll && empty && syncError && syncMessage && retry) {
     const cards = Array.from(grid.querySelectorAll<HTMLElement>('[data-collection]')).flatMap((card) => {
       const star = card.querySelector<HTMLButtonElement>('[data-favorite]')
       const slug = card.dataset.collection
@@ -92,6 +106,9 @@ import PuzzleCatalogSort from './PuzzleCatalogSort.astro'
         if (grid.children[index] !== card) grid.insertBefore(card, grid.children[index] ?? null)
       }
       empty.hidden = visible > 0
+      filterSummary.hidden = !favoritesOnly
+      const count = favoritesOnly ? `Showing ${visible} of ${cards.length} collections` : ''
+      if (filterCount.textContent !== count) filterCount.textContent = count
     }
 
     const refreshPractice = async () => {
@@ -204,10 +221,15 @@ import PuzzleCatalogSort from './PuzzleCatalogSort.astro'
         render()
       })
     }
-    filter.addEventListener('click', () => {
-      favoritesOnly = !favoritesOnly
+    const setFavoritesOnly = (active: boolean) => {
+      favoritesOnly = active
       saveChange({ kind: 'filter', favoritesOnly })
       render()
+    }
+    filter.addEventListener('click', () => setFavoritesOnly(!favoritesOnly))
+    showAll.addEventListener('click', () => {
+      setFavoritesOnly(false)
+      filter.focus()
     })
     select.addEventListener('change', () => {
       sort = readCatalogSort(select.value)
