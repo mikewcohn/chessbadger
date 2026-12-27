@@ -2,7 +2,7 @@ import { json, readJson, type FunctionContext, type PracticeEnv } from '../../li
 import { currentPlayer } from '../../lib/players.ts'
 import { isCatalogSort, type CatalogSort } from '../../../src/lib/puzzleCatalogPreferences.ts'
 
-type PreferenceRow = { sort_mode: CatalogSort; favorites_json: string }
+type PreferenceRow = { sort_mode: CatalogSort; favorites_json: string; favorites_only: number }
 
 type PreferenceBody = {
   account?: unknown
@@ -11,15 +11,20 @@ type PreferenceBody = {
   favorites?: unknown
   slug?: unknown
   favorite?: unknown
+  favoritesOnly?: unknown
 }
 
 const loadPreferences = async (env: PracticeEnv, playerId: string) => {
   const row = await env.DB.prepare(`
-    SELECT sort_mode, favorites_json
+    SELECT sort_mode, favorites_json, favorites_only
     FROM player_catalog_preferences
     WHERE player_id = ?
   `).bind(playerId).first<PreferenceRow>()
-  return row ? { sort: row.sort_mode, favorites: JSON.parse(row.favorites_json) as string[] } : null
+  return row ? {
+    sort: row.sort_mode,
+    favorites: JSON.parse(row.favorites_json) as string[],
+    favoritesOnly: row.favorites_only === 1,
+  } : null
 }
 
 const isCollectionSlug = (value: unknown): value is string =>
@@ -42,22 +47,29 @@ export const onRequestPut = async ({ request, env }: FunctionContext) => {
   if (body.account !== player.slug) return json({ error: 'The signed-in player changed.' }, 409)
 
   if (body.kind === 'initialize' && isCatalogSort(body.sort) &&
+      (body.favoritesOnly === undefined || typeof body.favoritesOnly === 'boolean') &&
       Array.isArray(body.favorites) && body.favorites.length <= 500 && body.favorites.every(isCollectionSlug)) {
     await env.DB.prepare(`
-      INSERT INTO player_catalog_preferences (player_id, sort_mode, favorites_json)
+      INSERT INTO player_catalog_preferences (player_id, sort_mode, favorites_json, favorites_only)
       VALUES (?, ?, (
         SELECT json_group_array(slug)
         FROM puzzle_collections
         WHERE slug IN (SELECT value FROM json_each(?))
-      ))
+      ), ?)
       ON CONFLICT (player_id) DO NOTHING
-    `).bind(player.id, body.sort, JSON.stringify(body.favorites)).run()
+    `).bind(player.id, body.sort, JSON.stringify(body.favorites), body.favoritesOnly === true ? 1 : 0).run()
   } else if (body.kind === 'sort' && isCatalogSort(body.sort)) {
     await env.DB.prepare(`
       INSERT INTO player_catalog_preferences (player_id, sort_mode)
       VALUES (?, ?)
       ON CONFLICT (player_id) DO UPDATE SET sort_mode = excluded.sort_mode
     `).bind(player.id, body.sort).run()
+  } else if (body.kind === 'filter' && typeof body.favoritesOnly === 'boolean') {
+    await env.DB.prepare(`
+      INSERT INTO player_catalog_preferences (player_id, favorites_only)
+      VALUES (?, ?)
+      ON CONFLICT (player_id) DO UPDATE SET favorites_only = excluded.favorites_only
+    `).bind(player.id, body.favoritesOnly ? 1 : 0).run()
   } else if (body.kind === 'favorite' && isCollectionSlug(body.slug) && typeof body.favorite === 'boolean') {
     const collection = await env.DB.prepare('SELECT slug FROM puzzle_collections WHERE slug = ?')
       .bind(body.slug).first<{ slug: string }>()

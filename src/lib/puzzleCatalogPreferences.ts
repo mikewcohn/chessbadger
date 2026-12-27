@@ -3,13 +3,14 @@ import type { PracticeAttemptSummary } from './practiceClient'
 
 export type CatalogSort = 'title' | 'last-practiced' | 'newest'
 
-export type CatalogPreferences = { sort: CatalogSort; favorites: string[] }
+export type CatalogPreferences = { sort: CatalogSort; favorites: string[]; favoritesOnly: boolean }
 
 export type AccountCatalogPreferences = { account: string | null; preferences: CatalogPreferences | null }
 
 export type CatalogPreferenceChange =
   | { kind: 'sort'; sort: CatalogSort }
   | { kind: 'favorite'; slug: string; favorite: boolean }
+  | { kind: 'filter'; favoritesOnly: boolean }
 
 export const isCatalogSort = (value: unknown): value is CatalogSort =>
   value === 'title' || value === 'last-practiced' || value === 'newest'

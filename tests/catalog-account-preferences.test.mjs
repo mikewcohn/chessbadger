@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { test } from 'node:test'
 import { onRequestGet, onRequestPut } from '../functions/api/players/catalog-preferences.ts'
 
-function database(t) {
+function database(t, { legacyPreferences = false } = {}) {
   const sqlite = new DatabaseSync(':memory:')
   t.after(() => sqlite.close())
   for (const migration of ['0001_d1_schema', '0004_players', '0087_add_player_catalog_preferences']) {
@@ -17,6 +17,13 @@ function database(t) {
       ('player-first', 'First', 'first', 'salt', 'hash', '2026-01-01T00:00:00Z'),
       ('player-second', 'Second', 'second', 'salt', 'hash', '2026-01-01T00:00:00Z');
   `)
+  if (legacyPreferences) {
+    sqlite.exec(`
+      INSERT INTO player_catalog_preferences (player_id, sort_mode, favorites_json)
+      VALUES ('player-first', 'newest', '["one"]')
+    `)
+  }
+  sqlite.exec(readFileSync(new URL('../migrations/0088_add_player_catalog_favorites_filter.sql', import.meta.url), 'utf8'))
   for (const [token, player] of [['desktop', 'first'], ['mobile', 'first'], ['other', 'second']]) {
     sqlite.prepare('INSERT INTO player_sessions VALUES (?, ?, ?, ?)').run(
       createHash('sha256').update(token).digest('hex'), 'player-' + player,
@@ -56,18 +63,19 @@ function request(session, body) {
 test('initialization keeps the first device preferences and filters unknown or duplicate collections', async (t) => {
   const env = database(t)
   const save = (session, body) => onRequestPut({ env, request: request(session, { account: 'first', ...body }) })
-  const expected = { account: 'first', preferences: { sort: 'newest', favorites: ['one'] } }
-  const first = await save('desktop', { kind: 'initialize', sort: 'newest', favorites: ['one', 'one', 'unknown'] })
+  const expected = { account: 'first', preferences: { sort: 'newest', favorites: ['one'], favoritesOnly: true } }
+  const first = await save('desktop', { kind: 'initialize', sort: 'newest', favorites: ['one', 'one', 'unknown'], favoritesOnly: true })
   assert.deepEqual(await first.json(), expected)
   const second = await save('mobile', { kind: 'initialize', sort: 'title', favorites: ['two'] })
   assert.deepEqual(await second.json(), expected)
 })
 
-test('star and sort updates merge across sessions, including retries and removals', async (t) => {
+test('star, sort, and filter updates merge across sessions, including retries and removals', async (t) => {
   const env = database(t)
   const save = (session, body) => onRequestPut({ env, request: request(session, { account: 'first', ...body }) })
   for (const [session, body] of [
     ['desktop', { kind: 'favorite', slug: 'one', favorite: true }],
+    ['desktop', { kind: 'filter', favoritesOnly: true }],
     ['mobile', { kind: 'sort', sort: 'last-practiced' }],
     ['desktop', { kind: 'favorite', slug: 'two', favorite: true }],
     ['mobile', { kind: 'favorite', slug: 'two', favorite: true }],
@@ -76,8 +84,22 @@ test('star and sort updates merge across sessions, including retries and removal
     assert.equal((await save(session, body)).status, 200)
   }
   const saved = await onRequestGet({ env, request: request('mobile') })
-  assert.deepEqual(await saved.json(), { account: 'first', preferences: { sort: 'last-practiced', favorites: ['two'] } })
+  assert.deepEqual(await saved.json(), { account: 'first', preferences: { sort: 'last-practiced', favorites: ['two'], favoritesOnly: true } })
+  for (const session of ['mobile', 'desktop']) {
+    const unfiltered = await save(session, { kind: 'filter', favoritesOnly: false })
+    assert.deepEqual(await unfiltered.json(), { account: 'first', preferences: { sort: 'last-practiced', favorites: ['two'], favoritesOnly: false } })
+  }
   assert.deepEqual(await (await onRequestGet({ env, request: request('other') })).json(), { account: 'second', preferences: null })
+})
+
+test('existing preferences and legacy initialization default to showing all collections', async (t) => {
+  const env = database(t, { legacyPreferences: true })
+  const existing = await onRequestGet({ env, request: request('desktop') })
+  assert.deepEqual(await existing.json(), { account: 'first', preferences: { sort: 'newest', favorites: ['one'], favoritesOnly: false } })
+  const initialized = await onRequestPut({ env, request: request('other', {
+    account: 'second', kind: 'initialize', sort: 'title', favorites: ['two'],
+  }) })
+  assert.deepEqual(await initialized.json(), { account: 'second', preferences: { sort: 'title', favorites: ['two'], favoritesOnly: false } })
 })
 
 test('guest, stale-account, and invalid updates cannot change a player’s preferences', async (t) => {
@@ -88,5 +110,6 @@ test('guest, stale-account, and invalid updates cannot change a player’s prefe
   assert.equal((await onRequestPut({ env, request: request('other', sort) })).status, 409)
   assert.equal((await onRequestPut({ env, request: request('desktop', { ...sort, sort: 'unknown' }) })).status, 400)
   assert.equal((await onRequestPut({ env, request: request('desktop', { account: 'first', kind: 'favorite', slug: 'unknown', favorite: true }) })).status, 400)
+  assert.equal((await onRequestPut({ env, request: request('desktop', { account: 'first', kind: 'filter', favoritesOnly: 'true' }) })).status, 400)
   assert.deepEqual(await (await onRequestGet({ env, request: request('desktop') })).json(), { account: 'first', preferences: null })
 })

@@ -44,6 +44,7 @@ import PuzzleCatalogSort from './PuzzleCatalogSort.astro'
   } from '../lib/puzzleCatalogPreferences'
   import {
     favoritesKey,
+    favoritesOnlyKey,
     guestPreferences,
     initializePreferences,
     loadCollectionPracticeDates,
@@ -112,6 +113,7 @@ import PuzzleCatalogSort from './PuzzleCatalogSort.astro'
 
     const setPreferences = (preferences: CatalogPreferences) => {
       favorites = new Set(preferences.favorites)
+      favoritesOnly = preferences.favoritesOnly === true
       const changedSort = sort !== preferences.sort
       sort = preferences.sort
       render()
@@ -132,7 +134,6 @@ import PuzzleCatalogSort from './PuzzleCatalogSort.astro'
         }
         if (revision !== preferenceRevision) return
 
-        if (account !== undefined && account !== saved.account) favoritesOnly = false
         account = saved.account
         setPreferences(saved.preferences ?? guestPreferences())
         controls.hidden = false
@@ -161,8 +162,7 @@ import PuzzleCatalogSort from './PuzzleCatalogSort.astro'
             preferenceRevision++
             controls.hidden = true
             for (const { star } of cards) star.hidden = true
-            favoritesOnly = false
-            setPreferences({ sort: 'title', favorites: [] })
+            setPreferences({ sort: 'title', favorites: [], favoritesOnly: false })
             await restorePreferences()
             return
           }
@@ -187,6 +187,8 @@ import PuzzleCatalogSort from './PuzzleCatalogSort.astro'
         void flushChanges()
       } else if (change.kind === 'favorite') {
         savePreference(favoritesKey, JSON.stringify([...favorites]))
+      } else if (change.kind === 'filter') {
+        savePreference(favoritesOnlyKey, String(change.favoritesOnly))
       } else {
         savePreference(sortKey, change.sort)
       }
@@ -204,6 +206,7 @@ import PuzzleCatalogSort from './PuzzleCatalogSort.astro'
     }
     filter.addEventListener('click', () => {
       favoritesOnly = !favoritesOnly
+      saveChange({ kind: 'filter', favoritesOnly })
       render()
     })
     select.addEventListener('change', () => {
@@ -218,7 +221,7 @@ import PuzzleCatalogSort from './PuzzleCatalogSort.astro'
       else void restorePreferences()
     })
     window.addEventListener('storage', (event) => {
-      if (account === null && (event.key === favoritesKey || event.key === sortKey || event.key === null)) {
+      if (account === null && [favoritesKey, favoritesOnlyKey, sortKey, null].includes(event.key)) {
         if (setPreferences(guestPreferences())) void refreshPractice()
       }
     })
