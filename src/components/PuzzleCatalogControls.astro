@@ -103,6 +103,11 @@ const filterClass = 'inline-flex min-h-11 cursor-pointer items-center gap-2 roun
       'in-progress': '[data-collection-in-progress]',
       completed: '[data-collection-completed]',
     }
+    const progressOptions = Array.from(progressSelect.options, (option) => ({
+      option,
+      label: option.text,
+      selector: practiceSelectors[option.value as keyof typeof practiceSelectors],
+    }))
     let progress: keyof typeof practiceSelectors = 'all'
     let sort = readCatalogSort(null)
     let lastPracticed = new Map<string, number>()
@@ -113,12 +118,24 @@ const filterClass = 'inline-flex min-h-11 cursor-pointer items-center gap-2 roun
     let preferenceRevision = 0
     const pendingChanges: CatalogPreferenceChange[] = []
 
+    const renderProgressCounts = (progressReady: boolean) => {
+      const scope = favoritesOnly ? cards.filter(({ slug }) => favorites.has(slug)) : cards
+      for (const { option, label, selector } of progressOptions) {
+        const count = selector && progressReady
+          ? scope.filter(({ progressCard }) => progressCard.matches(selector)).length
+          : scope.length
+        const text = selector && !progressReady ? label : `${label} (${count})`
+        if (option.text !== text) option.text = text
+      }
+    }
+
     const render = () => {
       select.value = sort
       filter.setAttribute('aria-pressed', String(favoritesOnly))
       progressSelect.value = progress
       const practiceSelector = practiceSelectors[progress]
       const progressStatus = progressSource?.dataset.collectionProgress
+      renderProgressCounts(progressStatus === 'ready')
       const progressPending = Boolean(practiceSelector) && progressStatus !== 'ready'
       let visible = 0
       for (const [index, { card, star, progressCard, slug }] of orderCatalog(cards, sort, lastPracticed).entries()) {
@@ -302,9 +319,7 @@ const filterClass = 'inline-flex min-h-11 cursor-pointer items-center gap-2 roun
       if (pendingChanges.length) void flushChanges()
       else void restorePreferences()
     })
-    document.addEventListener('collection-progress-updated', () => {
-      if (progress !== 'all') render()
-    })
+    document.addEventListener('collection-progress-updated', render)
     window.addEventListener('storage', (event) => {
       if (account === null && [favoritesKey, favoritesOnlyKey, inProgressOnlyKey, completedOnlyKey, notStartedOnlyKey, sortKey, null].includes(event.key)) {
         if (setPreferences(guestPreferences())) void refreshPractice()
