@@ -26,6 +26,7 @@ function database(t, { legacyPreferences = false } = {}) {
     `)
   }
   sqlite.exec(readFileSync(new URL('../migrations/0090_add_player_catalog_completed_filter.sql', import.meta.url), 'utf8'))
+  sqlite.exec(readFileSync(new URL('../migrations/0091_add_player_catalog_not_started_filter.sql', import.meta.url), 'utf8'))
   for (const [token, player] of [['desktop', 'first'], ['mobile', 'first'], ['other', 'second']]) {
     sqlite.prepare('INSERT INTO player_sessions VALUES (?, ?, ?, ?)').run(
       createHash('sha256').update(token).digest('hex'), 'player-' + player,
@@ -65,9 +66,9 @@ function request(session, body) {
 test('initialization keeps the first device preferences and filters unknown or duplicate collections', async (t) => {
   const env = database(t)
   const save = (session, body) => onRequestPut({ env, request: request(session, { account: 'first', ...body }) })
-  const expected = { account: 'first', preferences: { sort: 'newest', favorites: ['one'], favoritesOnly: true, inProgressOnly: false, completedOnly: true } }
+  const expected = { account: 'first', preferences: { sort: 'newest', favorites: ['one'], favoritesOnly: true, inProgressOnly: false, completedOnly: false, notStartedOnly: true } }
   const first = await save('desktop', {
-    kind: 'initialize', sort: 'newest', favorites: ['one', 'one', 'unknown'], favoritesOnly: true, completedOnly: true,
+    kind: 'initialize', sort: 'newest', favorites: ['one', 'one', 'unknown'], favoritesOnly: true, notStartedOnly: true,
   })
   assert.deepEqual(await first.json(), expected)
   const second = await save('mobile', { kind: 'initialize', sort: 'title', favorites: ['two'] })
@@ -89,7 +90,7 @@ test('star, sort, and filter updates merge across sessions, including retries an
     assert.equal((await save(session, body)).status, 200)
   }
   const saved = await onRequestGet({ env, request: request('mobile') })
-  const expected = { sort: 'last-practiced', favorites: ['two'], favoritesOnly: true, inProgressOnly: true, completedOnly: false }
+  const expected = { sort: 'last-practiced', favorites: ['two'], favoritesOnly: true, inProgressOnly: true, completedOnly: false, notStartedOnly: false }
   assert.deepEqual(await saved.json(), { account: 'first', preferences: expected })
   const progressOff = await save('mobile', { kind: 'filter', inProgressOnly: false })
   assert.deepEqual(await progressOff.json(), { account: 'first', preferences: { ...expected, inProgressOnly: false } })
@@ -97,9 +98,11 @@ test('star, sort, and filter updates merge across sessions, including retries an
   assert.deepEqual(await favoritesOff.json(), { account: 'first', preferences: { ...expected, favoritesOnly: false } })
   const completed = await save('mobile', { kind: 'filter', completedOnly: true })
   assert.deepEqual(await completed.json(), { account: 'first', preferences: { ...expected, favoritesOnly: false, inProgressOnly: false, completedOnly: true } })
+  const notStarted = await save('mobile', { kind: 'filter', notStartedOnly: true })
+  assert.deepEqual(await notStarted.json(), { account: 'first', preferences: { ...expected, favoritesOnly: false, inProgressOnly: false, notStartedOnly: true } })
   const legacyProgress = await save('desktop', { kind: 'filter', inProgressOnly: true })
   assert.deepEqual(await legacyProgress.json(), { account: 'first', preferences: { ...expected, favoritesOnly: false } })
-  const showAll = await save('mobile', { kind: 'filter', favoritesOnly: false, inProgressOnly: false, completedOnly: false })
+  const showAll = await save('mobile', { kind: 'filter', favoritesOnly: false, inProgressOnly: false, completedOnly: false, notStartedOnly: false })
   assert.deepEqual(await showAll.json(), { account: 'first', preferences: { ...expected, favoritesOnly: false, inProgressOnly: false } })
   assert.deepEqual(await (await onRequestGet({ env, request: request('other') })).json(), { account: 'second', preferences: null })
 })
@@ -107,11 +110,11 @@ test('star, sort, and filter updates merge across sessions, including retries an
 test('existing preferences keep Favorites and In progress when Completed is added', async (t) => {
   const env = database(t, { legacyPreferences: true })
   const existing = await onRequestGet({ env, request: request('desktop') })
-  assert.deepEqual(await existing.json(), { account: 'first', preferences: { sort: 'newest', favorites: ['one'], favoritesOnly: true, inProgressOnly: true, completedOnly: false } })
+  assert.deepEqual(await existing.json(), { account: 'first', preferences: { sort: 'newest', favorites: ['one'], favoritesOnly: true, inProgressOnly: true, completedOnly: false, notStartedOnly: false } })
   const initialized = await onRequestPut({ env, request: request('other', {
     account: 'second', kind: 'initialize', sort: 'title', favorites: ['two'],
   }) })
-  assert.deepEqual(await initialized.json(), { account: 'second', preferences: { sort: 'title', favorites: ['two'], favoritesOnly: false, inProgressOnly: false, completedOnly: false } })
+  assert.deepEqual(await initialized.json(), { account: 'second', preferences: { sort: 'title', favorites: ['two'], favoritesOnly: false, inProgressOnly: false, completedOnly: false, notStartedOnly: false } })
 })
 
 test('guest, stale-account, and invalid updates cannot change a player’s preferences', async (t) => {
@@ -125,6 +128,8 @@ test('guest, stale-account, and invalid updates cannot change a player’s prefe
   assert.equal((await onRequestPut({ env, request: request('desktop', { account: 'first', kind: 'filter', favoritesOnly: 'true' }) })).status, 400)
   assert.equal((await onRequestPut({ env, request: request('desktop', { account: 'first', kind: 'filter', inProgressOnly: 'true' }) })).status, 400)
   assert.equal((await onRequestPut({ env, request: request('desktop', { account: 'first', kind: 'filter', completedOnly: 'true' }) })).status, 400)
+  assert.equal((await onRequestPut({ env, request: request('desktop', { account: 'first', kind: 'filter', notStartedOnly: 'true' }) })).status, 400)
+  assert.equal((await onRequestPut({ env, request: request('desktop', { account: 'first', kind: 'filter', completedOnly: true, notStartedOnly: true }) })).status, 400)
   assert.equal((await onRequestPut({ env, request: request('desktop', { account: 'first', kind: 'filter', inProgressOnly: true, completedOnly: true }) })).status, 400)
   assert.equal((await onRequestPut({ env, request: request('desktop', { account: 'first', kind: 'filter' }) })).status, 400)
   assert.deepEqual(await (await onRequestGet({ env, request: request('desktop') })).json(), { account: 'first', preferences: null })

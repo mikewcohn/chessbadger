@@ -45,6 +45,7 @@ const { class: spacing = 'mb-5' } = Astro.props
 
       render() {
         const progress = summaries.get(this.dataset.progressCollection ?? '')
+        this.toggleAttribute('data-collection-started', Boolean(progress))
         this.toggleAttribute('data-collection-in-progress', Boolean(progress?.next))
         this.toggleAttribute('data-collection-completed', Boolean(progress && progress.solved === progress.total))
         const count = this.querySelector<HTMLElement>('[data-collection-count]')

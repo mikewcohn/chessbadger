@@ -13,6 +13,7 @@ export const favoritesKey = 'chessbadger.puzzle-catalog.favorites'
 export const favoritesOnlyKey = 'chessbadger.puzzle-catalog.favorites-only'
 export const inProgressOnlyKey = 'chessbadger.puzzle-catalog.in-progress-only'
 export const completedOnlyKey = 'chessbadger.puzzle-catalog.completed-only'
+export const notStartedOnlyKey = 'chessbadger.puzzle-catalog.not-started-only'
 export const preferencesUrl = '/api/players/catalog-preferences'
 
 export async function loadCollectionPracticeDates(signal?: AbortSignal) {
@@ -39,12 +40,13 @@ export const guestPreferences = (): CatalogPreferences => {
   const favoritesOnly = readPreference(favoritesOnlyKey) === 'true'
   const inProgressOnly = readPreference(inProgressOnlyKey) === 'true'
   const completedOnly = !inProgressOnly && readPreference(completedOnlyKey) === 'true'
+  const notStartedOnly = !inProgressOnly && !completedOnly && readPreference(notStartedOnlyKey) === 'true'
   try {
     const value: unknown = JSON.parse(readPreference(favoritesKey) ?? '[]')
     const favorites = Array.isArray(value) ? value.filter((slug): slug is string => typeof slug === 'string') : []
-    return { sort, favorites: [...new Set(favorites)], favoritesOnly, inProgressOnly, completedOnly }
+    return { sort, favorites: [...new Set(favorites)], favoritesOnly, inProgressOnly, completedOnly, notStartedOnly }
   } catch {
-    return { sort, favorites: [], favoritesOnly, inProgressOnly, completedOnly }
+    return { sort, favorites: [], favoritesOnly, inProgressOnly, completedOnly, notStartedOnly }
   }
 }
 
@@ -67,6 +69,7 @@ export const initializePreferences = async (account: string, visibleSlugs: strin
     favoritesOnly: guest.favoritesOnly,
     inProgressOnly: guest.inProgressOnly,
     completedOnly: guest.completedOnly,
+    notStartedOnly: guest.notStartedOnly,
   })
   if (!response.ok) throw new Error('Could not initialize preferences.')
   return response.json() as Promise<AccountCatalogPreferences>

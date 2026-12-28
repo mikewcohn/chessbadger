@@ -9,13 +9,14 @@ export type CatalogPreferences = {
   favoritesOnly: boolean
   inProgressOnly: boolean
   completedOnly: boolean
+  notStartedOnly: boolean
 }
 
 export type AccountCatalogPreferences = { account: string | null; preferences: CatalogPreferences | null }
 
 export type CatalogFilterChange = { kind: 'filter' } &
-  Partial<Pick<CatalogPreferences, 'favoritesOnly' | 'inProgressOnly' | 'completedOnly'>> &
-  ({ favoritesOnly: boolean } | { inProgressOnly: boolean } | { completedOnly: boolean })
+  Partial<Pick<CatalogPreferences, 'favoritesOnly' | 'inProgressOnly' | 'completedOnly' | 'notStartedOnly'>> &
+  ({ favoritesOnly: boolean } | { inProgressOnly: boolean } | { completedOnly: boolean } | { notStartedOnly: boolean })
 
 export type CatalogPreferenceChange =
   | { kind: 'sort'; sort: CatalogSort }
