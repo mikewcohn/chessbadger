@@ -1,3 +1,4 @@
+import GameAnalysis from './GameAnalysis'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { accountChangeKey, errorMessage, type ImportReport, type LibraryRequest, type PracticeResult } from '../lib/mistakeClient'
 import {
@@ -113,7 +114,8 @@ function SignedInLibrary({ request }: { request: LibraryRequest }) {
   return <div className="space-y-4">
     {error && <p role="alert" className="rounded-lg bg-rose-50 p-3 text-rose-800">{error}</p>}
     {report && browsing && <ImportResult report={report} />}
-    {importing && <MistakeImport request={request} onClose={close} onSaved={(result) => { setReport(result); changed() }} />}
+    {browsing && <GameAnalysis request={request} />}
+    {importing && <MistakeImport request={request} onClose={close} onSaved={(result) => { setReport(result); changed(); window.dispatchEvent(new Event('analysis-wake')) }} />}
     {detail && <MistakeDetail detail={detail} request={request} close={close} changed={changed} />}
     {practice && ('summary' in practice ? <SessionSummary summary={practice.summary} close={close} />
       : <MistakePractice key={`${practice.session}:${practice.number}`} view={practice} busy={busy} step={(step, uci) =>

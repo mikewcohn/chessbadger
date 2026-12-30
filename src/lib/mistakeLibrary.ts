@@ -30,11 +30,13 @@ export type Question = Position & {
 export type ReviewGame = {
   index: number
   raw: string
+  timing: import("./gameClock.ts").Timing
   standalone: boolean
   side: Color | ''
   metadata: {
     date: string | null; site: string; sourceId: string; link: string; white: string; black: string
     whiteRating: string; blackRating: string; event: string; round: string; result: string
+    bot: boolean; variant: string; opening: string; eco: string; control: string; reviewed: boolean
   }
   startFen: string
   positions: Position[]

@@ -1,3 +1,4 @@
+import { analysisAction } from '../../lib/gameAnalysis.ts'
 import { currentPlayer } from '../../lib/players.ts'
 import type { FunctionContext } from '../../lib/practice.ts'
 import { commitImport, LibraryError, previewImport, readFiles } from '../../lib/mistakeImport.ts'
@@ -54,6 +55,7 @@ export const onRequestPost = async ({ request, env }: FunctionContext) => {
   try {
     const input = await boundedJson(request)
     switch (input.action) {
+      case 'analysis': return privateJson(await analysisAction(db, player.id, input))
       case 'preview': return privateJson({ games: await previewImport(db, player.id, readFiles(input.files)) })
       case 'import': return privateJson(await commitImport(db, player.id, readFiles(input.files), input.selection))
       case 'list': return privateJson(await listEntries(db, player.id, input.filters, input.page))

@@ -1,3 +1,4 @@
+import { clocks } from './gameClock.ts'
 import { Chess } from 'chess.js'
 import { decodePgnHeader, isPgnResult, parsePgn, pgnHeader, readTrainingTag, tokenizePgn, type ParsedMove } from './pgn.ts'
 import {
@@ -181,6 +182,10 @@ export function parseReviewGame(raw: string, index: number, { legacyStandalone =
     date: validDate(date) ? date : null, site, sourceId: headers.gameid ?? '', link: explicitLink,
     white: headers.white ?? '', black: headers.black ?? '', whiteRating: headers.whiteelo ?? '',
     blackRating: headers.blackelo ?? '', event: headers.event ?? '', round: headers.round ?? '',
+    bot: [headers.whitetype, headers.blacktype, headers.playertype].some(value => /^(?:program|computer|bot|engine)$/i.test(value))
+      || /^(?:yes|true|1)$/i.test(headers.bot) || /^(?:vs\.? computer|computer game|bot game|play vs bots)$/i.test(headers.event),
+    variant: headers.variant ?? '', opening: headers.opening ?? '', eco: headers.eco ?? '',
+    control: headers.timecontrol ?? '', reviewed: headers.grversion === '1',
     result: headers.result || result,
   }
   const positions = (standalone ? moves.slice(0, 1) : moves).map((move) => position(move, standalone))
@@ -256,5 +261,5 @@ export function parseReviewGame(raw: string, index: number, { legacyStandalone =
   if (!standalone && moves.at(-1)?.commentsAfter.some((comment) => /\[%tqu\b/.test(comment))) {
     warnings.push('A training question at the end has no following mainline move.')
   }
-  return { index, raw, standalone, side, metadata, startFen, positions, questions, warnings }
+  return { index, raw, timing: clocks(moves, metadata.control, site, startFen), standalone, side, metadata, startFen, positions, questions, warnings }
 }

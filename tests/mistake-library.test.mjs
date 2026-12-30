@@ -1,3 +1,4 @@
+import { exportAnalysis, planAnalysisRestore } from '../functions/lib/analysisBackup.ts'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
@@ -19,7 +20,7 @@ const normalChoices = [choice(0, 'b', selected(4)), choice(1, 'w', selected(5))]
 function database(t) {
   const sqlite = new DatabaseSync(':memory:')
   t.after(() => sqlite.close())
-  for (const name of ['0001_d1_schema', '0004_players', '0027_add_practice_sessions', '0093_add_private_mistake_library']) {
+  for (const name of ['0001_d1_schema', '0004_players', '0027_add_practice_sessions', '0093_add_private_mistake_library', '0094_game_analysis']) {
     sqlite.exec(readFileSync(new URL(`../migrations/${name}.sql`, import.meta.url), 'utf8'))
   }
   for (const token of ['one', 'two']) {
@@ -359,4 +360,177 @@ test('malformed tags are flagged, quoted delimiters survive, and unsupported edi
   const invalid = parseReviewGame(broken, 0).questions[1]
   assert.equal(invalid.include, false)
   assert.match(invalid.warnings[0], /invalid or duplicate answer/)
+})
+
+const analysis = (call, op, data = {}, who = 'one') => call('analysis', { op, ...data }, who)
+const resultsFor = (job) =>
+  job.moves.flatMap((move, i) => {
+    const score = { line: [move], unit: 'cp', value: 100, depth: 12, nodes: 49000, ms: 50 }
+    return i % 2 ? [] : [{ ply: job.history.length + 1 + i, best: score, played: score, grade: 'Blunder' }]
+  })
+const submit = (call, job, who) => analysis(call, 'save', { ...job, results: resultsFor(job) }, who)
+const next = async (call) => (await analysis(call, 'work')).body.job
+const ordinary =
+  '[GRVersion "1"]\n[GRSide "White"]\n[TimeControl "900+10"]\n\n1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 Nf6 5. O-O *'
+const batch = (pgn) => ({ files: [{ name: 'test.pgn', pgn }], selection: [choice(0, 'w')] })
+
+test('automatic queue, lease race, pause, exclusion, crash, invalid results, expiry and owner isolation', async (t) => {
+  const { call, sqlite, list } = database(t)
+  await call('preview', batch(ordinary))
+  assert.equal(await next(call), null)
+  assert.equal((await call('import', batch('[BlackType "program"]\n' + ordinary))).body.gamesSkipped, 1)
+  assert.equal(await next(call), null)
+  const {
+    gameIds: [id],
+    positionsSaved,
+  } = (await call('import', batch(ordinary))).body
+  assert.equal(positionsSaved, 0)
+  assert.equal((await list()).total, 0)
+  assert.equal((await analysis(call, 'status', {}, '')).status, 401)
+  const pair = await Promise.all([next(call), next(call)])
+  assert.equal(pair.filter(Boolean).length, 1)
+  const first = pair.find(Boolean)
+  assert.equal(first.id, id)
+  assert.equal((await analysis(call, 'detail', { id }, 'two')).status, 400)
+  assert.equal((await submit(call, first, 'two')).status, 400)
+  assert.equal((await analysis(call, 'status', {}, 'two')).body.games.length, 0)
+  assert.equal((await analysis(call, 'save', { ...first, results: [{ ply: 100 }] })).status, 400)
+  assert.equal((await submit(call, first)).body.state, 'pending')
+  assert.equal((await submit(call, first)).status, 400)
+  const second = await next(call)
+  assert.equal(second.offset, 4)
+  await analysis(call, 'fail', second)
+  assert.equal(await next(call), null)
+  await analysis(call, 'retry')
+  const retry = await next(call)
+  sqlite.exec('UPDATE game_analysis SET expires=0')
+  const resumed = await next(call)
+  assert.equal(resumed.offset, 4)
+  assert.equal((await submit(call, retry)).status, 400)
+  await analysis(call, 'paused', { value: true })
+  assert.equal((await submit(call, resumed)).status, 400)
+  assert.equal(await next(call), null)
+  await analysis(call, 'paused', { value: false })
+  const last = await next(call)
+  assert.equal((await submit(call, last)).body.state, 'complete')
+  const summary = async () => (await analysis(call, 'status')).body.summary
+  assert.equal((await summary()).blunders, 0)
+  assert.equal((await summary()).moves, 5)
+  await analysis(call, 'again', { id })
+  assert.equal((await summary()).games, 1)
+  const replace = await next(call)
+  await analysis(call, 'exclusion', { id, value: 'bot' })
+  assert.equal((await submit(call, replace)).status, 400)
+  assert.equal((await summary()).games, 0)
+  assert.equal(await next(call), null)
+  await analysis(call, 'exclusion', { id, value: 'human' })
+  assert.equal(await next(call), null)
+  assert.equal((await summary()).games, 1)
+  await call('import', batch(ordinary.replace('e4', 'e4 {[%emt 0:00:03.6]}')))
+  assert.equal(await next(call), null)
+  assert.equal((await analysis(call, 'detail', { id })).body.timing.readings[0].elapsed, 3600)
+  await call('import', batch(ordinary))
+  assert.equal(await next(call), null)
+  await analysis(call, 'coverage', { ids: [id], value: 'training only' })
+  assert.equal(await next(call), null)
+  assert.equal((await summary()).games, 0)
+  await analysis(call, 'coverage', { id, value: 'fully reviewed' })
+  await analysis(call, 'side', { id, value: 'b' })
+  assert.equal((await next(call)).history.length, 1)
+  assert.equal((await summary()).games, 0)
+})
+test('adapter streams complete, partial and legacy records across owners without leases or double counts', async (t) => {
+  const {
+    call,
+    env: { DB },
+    sqlite,
+  } = database(t)
+  const ids = new Map()
+  for (let i = 0; i < 18; i++) {
+    const data = batch(
+      '[Site "Example"]\n[GameId "' + i + '"]\n' + ordinary.replace('e4', 'e4 {[%clk 0:15:07.3]}'),
+    )
+    const imported = async (who) => (await call('import', data, who)).body.gameIds[0]
+    ids.set(await imported('one'), await imported('two'))
+  }
+  for (let i = 0; i < 3; i++) await submit(call, await next(call))
+  const live = await next(call)
+  const chunks = await Array.fromAsync(exportAnalysis(DB, 'one', 4))
+  assert.equal(chunks.length, 5)
+  assert(!JSON.stringify(chunks).includes(live.lease))
+  assert.deepEqual((await planAnalysisRestore(DB, 'two', undefined, ids)).statements, [])
+  await assert.rejects(planAnalysisRestore(DB, 'two', chunks.slice(0, -1), ids))
+  const damaged = structuredClone(chunks)
+  damaged[0].count = 100
+  await assert.rejects(planAnalysisRestore(DB, 'two', damaged, ids))
+  for (let i = 0; i < 2; i++) {
+    const plan = await planAnalysisRestore(DB, 'two', chunks, ids)
+    assert.deepEqual(plan.counts, { complete: 1, partial: 1, moves: 9, outdated: 0, stale: 0 })
+    await DB.batch(plan.statements)
+    const status = (await analysis(call, 'status', {}, 'two')).body
+    assert.equal(status.summary.games, 1)
+    assert.equal(status.games.find((g) => g.id === ids.get(live.id)).progress, 4)
+    assert.equal(status.games.length, 18)
+  }
+  const saved = sqlite.prepare("SELECT * FROM game_analysis WHERE player_id='one' AND state='complete'").get()
+  const restored = sqlite
+    .prepare("SELECT * FROM game_analysis WHERE player_id='two' AND id=?")
+    .get(ids.get(saved.id))
+  assert.equal(restored.current_run, saved.current_run)
+  assert.equal(restored.timing, saved.timing)
+  assert.equal(restored.lease, null)
+})
+test('migrated games backfill after new imports, link current manual entries, invalidate changed source', async (t) => {
+  const { call, sqlite } = database(t)
+  sqlite.exec(
+    'DROP TRIGGER analysis_import; DROP TRIGGER analysis_change; DROP TABLE game_analysis; DROP TABLE analysis_settings',
+  )
+  await call('import', { files, selection: normalChoices })
+  sqlite.exec(readFileSync(new URL('../migrations/0094_game_analysis.sql', import.meta.url), 'utf8'))
+  await analysis(call, 'pause_old', { value: true })
+  assert.equal(await next(call), null)
+  const id = (await call('import', batch(ordinary))).body.gameIds[0]
+  assert.equal((await next(call)).id, id)
+  await analysis(call, 'exclusion', { id, value: 'excluded' })
+  await analysis(call, 'pause_old', { value: false })
+  for (let i = 0; i < 2; i++) {
+    const j = await next(call)
+    await submit(call, j)
+    const d = (await analysis(call, 'detail', { id: j.id })).body
+    assert.equal(d.moves.at(-1).link, 'Logged mistake')
+    assert.equal(d.moves.at(-1).saved.thinking_error, 'T2')
+    if (d.side === 'b') assert.equal(d.moves[0].link, 'Practice only')
+  }
+  sqlite.exec("UPDATE mistake_games SET pgn=replace(pgn,'1. f3','1. f4') WHERE side='b'")
+  assert.equal((await analysis(call, 'status')).body.summary.games, 1)
+  assert.equal((await next(call)).history[0], 'f2f4')
+})
+
+test('manual edits and compatible duplicates preserve the engine run and the original decision', async (t) => {
+  const { call, list, sqlite } = database(t)
+  await analysis(call, 'default', { value: 'fully reviewed' })
+  const report = (await call('import', { files, selection: normalChoices })).body
+  for (let i = 0; i < 2; i++) await submit(call, await next(call))
+  const item = (await list()).entries.find((row) => row.color === 'w')
+  await call('edit', { id: item.id, revision: item.revision, notes: 'Plan', type: 'OP', thinking: 'T1' })
+  await call('import', { files, selection: normalChoices.map((c) => ({ ...c, keepExisting: true })) })
+  assert.equal(await next(call), null)
+  const id = report.gameIds[1]
+  const d = (await analysis(call, 'detail', { id })).body
+  assert.equal(d.moves.at(-1).saved.thinking_error, 'T1')
+  assert.equal(d.moves.at(-1).original, 'log')
+  assert.equal((await analysis(call, 'status')).body.games[0].coverage, 'fully reviewed')
+  sqlite
+    .prepare(
+      "UPDATE game_analysis SET profile='old',totals=json_set(totals,'$.profile','old'),current_run=json_set(current_run,'$.profile.id','old') WHERE id=?",
+    )
+    .run(id)
+  assert.equal(await next(call), null)
+  assert.equal((await analysis(call, 'status')).body.summary.games, 1)
+  await analysis(call, 'outdated')
+  const job = await next(call)
+  assert.equal(job.id, id)
+  assert.equal((await analysis(call, 'status')).body.summary.games, 1)
+  await submit(call, job)
+  assert.equal((await analysis(call, 'status')).body.summary.games, 2)
 })

@@ -281,7 +281,7 @@ export default function MistakeImport({ request, onClose, onSaved }: {
       </label>
       {busy && <p role="status" className="mt-2">Reading games…</p>}
     </div> : <div className="mt-4 space-y-4">
-      <p aria-live="polite">{items.length} games found · {items.reduce((sum, item) => sum + (item.game?.questions.length ?? 0), 0)} training questions · {items.filter((item) => item.error).length} failed to parse</p>
+      <p aria-live="polite">{items.length} games found · {items.reduce((sum, item) => sum + (item.game?.questions.length ?? 0), 0)} training questions · {items.filter((item) => item.error).length} skipped or invalid</p>
       {items.map((item) => item.game
         ? <GameReview key={item.index} item={item} game={item.game} wide={wide} draft={drafts[item.index]} update={(fn) =>
           setDrafts((previous) => ({ ...previous, [item.index]: fn(previous[item.index]) }))} />

@@ -3,10 +3,10 @@ import type { Color, Detail, Question, ReviewGame } from './mistakeLibrary'
 export type LibraryRequest = <Result>(input: Record<string, unknown>, signal?: AbortSignal) => Promise<Result>
 export type PreviewGame = {
   file: string; number: number; index: number; error?: string; conflict?: string; existing?: boolean; inBatch?: number; needsReview?: boolean
-  game?: Omit<ReviewGame, 'raw' | 'questions'> & { questions: (Question & { duplicate?: boolean })[] }
+  game?: Omit<ReviewGame, 'raw' | 'timing' | 'questions'> & { questions: (Question & { duplicate?: boolean })[] }
 }
 export type ImportReport = {
-  gamesSaved: number; gamesSkipped: number; gamesFailed: number
+  gameIds: string[]; gamesSaved: number; gamesSkipped: number; gamesFailed: number
   positionsSaved: number; positionsSkipped: number; positionsFailed: number
   failures: { file: string; number: number; error: string }[]
 }

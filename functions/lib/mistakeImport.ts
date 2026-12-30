@@ -123,7 +123,7 @@ const resolveGame = async (db: Database, owner: string, game: ReviewGame) => {
   return { keys, existing, conflict, fragments, saved }
 }
 
-type LocatedGame = { file: string; number: number; index: number; game?: ReviewGame; error?: string }
+type LocatedGame = { file: string; number: number; index: number; game?: ReviewGame; bot?: boolean; error?: string }
 const gameError = (error: unknown) => error instanceof LibraryError ? error.message : 'This game could not be saved. Refresh the preview and retry.'
 
 export const readFiles = (value: unknown): ImportFile[] => {
@@ -151,6 +151,11 @@ const locateGames = (files: ImportFile[]) => {
       try {
         if (segment.error) throw new Error(segment.error)
         location.game = parseReviewGame(segment.raw, index, { legacyStandalone: /-mistakes\.pgn$/i.test(file.name) })
+        if (location.game.metadata.bot) {
+          location.bot = true
+          location.error = 'Skipped computer game identified by PGN metadata.'
+          delete location.game
+        }
       } catch (error) { location.error = error instanceof Error ? error.message : 'Invalid PGN.' }
       located.push(location)
     }
@@ -196,7 +201,7 @@ export const previewImport = async (db: Database, owner: string, files: ImportFi
         && game.positions.some((pos) => pos.ply === row.ply && pos.played && row.played && row.played !== pos.played))
       || [...linkedPlies].some((ply) => match.saved.filter((row) => row.ply === ply).length > 1)
     // The browser already holds the selected files. Keep the response limited to review data.
-    const { raw: _raw, ...review } = game
+    const { raw: _raw, timing: _timing, ...review } = game
     games.push({
       ...item, game: { ...review, questions }, existing: Boolean(match.existing),
       ...(inBatch ? { inBatch } : {}), conflict, needsReview,
@@ -263,6 +268,19 @@ async function saveGame(db: Database, owner: string, game: ReviewGame, choice: G
       game.metadata.date, JSON.stringify(game.metadata), game.raw))
   }
 
+  // Preserve the original review text and decisions. Clocks can be enriched independently.
+  if (existing && !game.standalone) {
+    const timing = JSON.stringify(game.timing)
+    const previous = await db.prepare('SELECT timing FROM game_analysis WHERE player_id=? AND id=?')
+      .bind(owner, gameId).first<{timing:string|null}>()
+    const savedTiming = previous?.timing ?? JSON.stringify(parseReviewGame(existing.pgn, 0).timing)
+    const count = (data: ReviewGame['timing']) => data.readings.reduce((n, t) => n + t.raw.length, 0)
+    if (timing !== savedTiming && count(game.timing) >= count(JSON.parse(savedTiming))) {
+      statements.push(db.prepare(`UPDATE game_analysis SET timing=?,state='discover',revision=revision+1,lease=NULL,expires=NULL
+        WHERE player_id=? AND id=? AND timing IS ?`).bind(timing, owner, gameId, previous?.timing ?? null))
+    }
+  }
+
   const known = new Map(saved.filter((row) => row.game_id === gameId).map((row) => [row.ply, row]))
   for (const fragment of fragments) {
     const row = saved.find((candidate) => candidate.game_id === fragment.id && candidate.ply === fragment.ply)
@@ -319,7 +337,7 @@ async function saveGame(db: Database, owner: string, game: ReviewGame, choice: G
     `).bind(owner, gameId, owner, attachedFragment ? keys.identity : existing?.identity ?? keys.identity, JSON.stringify(records)))
   }
   if (statements.length) await db.batch(statements)
-  return { saved: !existing || statements.length > 0, newPositions: newRows.length, skippedPositions: rows.length - newRows.length }
+  return { gameId, saved: !existing || statements.length > 0, newPositions: newRows.length, skippedPositions: rows.length - newRows.length }
 }
 
 export const commitImport = async (db: Database, owner: string, files: ImportFile[], selection: unknown) => {
@@ -329,11 +347,14 @@ export const commitImport = async (db: Database, owner: string, files: ImportFil
   const located = locateGames(files)
   if (selection.some((choice) => !located.some((item) => item.index === choice.index))) throw new LibraryError('An unknown game was selected.')
   const choices = new Map<number, GameChoice>(selection.map((choice) => [choice.index, choice]))
-  const report = { gamesSaved: 0, gamesSkipped: 0, gamesFailed: 0, positionsSaved: 0, positionsSkipped: 0, positionsFailed: 0,
+  const report = { gameIds: [] as string[], gamesSaved: 0, gamesSkipped: 0, gamesFailed: 0, positionsSaved: 0, positionsSkipped: 0, positionsFailed: 0,
     failures: [] as { file: string; number: number; error: string }[] }
-  for (const { file, number, index, game, error } of located) {
+  for (const { file, number, index, game, error, bot } of located) {
     const choice = choices.get(index)
-    if (!game) {
+    if (bot) {
+      report.gamesSkipped += 1
+      report.failures.push({ file, number, error: error! })
+    } else if (!game) {
       report.gamesFailed += 1
       report.failures.push({ file, number, error: error ?? 'Invalid PGN.' })
     } else if (!choice) {
@@ -342,6 +363,7 @@ export const commitImport = async (db: Database, owner: string, files: ImportFil
     } else {
       try {
         const result = await saveGame(db, owner, game, choice)
+        report.gameIds.push(result.gameId)
         if (result.saved) report.gamesSaved += 1
         else report.gamesSkipped += 1
         report.positionsSaved += result.newPositions
