@@ -6,17 +6,18 @@ import {
   type Choice, type Color, type GameChoice, type ImportFile, type Question,
 } from '../lib/mistakeLibrary'
 import { legalLine, legalUci, manualQuestion } from '../lib/mistakePgn'
+import MistakeReviewBoard from './MistakeReviewBoard'
 import type { StockfishEngine } from '../lib/stockfishEngine'
 
 type DraftRow = Question & { duplicate?: boolean; answer?: string; line?: string[]; continuation?: string; confirmedPlayed?: string }
 type GameDraft = { save: boolean; side: Color | ''; keepExisting: boolean; questions: DraftRow[] }
 
-function QuestionEditor({ row, side, onChange }: { row: DraftRow; side: GameDraft['side']; onChange: (patch: Partial<DraftRow>) => void }) {
+function QuestionEditor({ row, side, wide, onChange }: { row: DraftRow; side: GameDraft['side']; wide: boolean; onChange: (patch: Partial<DraftRow>) => void }) {
   const best = row.answers.find((answer) => answer.points > 0)
   const manual = row.kind === 'manual'
   const proposed = manual && legalUci(row.fen, row.answer)
   const line = proposed && legalLine(row.fen, row.line ?? [proposed.lan], proposed.lan)
-  const played = row.confirmedPlayed ? legalUci(row.fen, row.confirmedPlayed) : null
+  const played = legalUci(row.fen, row.confirmedPlayed || row.played)
   const valid = manual ? Boolean(line) : Boolean(best)
   const allowed = Boolean(side && row.color === side && valid && !row.duplicate)
   return <li className="min-w-0 space-y-2 rounded-lg border border-stone-200 bg-stone-50 p-3">
@@ -30,50 +31,56 @@ function QuestionEditor({ row, side, onChange }: { row: DraftRow; side: GameDraf
         {row.duplicate ? 'Already saved' : ({ log: 'Log', practice: 'Practice only', unlabelled: 'Review labels', standalone: 'Standalone', manual: 'Extra position' })[row.kind]}
       </span>
     </div>
-    <p className="text-sm">Played <strong>{played?.san ?? row.playedSan ?? 'Unknown'}</strong> · Best answer <strong>{proposed ? proposed.san : best?.san ?? 'Unavailable'}</strong>
-      {row.answers.filter((answer) => answer.points > 0).length > 1 && ` · Also credited: ${row.answers.filter((answer) => answer.points > 0 && answer !== best).map((answer) => answer.san).join(', ')}`}
-    </p>
-    {row.warnings.map((warning) => <p key={warning} className="text-sm text-amber-900">{warning}</p>)}
-    {row.conflict && <p className="text-sm font-bold text-amber-900">{row.conflict}</p>}
-    {row.kind === 'standalone' && !row.played && (
-      <label className={caption}>Confirm played move in UCI (optional)
-        <input className={field} placeholder="e7e5" maxLength={5} value={row.confirmedPlayed ?? ''} onChange={(event) =>
-          onChange({ confirmedPlayed: event.target.value.trim().toLowerCase() })} />
-        {row.confirmedPlayed && !played && <span className="text-rose-800">Enter a legal move from this position.</span>}
-      </label>
-    )}
-    {manual && <>
-      <div className="grid gap-2 sm:grid-cols-2">
-        <label className={caption}>Best move in UCI
-          <input className={field} placeholder="e7e5" maxLength={5} value={row.answer ?? ''} onChange={(event) =>
-            onChange({ answer: event.target.value.trim().toLowerCase(), line: undefined, continuation: '' })} />
-        </label>
-        <label className={caption}>Continuation in UCI (optional)
-          <input className={field} placeholder="Moves after the answer" maxLength={150} value={row.continuation ?? ''}
-            onChange={(event) => onChange({
-              continuation: event.target.value,
-              line: [row.answer ?? '', ...event.target.value.toLowerCase().split(/\s+/).filter(Boolean)],
-            })} />
-        </label>
+    <div className="grid min-w-0 items-start gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1.45fr)] lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]">
+      <MistakeReviewBoard fen={row.fen} color={row.color} wide={wide} played={played}
+        best={proposed || legalUci(row.fen, best?.uci)} />
+      <div className="min-w-0 space-y-2">
+        <p className="text-sm">Played <strong>{played?.san ?? row.playedSan ?? 'Unknown'}</strong> · Best answer <strong>{proposed ? proposed.san : best?.san ?? 'Unavailable'}</strong>
+          {row.answers.filter((answer) => answer.points > 0).length > 1 && ` · Also credited: ${row.answers.filter((answer) => answer.points > 0 && answer !== best).map((answer) => answer.san).join(', ')}`}
+        </p>
+        {row.warnings.map((warning) => <p key={warning} className="text-sm text-amber-900">{warning}</p>)}
+        {row.conflict && <p className="text-sm font-bold text-amber-900">{row.conflict}</p>}
+        {row.kind === 'standalone' && !row.played && (
+          <label className={caption}>Confirm played move in UCI (optional)
+            <input className={field} placeholder="e7e5" maxLength={5} value={row.confirmedPlayed ?? ''} onChange={(event) =>
+              onChange({ confirmedPlayed: event.target.value.trim().toLowerCase() })} />
+            {row.confirmedPlayed && !played && <span className="text-rose-800">Enter a legal move from this position.</span>}
+          </label>
+        )}
+        {manual && <>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <label className={caption}>Best move in UCI
+              <input className={field} placeholder="e7e5" maxLength={5} value={row.answer ?? ''} onChange={(event) =>
+                onChange({ answer: event.target.value.trim().toLowerCase(), line: undefined, continuation: '' })} />
+            </label>
+            <label className={caption}>Continuation in UCI (optional)
+              <input className={field} placeholder="Moves after the answer" maxLength={150} value={row.continuation ?? ''}
+                onChange={(event) => onChange({
+                  continuation: event.target.value,
+                  line: [row.answer ?? '', ...event.target.value.toLowerCase().split(/\s+/).filter(Boolean)],
+                })} />
+            </label>
+          </div>
+          {line && <p className="text-sm">Verified line · {line.join(' ')}</p>}
+          {row.answer && !line && <p className="text-sm text-rose-800">Check the answer and continuation for legal moves.</p>}
+          <div className="grid gap-2 sm:grid-cols-2">
+            <label className={caption}>Hint 1<input className={field} maxLength={4000} value={row.hints[0]}
+              onChange={(event) => onChange({ hints: [event.target.value, row.hints[1]] })} /></label>
+            <label className={caption}>Hint 2<input className={field} maxLength={4000} value={row.hints[1]}
+              onChange={(event) => onChange({ hints: [row.hints[0], event.target.value] })} /></label>
+          </div>
+        </>}
+        <div className="grid gap-2 sm:grid-cols-2">
+          <LabelSelect name="Mistake type" value={row.type} onChange={(type) => onChange({ type })} options={mistakeTypes} />
+          <LabelSelect name="Thinking error" value={row.thinking} onChange={(thinking) => onChange({ thinking })} options={thinkingErrors} />
+        </div>
       </div>
-      {line && <p className="text-sm">Verified line · {line.join(' ')}</p>}
-      {row.answer && !line && <p className="text-sm text-rose-800">Check the answer and continuation for legal moves.</p>}
-      <div className="grid gap-2 sm:grid-cols-2">
-        <label className={caption}>Hint 1<input className={field} maxLength={4000} value={row.hints[0]}
-          onChange={(event) => onChange({ hints: [event.target.value, row.hints[1]] })} /></label>
-        <label className={caption}>Hint 2<input className={field} maxLength={4000} value={row.hints[1]}
-          onChange={(event) => onChange({ hints: [row.hints[0], event.target.value] })} /></label>
-      </div>
-    </>}
-    <div className="grid gap-2 sm:grid-cols-2">
-      <LabelSelect name="Mistake type" value={row.type} onChange={(type) => onChange({ type })} options={mistakeTypes} />
-      <LabelSelect name="Thinking error" value={row.thinking} onChange={(thinking) => onChange({ thinking })} options={thinkingErrors} />
     </div>
   </li>
 }
 
-function GameReview({ item, game, draft, update }: {
-  item: PreviewGame; game: NonNullable<PreviewGame['game']>; draft: GameDraft
+function GameReview({ item, game, draft, wide, update }: {
+  item: PreviewGame; game: NonNullable<PreviewGame['game']>; draft: GameDraft; wide: boolean
   update: (fn: (previous: GameDraft) => GameDraft) => void
 }) {
   const [moves, setMoves] = useState('')
@@ -168,8 +175,8 @@ function GameReview({ item, game, draft, update }: {
         update((prev) => ({ ...prev, keepExisting: event.target.checked }))} />
       Keep saved positions and classifications if there is a conflict.
     </label>}
-    {draft.questions.length > 0 && <ul className="grid gap-3 lg:grid-cols-2">
-      {draft.questions.map((row) => <QuestionEditor key={row.ply} row={row} side={draft.side} onChange={(patch) => changeRow(row.ply, patch)} />)}
+    {draft.questions.length > 0 && <ul className="grid gap-3">
+      {draft.questions.map((row) => <QuestionEditor key={row.ply} row={row} side={draft.side} wide={wide} onChange={(patch) => changeRow(row.ply, patch)} />)}
     </ul>}
     {!draft.questions.length && <p className="text-sm">No training questions in this game.</p>}
     {!game.standalone && <div className="flex flex-wrap items-end gap-2">
@@ -196,6 +203,13 @@ export default function MistakeImport({ request, onClose, onSaved }: {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [dragging, setDragging] = useState(false)
+  const [wide, setWide] = useState(() => window.matchMedia('(min-width: 48rem)').matches)
+  useEffect(() => {
+    const query = window.matchMedia('(min-width: 48rem)')
+    const update = () => setWide(query.matches)
+    query.addEventListener('change', update)
+    return () => query.removeEventListener('change', update)
+  }, [])
   const pending = useRef<AbortController | null>(null)
   useEffect(() => () => pending.current?.abort(), [])
 
@@ -269,7 +283,7 @@ export default function MistakeImport({ request, onClose, onSaved }: {
     </div> : <div className="mt-4 space-y-4">
       <p aria-live="polite">{items.length} games found · {items.reduce((sum, item) => sum + (item.game?.questions.length ?? 0), 0)} training questions · {items.filter((item) => item.error).length} failed to parse</p>
       {items.map((item) => item.game
-        ? <GameReview key={item.index} item={item} game={item.game} draft={drafts[item.index]} update={(fn) =>
+        ? <GameReview key={item.index} item={item} game={item.game} wide={wide} draft={drafts[item.index]} update={(fn) =>
           setDrafts((previous) => ({ ...previous, [item.index]: fn(previous[item.index]) }))} />
         : <p key={item.index} role="alert" className="break-words rounded-lg bg-rose-50 p-3 text-rose-900">{item.file} · Game {item.number} · {item.error}</p>)}
       {needsColor && <p className="text-sm text-amber-900">Choose your color for each game you want to save.</p>}

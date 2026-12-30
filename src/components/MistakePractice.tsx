@@ -1,13 +1,9 @@
-import { useEffect, useMemo, useState } from 'react'
-import { Chess, type Square } from 'chess.js'
-import { Chessboard, ChessboardProvider } from 'react-chessboard'
-import { BOARD_SQUARE_STYLES, BOARD_THEMES, BOARD_THEME_STORAGE_KEY, type BoardTheme } from '../lib/boardThemes'
-import { isPieceTheme, PIECE_THEMES, PIECE_THEME_STORAGE_KEY, type PieceTheme } from '../lib/pieceThemes'
+import { useState } from 'react'
 import { colors, mistakeTypes, thinkingErrors, type Detail } from '../lib/mistakeLibrary'
-import { legalUci } from '../lib/mistakePgn'
 import type { PracticeSummary, PracticeView } from '../lib/mistakeClient'
-import { caption, field, LibraryButton, panel } from './MistakeControls'
+import { LibraryButton, panel } from './MistakeControls'
 import PgnViewer from './PgnViewer'
+import MistakePositionBoard from './MistakePositionBoard'
 
 export function SolutionDetails({ detail }: { detail: Detail }) {
   const best = detail.answers.find((answer) => answer.points > 0)
@@ -50,80 +46,6 @@ function SourceGameContents({ detail, title }: { detail: Detail; title: string }
   </div>
 }
 
-function PracticeBoard({ view, busy, onMove }: { view: PracticeView; busy: boolean; onMove: (uci: string) => void }) {
-  const [selected, setSelected] = useState('')
-  const [promotion, setPromotion] = useState<string[]>([])
-  const [notation, setNotation] = useState('')
-  const [error, setError] = useState('')
-  const [board, setBoard] = useState<BoardTheme>('green')
-  const [pieces, setPieces] = useState<PieceTheme>('default')
-  const canMove = !view.outcome && !busy
-  const game = useMemo(() => new Chess(view.fen), [view.fen])
-  useEffect(() => {
-    try {
-      const theme = localStorage.getItem(BOARD_THEME_STORAGE_KEY)
-      if (theme && Object.hasOwn(BOARD_THEMES, theme)) setBoard(theme as BoardTheme)
-      const pieceTheme = localStorage.getItem(PIECE_THEME_STORAGE_KEY)
-      if (isPieceTheme(pieceTheme)) setPieces(pieceTheme)
-    } catch { /* Use site defaults. */ }
-  }, [])
-  const submit = (uci: string) => {
-    if (!canMove) return
-    if (!legalUci(view.fen, uci)) { setError('Enter a legal move. Include q, r, b or n for promotion.'); return }
-    setError('')
-    setSelected('')
-    setPromotion([])
-    setNotation('')
-    onMove(uci)
-  }
-  const moveTo = (from: string, to: string | null) => {
-    if (!canMove || !to) return false
-    const moves = game.moves({ square: from as Square, verbose: true }).filter((move) => move.to === to)
-    if (moves.length > 1 && moves.every((move) => move.promotion)) {
-      setPromotion(moves.map((move) => move.lan))
-      setError('')
-    } else if (moves.length === 1) submit(moves[0].lan)
-    else if (from !== to) setError('Choose a legal move.')
-    // The server supplies the new board only after a credited move or reveal.
-    return false
-  }
-  const theme = BOARD_THEMES[board]
-
-  return <div className="w-full max-w-[34rem] space-y-3">
-    <div role="group" aria-label="Interactive chessboard" className="overflow-hidden rounded-xl">
-      <ChessboardProvider options={{
-        id: 'mistake-practice-board', position: view.fen, boardOrientation: view.color === 'b' ? 'black' : 'white',
-        allowDragging: canMove, allowDrawingArrows: false, animationDurationInMs: 0,
-        canDragPiece: ({ square }) => Boolean(canMove && square && game.get(square as Square)?.color === view.color),
-        squareStyles: { ...BOARD_SQUARE_STYLES[board], ...(selected ? { [selected]: { boxShadow: 'inset 0 0 0 4px #b45309' } } : {}) },
-        pieces: PIECE_THEMES[pieces].pieces, lightSquareStyle: theme.light, darkSquareStyle: theme.dark,
-        lightSquareNotationStyle: { color: theme.lightNotation }, darkSquareNotationStyle: { color: theme.darkNotation },
-        onPieceDrop: ({ sourceSquare, targetSquare }) => moveTo(sourceSquare, targetSquare),
-        onSquareClick: ({ square }) => {
-          if (!canMove) return
-          if (square === selected) setSelected('')
-          else if (game.get(square as Square)?.color === view.color) setSelected(square)
-          else if (selected) moveTo(selected, square)
-        },
-      }}><Chessboard /></ChessboardProvider>
-    </div>
-    {promotion.length > 0 && <fieldset className="flex flex-wrap gap-2">
-      <legend className="text-sm font-bold">Promote pawn to</legend>
-      {promotion.map((uci) => <LibraryButton key={uci} onClick={() => submit(uci)}>
-        {{ q: 'Queen', r: 'Rook', b: 'Bishop', n: 'Knight' }[uci[4]]}
-      </LibraryButton>)}
-      <LibraryButton onClick={() => setPromotion([])}>Cancel</LibraryButton>
-    </fieldset>}
-    {!view.outcome && <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => { event.preventDefault(); submit(notation.trim().toLowerCase()) }}>
-      <label className={caption}>Enter move (UCI)
-        <input className={field} placeholder="e2e4" maxLength={5} value={notation} disabled={busy}
-          onChange={(event) => setNotation(event.target.value)} />
-      </label>
-      <LibraryButton type="submit" disabled={busy || !notation.trim()}>Play move</LibraryButton>
-    </form>}
-    {error && <p role="alert" className="text-sm text-rose-800">{error}</p>}
-  </div>
-}
 
 export default function MistakePractice({ view, busy, step }: {
   view: PracticeView; busy: boolean; step: (step: string, uci?: string) => void
@@ -134,7 +56,8 @@ export default function MistakePractice({ view, busy, step }: {
       <LibraryButton onClick={() => step('end')} disabled={busy}>End session</LibraryButton>
     </div>
     <div className="grid min-w-0 gap-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
-      <PracticeBoard key={view.number} view={view} busy={busy} onMove={(uci) => step('move', uci)} />
+      <MistakePositionBoard key={view.number} fen={view.fen} color={view.color}
+        disabled={Boolean(view.outcome) || busy} showInput={!view.outcome} onMove={(uci) => step('move', uci)} />
       <div className="min-w-0 space-y-3">
         <p className="font-bold">{colors[view.color]} to move</p>
         <p>Find a good move from this position.</p>
