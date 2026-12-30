@@ -130,7 +130,7 @@ export const deleteEntry = async (db: Database, owner: string, id: unknown) => {
 }
 
 type Current = {
-  number: number; tried: boolean; hintStage: number; outcome: '' | 'solved' | 'revealed'; feedback: string; shownFen?: string
+  number: number; tried: boolean; hintStage: number; outcome: '' | 'solved' | 'revealed'; feedback: string; shownFen?: string; shownUci?: string
 }
 type PracticeState = { firstTry: number; hints: number; reveals: number; solved: number; current: Current }
 type Session = { id: string; revision: number; state_json: string }
@@ -162,9 +162,16 @@ const hintsAt = (pos: PracticePosition) => (JSON.parse(pos.hints_json) as Questi
 const practiceView = async (db: Database, owner: string, session: Session, state: PracticeState, pos: PracticePosition, total: number) => {
   const current = state.current
   const hints = hintsAt(pos)
+  // Sessions saved before the move was recorded can recover it from the credited answers.
+  const shownUci = current.shownUci ?? (current.outcome && current.shownFen
+    ? (JSON.parse(pos.answers_json) as Question['answers']).find((answer) =>
+      answer.points > 0 && legalUci(pos.fen, answer.uci)?.after === current.shownFen)?.uci
+    : undefined)
+  const move = legalUci(pos.fen, shownUci)
   return {
     session: session.id, revision: session.revision, number: pos.number, total,
     fen: current.shownFen ?? pos.fen, color: pos.side,
+    ...(move ? { move: { uci: move.lan, san: move.san, color: move.color, moveNumber: Number(move.before.split(' ')[5]) } } : {}),
     nextHint: hints[current.hintStage]?.number ?? null, visibleHints: hints.slice(0, current.hintStage), outcome: current.outcome,
     tried: current.tried, feedback: current.feedback,
     ...(current.outcome ? { detail: await getEntry(db, owner, pos.mistake_id) } : {}),
@@ -227,24 +234,32 @@ export const practiceAction = async (db: Database, owner: string, input: Record<
       if (current.hintStage < hintCount) { current.hintStage += 1; state.hints += 1 }
     } else if (!current.outcome && input.step === 'retry') {
       current.feedback = ''
+      delete current.shownFen
+      delete current.shownUci
     } else if (!current.outcome && input.step === 'reveal') {
       state.reveals += 1
       current.outcome = 'revealed'
-      const best = (JSON.parse(pos.answers_json) as Question['answers']).find((answer) => answer.points > 0)
-      current.shownFen = legalUci(pos.fen, best?.uci)?.after
+      if (!current.shownFen) {
+        const best = (JSON.parse(pos.answers_json) as Question['answers']).find((answer) => answer.points > 0)
+        const move = legalUci(pos.fen, best?.uci)
+        current.shownFen = move?.after
+        current.shownUci = move?.lan
+      }
     } else if (!current.outcome && input.step === 'move') {
+      if (current.shownFen) throw new LibraryError('Choose Retry to return to the starting position.')
       const move = legalUci(pos.fen, input.uci)
       if (!move) throw new LibraryError('Choose a legal move.')
+      current.shownFen = move.after
+      current.shownUci = move.lan
       const answer = (JSON.parse(pos.answers_json) as Question['answers']).find((item) => item.uci === move.lan)
       if (answer && answer.points > 0) {
         state.solved += 1
         if (!current.tried && !current.hintStage) state.firstTry += 1
         current.outcome = 'solved'
-        current.shownFen = move.after
         current.feedback = answer.feedback
       } else {
         current.tried = true
-        current.feedback = 'Try another move.'
+        current.feedback = 'Choose Retry to return to the starting position.'
       }
     } else {
       throw new LibraryError('That action is unavailable for this position.')

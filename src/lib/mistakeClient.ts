@@ -10,9 +10,11 @@ export type ImportReport = {
   positionsSaved: number; positionsSkipped: number; positionsFailed: number
   failures: { file: string; number: number; error: string }[]
 }
+export type PracticeMove = { uci: string; san: string; color: Color; moveNumber: number }
 export type PracticeView = {
   session: string; revision: number; number: number; total: number; fen: string; color: Color
   nextHint: number | null; visibleHints: { number: number; text: string }[]; outcome: '' | 'solved' | 'revealed'; tried: boolean; feedback: string
+  move?: PracticeMove
   detail?: Detail
 }
 export type PracticeSummary = { total: number; firstTry: number; hints: number; reveals: number; solved: number }

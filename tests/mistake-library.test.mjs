@@ -239,18 +239,52 @@ test('all matching mistakes are shuffled without replacement, with server-gated 
       await step('move', { uci: 'b8c6' })
       assert.equal(view.outcome, '')
       assert.equal(view.detail, undefined)
+      assert.equal(view.move.san, 'Nc6')
+      assert.notEqual(view.fen, fen)
+      const resumed = await call('practice', { step: 'resume' })
+      assert.equal(resumed.body.fen, view.fen)
+      assert.equal(resumed.body.move.uci, 'b8c6')
+      assert.equal((await call('practice', {
+        session: view.session, revision: view.revision, number: view.number, step: 'move', uci: 'd8h4',
+      })).status, 400)
+      await step('retry')
+      assert.equal(view.fen, fen)
+      assert.equal(view.move, undefined)
       await step('move', { uci: 'd8h4' })
       assert.equal(view.outcome, 'solved')
+      assert.equal(view.move.san, 'Qh4#')
+      assert.notEqual(view.fen, fen)
       assert.equal(view.detail.playedSan, 'Nc6')
     } else {
       await step('reveal')
       assert.equal(view.outcome, 'revealed')
+      assert.equal(view.move.san, 'Qh5#')
       assert.equal(view.detail.answers.find((answer) => answer.points > 0).san, 'Qh5#')
     }
     await step('next')
   }
   assert.equal(positions.size, 3)
   assert.deepEqual(view.summary, { total: 3, firstTry: 1, hints: 1, reveals: 1, solved: 2 })
+})
+
+test('revealing after a missed attempt keeps that move on the board for analysis', async (t) => {
+  const { call } = database(t)
+  await call('import', { files, selection: normalChoices })
+  let view = (await call('start', { filters: { ...emptyFilters, color: ['b'] }, limit: null })).body
+  const step = async (action, extra = {}) => {
+    const response = await call('practice', { session: view.session, number: view.number, revision: view.revision, step: action, ...extra })
+    assert.equal(response.status, 200)
+    view = response.body
+  }
+
+  await step('move', { uci: 'b8c6' })
+  const afterAttempt = view.fen
+  assert.equal(view.detail, undefined)
+  await step('reveal')
+  assert.equal(view.outcome, 'revealed')
+  assert.equal(view.fen, afterAttempt)
+  assert.deepEqual(view.move, { uci: 'b8c6', san: 'Nc6', color: 'b', moveNumber: 2 })
+  assert.equal(view.detail.answers.find((answer) => answer.points > 0).uci, 'd8h4')
 })
 
 test('private preview, reads, mutations and practice use the signed-in owner only', async (t) => {

@@ -116,7 +116,7 @@ function SignedInLibrary({ request }: { request: LibraryRequest }) {
     {importing && <MistakeImport request={request} onClose={close} onSaved={(result) => { setReport(result); changed() }} />}
     {detail && <MistakeDetail detail={detail} request={request} close={close} changed={changed} />}
     {practice && ('summary' in practice ? <SessionSummary summary={practice.summary} close={close} />
-      : <MistakePractice view={practice} busy={busy} step={(step, uci) =>
+      : <MistakePractice key={`${practice.session}:${practice.number}`} view={practice} busy={busy} step={(step, uci) =>
         void run<PracticeResult>({ action: 'practice', step, uci, session: practice.session, revision: practice.revision, number: practice.number }, setPractice)} />)}
     {browsing && <>
       <section className={`${panel} space-y-4`}>

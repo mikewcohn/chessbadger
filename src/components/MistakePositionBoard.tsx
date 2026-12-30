@@ -56,14 +56,24 @@ export default function MistakePositionBoard({ fen, color, disabled = false, sho
       if (isPieceTheme(pieceTheme)) setPieces(pieceTheme)
     } catch { /* Use site defaults. */ }
   }, [])
+  useEffect(() => {
+    setSelected('')
+    setPromotion([])
+    setNotation('')
+    setError('')
+  }, [fen])
   const submit = (uci: string) => {
-    if (!canMove) return
-    if (!legalUci(fen, uci)) { setError('Enter a legal move. Include q, r, b or n for promotion.'); return }
+    if (!canMove) return false
+    if (!legalUci(fen, uci)) {
+      setError('Enter a legal move. Include q, r, b or n for promotion.')
+      return false
+    }
     setError('')
     setSelected('')
     setPromotion([])
     setNotation('')
     onMove(uci)
+    return true
   }
   const moveTo = (from: string, to: string | null) => {
     if (!canMove || !to) return false
@@ -71,7 +81,7 @@ export default function MistakePositionBoard({ fen, color, disabled = false, sho
     if (moves.length > 1 && moves.every((move) => move.promotion)) {
       setPromotion(moves.map((move) => move.lan))
       setError('')
-    } else if (moves.length === 1) submit(moves[0].lan)
+    } else if (moves.length === 1) return submit(moves[0].lan)
     else if (from !== to) setError('Choose a legal move.')
     return false
   }
