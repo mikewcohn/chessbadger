@@ -1,14 +1,43 @@
 import { useEffect, useId, useMemo, useState } from 'react'
 import { Chess, type Square } from 'chess.js'
-import { Chessboard, ChessboardProvider } from 'react-chessboard'
+import { Chessboard, ChessboardProvider, type Arrow } from 'react-chessboard'
 import { BOARD_SQUARE_STYLES, BOARD_THEMES, BOARD_THEME_STORAGE_KEY, type BoardTheme } from '../lib/boardThemes'
 import { isPieceTheme, PIECE_THEMES, PIECE_THEME_STORAGE_KEY, type PieceTheme } from '../lib/pieceThemes'
 import { legalUci } from '../lib/mistakePgn'
 import type { Color } from '../lib/mistakeLibrary'
 import { caption, field, LibraryButton } from './MistakeControls'
 
-export default function MistakePositionBoard({ fen, color, disabled = false, showInput = true, onMove }: {
-  fen: string; color: Color; disabled?: boolean; showInput?: boolean; onMove: (uci: string) => void
+function ParallelArrows({ id, arrows, color }: { id: string; arrows: Arrow[]; color: Color }) {
+  const center = (square: string) => {
+    const file = square.charCodeAt(0) - 'a'.charCodeAt(0)
+    const rank = Number(square[1]) - 1
+    return color === 'w' ? [file + 0.5, 7.5 - rank] : [7.5 - file, rank + 0.5]
+  }
+  const [fromX, fromY] = center(arrows[0].startSquare)
+  const [toX, toY] = center(arrows[0].endSquare)
+  const dx = toX - fromX
+  const dy = toY - fromY
+  const length = Math.hypot(dx, dy)
+
+  return <svg aria-hidden="true" viewBox="0 0 8 8" className="pointer-events-none absolute inset-0 z-20 size-full">
+    {arrows.map((arrow, index) => {
+      const markerId = `${id}-parallel-arrow-${index}`
+      const lane = index === 0 ? -0.19 : 0.19
+      const x = -dy / length * lane
+      const y = dx / length * lane
+      return <g key={markerId}>
+        <marker id={markerId} viewBox="0 0 5 6" refX="4" refY="3" markerWidth="3" markerHeight="4" orient="auto">
+          <path d="M0 0 L5 3 L0 6 Z" fill={arrow.color} />
+        </marker>
+        <line x1={fromX + x} y1={fromY + y} x2={toX + x - dx / length * 0.1} y2={toY + y - dy / length * 0.1}
+          stroke={arrow.color} strokeWidth="0.095" markerEnd={`url(#${markerId})`} />
+      </g>
+    })}
+  </svg>
+}
+
+export default function MistakePositionBoard({ fen, color, disabled = false, showInput = true, arrows, onMove }: {
+  fen: string; color: Color; disabled?: boolean; showInput?: boolean; arrows?: Arrow[]; onMove: (uci: string) => void
 }) {
   const id = useId()
   const [selected, setSelected] = useState('')
@@ -47,12 +76,16 @@ export default function MistakePositionBoard({ fen, color, disabled = false, sho
     return false
   }
   const theme = BOARD_THEMES[board]
+  const visibleArrows = selected || promotion.length ? undefined : arrows
+  // Distinct promotions can share a path. The board library keys arrows by their endpoints.
+  const parallel = visibleArrows?.length === 2 && visibleArrows[0].startSquare === visibleArrows[1].startSquare
+    && visibleArrows[0].endSquare === visibleArrows[1].endSquare ? visibleArrows : undefined
 
   return <div className="w-full max-w-[34rem] space-y-3">
-    <div role="group" aria-label="Interactive chessboard" className="overflow-hidden rounded-xl">
+    <div role="group" aria-label="Interactive chessboard" className="relative overflow-hidden rounded-xl">
       <ChessboardProvider options={{
         id, position: fen, boardOrientation: color === 'b' ? 'black' : 'white',
-        allowDragging: canMove, allowDrawingArrows: false, animationDurationInMs: 0,
+        allowDragging: canMove, allowDrawingArrows: false, arrows: parallel ? undefined : visibleArrows, animationDurationInMs: 0,
         canDragPiece: ({ square }) => Boolean(canMove && square && game.get(square as Square)?.color === game.turn()),
         squareStyles: { ...BOARD_SQUARE_STYLES[board], ...(selected ? { [selected]: { boxShadow: 'inset 0 0 0 4px #b45309' } } : {}) },
         pieces: PIECE_THEMES[pieces].pieces, lightSquareStyle: theme.light, darkSquareStyle: theme.dark,
@@ -65,6 +98,7 @@ export default function MistakePositionBoard({ fen, color, disabled = false, sho
           else if (selected) moveTo(selected, square)
         },
       }}><Chessboard /></ChessboardProvider>
+      {parallel && <ParallelArrows id={id} arrows={parallel} color={color} />}
     </div>
     {promotion.length > 0 && <fieldset className="flex flex-wrap gap-2">
       <legend className="text-sm font-bold">Promote pawn to</legend>

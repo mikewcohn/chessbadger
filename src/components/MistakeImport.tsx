@@ -32,7 +32,7 @@ function QuestionEditor({ row, side, wide, onChange }: { row: DraftRow; side: Ga
       </span>
     </div>
     <div className="grid min-w-0 items-start gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1.45fr)] lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]">
-      <MistakeReviewBoard fen={row.fen} color={row.color} wide={wide} played={played}
+      <MistakeReviewBoard fen={row.fen} color={row.color} wide={wide} showMoveArrows played={played}
         best={proposed || legalUci(row.fen, best?.uci)} />
       <div className="min-w-0 space-y-2">
         <p className="text-sm">Played <strong>{played?.san ?? row.playedSan ?? 'Unknown'}</strong> · Best answer <strong>{proposed ? proposed.san : best?.san ?? 'Unavailable'}</strong>

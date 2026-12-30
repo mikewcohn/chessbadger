@@ -1,13 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Move } from 'chess.js'
+import type { Arrow } from 'react-chessboard'
 import { colors, isColor, type Color } from '../lib/mistakeLibrary'
 import { legalUci } from '../lib/mistakePgn'
 import { LibraryButton } from './MistakeControls'
 import MistakePositionBoard from './MistakePositionBoard'
 import MistakePositionEvaluation from './MistakePositionEvaluation'
 
-export default function MistakeReviewBoard({ fen, color, played, best, wide, evaluate = false }: {
-  fen: string; color: Color; played: Move | null; best: Move | null; wide: boolean; evaluate?: boolean
+const playedColor = '#b91c1c'
+const bestColor = '#047857'
+const moveArrow = (move: Move, color: string): Arrow => ({ startSquare: move.from, endSquare: move.to, color })
+
+export default function MistakeReviewBoard({ fen, color, played, best, wide, evaluate = false, showMoveArrows = false }: {
+  fen: string; color: Color; played: Move | null; best: Move | null; wide: boolean; evaluate?: boolean; showMoveArrows?: boolean
 }) {
   const [showOnPhone, setShowOnPhone] = useState(false)
   const [moves, setMoves] = useState<Move[]>([])
@@ -27,6 +32,11 @@ export default function MistakeReviewBoard({ fen, color, played, best, wide, eva
   }, [show])
 
   const last = moves.at(-1)
+  const sameMove = Boolean(showMoveArrows && played && best && played.lan === best.lan)
+  const arrows = showMoveArrows && !last ? [
+    ...(played && !sameMove ? [moveArrow(played, playedColor)] : []),
+    ...(best ? [moveArrow(best, bestColor)] : []),
+  ] : undefined
   const position = last?.after ?? fen
   const turn = position.split(' ')[1]
   const play = (uci: string) => {
@@ -40,15 +50,18 @@ export default function MistakeReviewBoard({ fen, color, played, best, wide, eva
     </LibraryButton>}
     {show && <div className={`mt-2 w-full space-y-2 md:mt-0 ${evaluate ? 'max-w-[34rem]' : 'max-w-80'}`}>
       <div ref={container} className={nearViewport ? undefined : 'aspect-square rounded-xl bg-stone-200'}>
-        {nearViewport && <MistakePositionBoard key={position} fen={position} color={color} showInput={false} onMove={play} />}
+        {nearViewport && <MistakePositionBoard key={position} fen={position} color={color} showInput={false} arrows={arrows} onMove={play} />}
       </div>
       {evaluate && nearViewport && <MistakePositionEvaluation fen={position} color={color} />}
       <p className="text-sm text-stone-700" aria-live="polite">
         {last ? `${last.san} · ` : 'Original position · '}{isColor(turn) && `${colors[turn]} to move`}
       </p>
       <div className="flex flex-wrap gap-2">
-        {played && <LibraryButton onClick={() => setMoves([played])}>Played {played.san}</LibraryButton>}
-        {best && <LibraryButton onClick={() => setMoves([best])}>Best {best.san}</LibraryButton>}
+        {played && !sameMove && <LibraryButton onClick={() => setMoves([played])}
+          className={showMoveArrows ? 'border-l-4 border-l-red-700' : undefined}>Played {played.san}</LibraryButton>}
+        {best && <LibraryButton onClick={() => setMoves([best])} className={showMoveArrows ? 'border-l-4 border-l-emerald-700' : undefined}>
+          {sameMove ? 'Played and best' : 'Best'} {best.san}
+        </LibraryButton>}
         <LibraryButton onClick={() => setMoves(moves.slice(0, -1))} disabled={!last}>Undo</LibraryButton>
         <LibraryButton onClick={() => setMoves([])} disabled={!last}>Reset board</LibraryButton>
       </div>
