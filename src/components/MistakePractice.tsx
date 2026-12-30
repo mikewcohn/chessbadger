@@ -21,7 +21,7 @@ export function SolutionDetails({ detail }: { detail: Detail }) {
     {detail.prompt && <p className="break-words">{detail.prompt}</p>}
     {detail.answers.length > 0 && <ul className="space-y-1 text-sm">
       {detail.answers.map((answer) => <li key={answer.uci} className="break-words">
-        <strong>{answer.san}</strong> · {answer.points > 0 ? 'Credited' : 'Rejected'}
+        <strong>{answer.san}</strong> · {answer.points > 0 ? 'Accepted answer' : 'Rejected'}
         {answer.feedback && ` · ${answer.feedback}`}
         {answer.line.length > 1 && <span className="block text-stone-700">{answer.line.join(' ')}</span>}
       </li>)}
