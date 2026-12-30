@@ -237,9 +237,9 @@ async function detail(db: DB, owner: string, id: string) {
     .first<Job & { pgn: string; metadata_json: string }>()
   if (!job || !job.timing || job.state === 'excluded') throw bad()
   const { results } = await db
-    .prepare('SELECT ply,mistake_type,thinking_error FROM player_mistakes WHERE player_id=? AND game_id=?')
+    .prepare('SELECT id,ply,mistake_type,thinking_error FROM player_mistakes WHERE player_id=? AND game_id=?')
     .bind(owner, id)
-    .all<{ ply: number; mistake_type: string; thinking_error: string }>()
+    .all<{ id:string; ply: number; mistake_type: string; thinking_error: string }>()
   const questions = parseReviewGame(job.pgn, 0).questions
   const run: Run | null = job.current_run ? JSON.parse(job.current_run) : null
   const moves: Decision[] = run?.moves ?? JSON.parse(job.draft)

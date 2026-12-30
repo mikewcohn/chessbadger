@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { errorMessage, type LibraryRequest } from '../lib/mistakeClient'
 import { field, LibraryButton as Button } from './MistakeControls'
 
@@ -27,16 +27,23 @@ const report = (p: Preview) =>
     p.preserved - p.changes + ' retained',
   ].join(' · ')
 export default function LibraryRecovery({
+  onRecovery,
   request,
   handle,
   last,
 }: {
+  onRecovery: (open: boolean) => void
   request: LibraryRequest
   handle: string
   last?: ExportInfo
 }) {
   const [info, setInfo] = useState(last)
-  const [open, setOpen] = useState(false)
+  useEffect(() => () => onRecovery(false), [onRecovery])
+  const [open, show] = useState(false)
+  const setOpen = (value: boolean) => {
+    show(value)
+    onRecovery(value)
+  }
   const [file, setFile] = useState<File>()
   const [replace, setReplace] = useState(false)
   const [incoming, setIncoming] = useState(false)
@@ -125,7 +132,7 @@ export default function LibraryRecovery({
   return (
     <fieldset className="space-y-3 border-t border-stone-200 pt-3 text-sm" disabled={!!status}>
       <p>
-        Backups contain unencrypted private games, notes and history. Store a copy securely outside your account.
+        Backups contain unencrypted private games, notes, coaching questions and history. Store a copy securely outside your account.
       </p>
       <div className="flex flex-wrap items-center gap-2">
         <Button onClick={() => download()}>Back Up Library</Button>

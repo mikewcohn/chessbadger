@@ -56,6 +56,90 @@ const base = 'http://127.0.0.1:8793',
       await width()
       await shot(kind)
       await shot(kind + '-full', true)
+      if (kind === 'playing') {
+        if (out) await p.locator('.transfer').screenshot({ path: out + '/transfer.png' })
+        await btn('Thinking errors').tap()
+        assert.equal(await p.locator('.transfer tbody tr').count(), 4)
+        await btn('Mistake types').tap()
+        await p.locator('.transfer tbody button.pv').first().press('Enter')
+        await btn('Review game').waitFor()
+        await btn('Back to report').click()
+        await ready()
+        const api = { action: 'performance', dashboard: 'playing' }
+        const weekly = await post({ ...api, op: 'coach' })
+        for (const [k, f] of weekly.choices.slice(0, 3).entries()) {
+          const { version } = await post({ ...api, op: 'readFlag', id: f.id })
+          await post({
+            ...api,
+            op: 'flag',
+            version,
+            id: f.id,
+            state: 'open',
+            question: [
+              'How do I spot the threat earlier?',
+              'What candidate moves did I miss?',
+              'When should I pause to calculate?',
+            ][k],
+          })
+        }
+        await btn('Prepare for Coaching').tap()
+        await p.locator('.planner .lessonSheet').waitFor()
+        assert.equal(await p.locator('.planner .lessonSheet section').count(), 3)
+        await btn('Review game 1').click()
+        await btn('Back to coaching').click()
+        await shot('coaching')
+        if (out)
+          await p.pdf({
+            path: out + '/lesson.pdf',
+            format: 'Letter',
+            margin: { top: '0.5in', bottom: '0.5in', left: '0.5in', right: '0.5in' },
+          })
+        const dl = p.waitForEvent('download')
+        await p.getByRole('button', { name: /Download CSV/ }).click()
+        const file = await dl
+        if (out) await file.saveAs(out + '/example.csv')
+        await p.locator('summary').filter({ hasText: 'Choose and order' }).click()
+        await p.getByLabel('Include header row').uncheck()
+        await btn('Save layout and date').click()
+        await p.locator('.planner fieldset:not([disabled])').waitFor()
+        await btn('Close coaching').click()
+        await ready()
+        await btn('Prepare for Coaching').click()
+        await p.locator('summary').filter({ hasText: 'Choose and order' }).click()
+        assert.equal(await p.getByLabel('Include header row').isChecked(), false)
+        await p.setViewportSize({ width: 390, height: 844 })
+        await width()
+        assert(await p.locator('.planner').evaluate((e) => e.scrollWidth <= e.clientWidth))
+        await btn('Close coaching').click()
+        await p.setViewportSize({ width: 1440, height: 1100 })
+        await ready()
+      } else {
+        if (out) await p.locator('.retention').screenshot({ path: out + '/retention.png' })
+        await p.locator('.stubborn').scrollIntoViewIfNeeded()
+        if (out) await p.locator('.stubborn').screenshot({ path: out + '/stubborn.png' })
+        await p.locator('.stubborn input[name=max]').fill('70')
+        await btn('Apply thresholds').tap()
+        await ready()
+        const stubborn = p.locator('.stubborn article').first()
+        await stubborn.locator('summary').click()
+        await stubborn.getByLabel('Question for coach').fill('What would you look at first?')
+        await stubborn.getByRole('button', { name: 'Flag for coaching' }).click()
+        await stubborn.getByRole('button', { name: 'Mark discussed' }).click()
+        await stubborn.getByRole('button', { name: 'Reopen' }).click()
+        await stubborn.getByRole('button', { name: 'Mark discussed' }).waitFor()
+        await ready()
+        await stubborn.locator('.pv').click()
+        await btn('Review game').waitFor()
+        await btn('Back to report').click()
+        await ready()
+        await p.locator('.stubborn input[name=max]').fill('50')
+        await btn('Apply thresholds').tap()
+        await ready()
+        await p.locator('.retention select').selectOption('Mode')
+        await ready()
+        await p.locator('.retention select').selectOption('All')
+        await ready()
+      }
       await p.locator('.point').first().press('Enter')
       await btn('Review game').waitFor()
       await btn('Review game').click()
@@ -74,7 +158,9 @@ const base = 'http://127.0.0.1:8793',
         await p.reload()
         await ready()
         await btn('Resume 1/25').tap()
+        assert.equal(await p.locator('dialog[open] .coachFlag').count(), 0)
         await btn('Show solution').tap()
+        await p.locator('dialog[open] .coachFlag').waitFor()
         await btn('End session').tap()
         await btn('Back to report').tap()
         await ready()
@@ -83,6 +169,7 @@ const base = 'http://127.0.0.1:8793',
       }
       await p.setViewportSize({ width: 820, height: 1050 })
       await width()
+      await shot(kind + '-tablet')
       await btn('Week').tap()
       await ready()
       await p.reload()
@@ -138,13 +225,11 @@ const base = 'http://127.0.0.1:8793',
     await tab.locator('.dashboard[aria-busy=false]').waitFor()
     await tab.getByRole('link', { name: 'Mistake Library', exact: true }).first().click()
     await button('Import PGN').click()
-    await tab
-      .locator('input[type=file]')
-      .setInputFiles({
-        name: 'sample-review.pgn',
-        mimeType: 'text/plain',
-        buffer: fs.readFileSync('tests/fixtures/chessbase-review-3.1.pgn'),
-      })
+    await tab.locator('input[type=file]').setInputFiles({
+      name: 'sample-review.pgn',
+      mimeType: 'text/plain',
+      buffer: fs.readFileSync('tests/fixtures/chessbase-review-3.1.pgn'),
+    })
     await tab.getByRole('button', { name: /Save 2 reviewed games/ }).click()
     await button('Game analysis').waitFor()
     for (let i = 0; i < 50; i++) {
@@ -173,9 +258,11 @@ const base = 'http://127.0.0.1:8793',
     assert.equal(today.fresh, 2)
     const second = await fresh.newPage()
     await second.goto(base + '/players/' + user)
+    await button('Prepare for Coaching').click()
+    await tab.locator('.planner .lessonSheet').waitFor()
     await second.getByRole('button', { name: 'Sign out' }).click()
     await tab.getByText('Sign in or claim a name').waitFor()
-    assert.equal(await tab.locator('.cards').count(), 0)
+    assert.equal(await tab.locator('.cards,.planner,.lessonPrint').count(), 0)
     console.log('Real PGN → Stockfish → filtered practice → training → logout passed')
 
     assert.deepEqual(errors, [])

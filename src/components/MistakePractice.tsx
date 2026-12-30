@@ -1,3 +1,4 @@
+import {CoachFlag} from "./Coaching"
 import { useMemo, useState } from 'react'
 import { Chess, type Move } from 'chess.js'
 import { colors, mistakeTypes, thinkingErrors, type Detail } from '../lib/mistakeLibrary'
@@ -90,7 +91,8 @@ function PracticeMoveRows({ moves }: { moves: PracticeMove[] }) {
   </table>
 }
 
-export default function MistakePractice({ view, busy, step }: {
+export default function MistakePractice({ view, busy, step, request }: {
+  request:import("../lib/mistakeClient").LibraryRequest
   view: PracticeView; busy: boolean; step: (step: string, uci?: string) => void
 }) {
   const [pendingMove, setPendingMove] = useState<{ revision: number; move: Move } | null>(null)
@@ -178,6 +180,7 @@ export default function MistakePractice({ view, busy, step }: {
         </>}
       </div>
     </div>
+    {detail && <CoachFlag key={detail.id} id={detail.id} request={request}/>}
     {detail && <SourceGame detail={detail} />}
   </section>
 }

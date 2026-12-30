@@ -574,3 +574,85 @@ body:has(.performance) {
 .performance .queue button {
   font-size: 14px;
 }
+.performance .focusCard {
+  border-left: 4px solid var(--sea);
+  padding: 13px 18px;
+}
+.performance .focusCard strong {
+  display: block;
+  font-size: 17px;
+  margin: 4px 0;
+}
+.performance :is(.transfer, .retention, .focusCard, .stubborn) .pv {
+  color: var(--sea);
+  font-weight: 750;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.performance :is(.transfer, .retention, .focusCard) details {
+  margin-top: 4px;
+  font-size: 14px;
+}
+.performance .cohort {
+  margin: 10px 0;
+  font-size: 14px;
+  justify-content: space-between;
+}
+.performance .transfer td:last-child {
+  white-space: normal;
+  text-align: left;
+  width: 23%;
+  min-width: 165px;
+}
+.performance .transfer :is(small, .link) {
+  display: block;
+  font-size: 13px;
+}
+.performance .transfer small {
+  color: var(--sub);
+}
+.performance .transfer b {
+  display: inline-block;
+  min-width: 52px;
+  font-size: 13px;
+  color: var(--warm);
+}
+.performance .transfer th:first-child {
+  width: 22%;
+}
+.performance :is(.retention, .stubborn, .transfer) p {
+  margin: 9px 0;
+}
+.performance .gapBar {
+  width: clamp(65px, 13vw, 175px);
+  display: inline-block;
+  background: var(--track);
+  border-radius: 4px;
+  overflow: hidden;
+  height: 11px;
+  margin-right: 10px;
+}
+.performance .gapBar i {
+  display: block;
+  height: 100%;
+  background: var(--sea);
+}
+.performance .stubborn input[type='number'] {
+  width: 80px;
+}
+.performance .stubborn article {
+  border-top: 1px solid var(--edge);
+  padding: 10px 0;
+}
+.performance .stubborn form {
+  margin-top: 10px;
+}
+@media (max-width: 650px) {
+  .performance :is(.transfer, .retention) th:first-child {
+    max-width: 110px;
+    min-width: 95px;
+  }
+  .performance .transfer td {
+    padding: 5px;
+  }
+}

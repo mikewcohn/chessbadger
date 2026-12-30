@@ -430,6 +430,82 @@ daily scheduler. Retired entries require explicit practice-only inclusion.
   revision and recompute selections before starting practice. A concurrent
   change can require refreshing the report.
 
+### From Practice to Play (Release 3.2)
+
+Use the existing private Performance tabs after importing a reviewed game.
+There is no additional engine run or classification step. Report windows
+use inclusive dates in the player's saved zone. Game dates come from the
+PGN. The default comparison is the last 30 days against the previous 30.
+
+- **Practice vs. Play** compares the two periods independently by mistake
+  type or thinking error. The left measure uses unaided first tries divided
+  by scored encounters as defined above, using the labels at practice time.
+  Filters such as color and opening refer to the source game, whose date
+  can be outside the window. The right measure counts current manual logs,
+  including retired ones, per ten eligible fully reviewed human games.
+  Zero-log games count. Practice-only decisions and engine-only findings
+  do not. Select a number to inspect its records or open a game. Use
+  Practice positions and confirm Practice These Positions to start a
+  shuffled selection across all pages. The default leaves scheduling alone.
+- A direction needs two non-overlapping calendar periods, each with
+  10 full reviews, 10 scored category encounters and 5 distinct practiced
+  positions. A gain of at least 5 percentage points or a decrease of at
+  least one log per ten games counts as improvement on that measure.
+  The opposite changes count as worse. Compare before rounding. Zero
+  with a denominator is meaningful, a dash means unavailable. These
+  descriptive thresholds are not significance or causation tests.
+- **Focus for My Next Games** uses at least ten fully reviewed games and
+  ranks classified pairs occurring in three or more distinct games by
+  affected games, then example count, then code. Thinking errors alone
+  are the fallback. A rushing observation requires at least 20 eligible
+  decisions on each side, three rushed mistakes or blunders and a rate
+  gap of at least five percentage points under the existing clock rules.
+  The optional engine context uses comparable analyzed games only.
+- **Retention** orders encounters by activity time and ID. Compute local
+  calendar gaps from the last meaningful exposure (move, reveal or hint)
+  before applying date or mode filters. Custom practice counts. First
+  observations and same-day repeats are separate. Unknown covers missing
+  baseline history. Prior mastery uses a recorded pre-schedule snapshot
+  where available. More difficult positions may return more frequently.
+- **Stubborn Positions** defaults to active positions with at least five
+  lifetime scores and strictly below 50% unaided. Apply the thresholds
+  before saving a named view. A retry or reveal after a miss counts as
+  one failed encounter. A correct hinted first move is assisted. Open
+  accuracy for history or Game & practice for the original position.
+
+#### Preparing for a lesson
+
+Use Discuss with coach on a saved position, a linked game analysis move,
+a completed practice position or in the reports. Save a question of up
+to 300 characters separately from private notes. Mark discussed, reopen
+or clear the flag. Prepare for Coaching opens from either dashboard or
+position detail. Its own window covers all game contexts for the last seven
+calendar days by default. Apply custom inclusive dates or explicitly save a
+lesson date and use Since last lesson through today, including both days.
+Older unresolved flags are optional and do not affect statistics.
+Coverage and T1/T2/T3 counts use the selected period, with counts restricted
+to full reviews. Suggestions take one example per game, prioritizing open
+flags, then the leading pattern, then stubborn positions. Remove choices
+and browse the remaining records to substitute examples.
+
+Review the preview, optionally include answers and print on US Letter or
+save a PDF. Long questions continue on a separate page. CSV can include
+all matching dated manual entries (including partial reviews), open flags
+or selected examples. The same eligible human-game exclusions apply.
+Check the row count and ordered fields. Choose and reorder columns, toggle
+headers and save the layout and date. Private notes are opt-in. Missing
+values are blank. Only explicit external HTTP(S) game links without
+credentials, fragments or query strings are included. CSV uses UTF-8,
+quoted fields and a protective apostrophe for formula-like text.
+No file is shared automatically. Keep backups and downloads private.
+
+Apply additive migration 0097 after 0096. Version 3 backups include
+coach_flags, coach_settings and the extra view settings. Earlier v3 files
+are checked against their original checksum and counts. They supply no
+coaching data. Merge remaps flags to the matching saved position and
+honors conflict preferences. Replace requires the existing safety copy.
+Reports are recalculated. Use a 3.2 reader for new archives.
+
 #### Local verification and later rollout
 
 Use the pinned versions and local gates above. For browser checks, use
@@ -462,7 +538,7 @@ database when repeating to avoid the local claim rate limit.
 1. After preview approval, snapshot the separate preview database and verify
    the Pages preview binding is `chessbadger-preview`. Run
    `npx wrangler d1 migrations apply DB --env preview --remote` in numerical
-   order through 0096. Push the reviewed commit using
+   order through 0097. Push the reviewed commit using
    `git push origin HEAD:refs/heads/<preview-branch>` to a non-main Pages
    preview branch. Confirm the build publishes `dist` and Functions. Repeat
    synthetic account, recovery, both dashboards, analysis, mobile and public puzzle checks.
@@ -472,7 +548,7 @@ database when repeating to avoid the local claim rate limit.
    and merge the reviewed revision into `main` for the Git-connected build.
    Smoke-test sign-in, import, daily practice, recovery and public puzzles.
 3. For rollback restore the previous Pages deployment. Keep the additive
-   database schema and private data. Reconcile intervening writes before
+   database schema and private data. During rollback pause backup restores and retain a 3.2 archive because 3.1 cannot read the new collections. Reconcile intervening writes before
    considering recovery from a database snapshot.
 
 ## Learn more

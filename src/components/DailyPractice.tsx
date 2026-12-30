@@ -19,6 +19,7 @@ export type Today = {
   backup: { generated: number; bytes: number; generation: number }
 }
 export function DailyPractice({
+  onRecovery,
   data: d,
   request,
   handle,
@@ -26,6 +27,7 @@ export function DailyPractice({
   start,
   busy,
 }: {
+  onRecovery: (open: boolean) => void
   data: Today
   request: LibraryRequest
   handle: string
@@ -122,7 +124,7 @@ export function DailyPractice({
           </Button>
         </div>
       </details>
-      <LibraryRecovery request={request} handle={handle} last={d.backup} />
+      <LibraryRecovery onRecovery={onRecovery} request={request} handle={handle} last={d.backup} />
     </section>
   )
 }
@@ -322,7 +324,7 @@ export function TimedPractice({
           <Button onClick={close}>Back to library</Button>
         </div>
       )}
-      {!paused && <MistakePractice view={view} busy={busy || !!error} step={step} />}
+      {!paused && <MistakePractice request={request} view={view} busy={busy || !!error} step={step} />}
     </>
   )
 }

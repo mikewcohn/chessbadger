@@ -1,3 +1,5 @@
+import { CoachFlag, Coaching } from './Coaching'
+import { Focus, Insights } from './PerformanceInsights'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { accountChangeKey, errorMessage, type LibraryRequest, type PracticeResult } from '../lib/mistakeClient'
 import {
@@ -269,7 +271,14 @@ function Dashboard({ training, request }: { training: boolean; request: LibraryR
       const r = await fn()
       if (serial.current === token) done(r)
     } catch (e) {
-      if (serial.current === token) fail(errorMessage(e))
+      if (serial.current === token) {
+        const message = errorMessage(e)
+        if (message.includes('library changed')) {
+          if (dialog.current?.open) close()
+          else load()
+        }
+        fail(message)
+      }
     } finally {
       if (serial.current === token) wait(false)
     }
@@ -291,6 +300,7 @@ function Dashboard({ training, request }: { training: boolean; request: LibraryR
       if (
         !document.hidden &&
         !dialog.current?.open &&
+        !document.querySelector('.planner[open]') &&
         !document.querySelector('.performance input:focus,.performance select:focus,.dashboard[aria-busy=true]')
       )
         load()
@@ -424,6 +434,7 @@ function Dashboard({ training, request }: { training: boolean; request: LibraryR
       <div aria-busy={busy} className="dashboard">
         <div className="row spread">
           <h1>Performance</h1>
+          <Coaching request={request} changed={() => load()} />
           <button className="refresh" onClick={() => load()}>
             {busy ? 'Updating…' : '↻ Refresh'}
           </button>
@@ -451,6 +462,7 @@ function Dashboard({ training, request }: { training: boolean; request: LibraryR
           )}
         </div>
         {!selected && !practice && notice}
+        {d.insights.play && <Focus d={d} open={open} />}
         {training ? (
           <section className="box row spread queue">
             <div>
@@ -570,6 +582,7 @@ function Dashboard({ training, request }: { training: boolean; request: LibraryR
           </div>
         )}
         <Trend training={training} data={d} open={open} update={update} />
+        <Insights d={d} open={open} update={update} request={request} changed={() => load()} />
         {!training && (
           <div className="row settings">
             <label>
@@ -771,6 +784,15 @@ function Dashboard({ training, request }: { training: boolean; request: LibraryR
                       </div>
                       {f.move && <strong>{f.move}</strong>}
                       <p>{f.info}</p>
+                      {f.position && (
+                        <CoachFlag
+                          key={f.position}
+                          id={f.position}
+                          request={request}
+                          notes
+                          changed={() => load()}
+                        />
+                      )}
                     </article>
                   ))}
                   <div className="row">

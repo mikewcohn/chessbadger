@@ -1,3 +1,4 @@
+import { validLayout } from '../../src/lib/coaching.ts'
 import { validSettings } from '../../src/lib/performance.ts'
 import { masteryLevels } from '../../src/lib/reviewSchedule.ts'
 import { Chess } from 'chess.js'
@@ -23,6 +24,8 @@ const columns = {
   mistake_practice_sessions: 'id expires_at revision state_json',
   mistake_practice_order: 'number mistake_id',
   performance_views: 'id dashboard name settings',
+  coach_flags: 'mistake_id state question',
+  coach_settings: 'lesson layout',
   performance_history: 'id mistake_id at kind category thinking level',
 }
 type Table = keyof typeof columns
@@ -214,6 +217,17 @@ async function validate(data: Tables) {
     check(str(p.name, 80) && p.name.trim())
     checkSet(JSON.parse(p.settings))
   }
+  unique(data.coach_flags, (r) => r.mistake_id)
+  for (const f of data.coach_flags)
+    check(positions.has(f.mistake_id) && ['open', 'discussed'].includes(f.state) && str(f.question, 300))
+  check(data.coach_settings.length <= 1)
+  for (const c of data.coach_settings)
+    check(
+      str(c.lesson, 10) &&
+        (!c.lesson || validDate(c.lesson)) &&
+        str(c.layout, 1000) &&
+        validLayout(JSON.parse(c.layout)),
+    )
   unique(data.performance_views, (r) => r.dashboard + '/' + r.name)
   for (const v of data.performance_views)
     check(
@@ -354,11 +368,13 @@ function writeRows(db: DB, owner: string, table: Table, rows: Row[], out: D1Stat
   const key =
     table === 'mistake_practice_sessions'
       ? ''
-      : fields.includes('id')
-        ? ',id'
-        : table === 'mistake_practice_order'
-          ? ',number'
-          : ''
+      : table === 'coach_flags'
+        ? ',mistake_id'
+        : fields.includes('id')
+          ? ',id'
+          : table === 'mistake_practice_order'
+            ? ',number'
+            : ''
   const sql =
     'INSERT INTO ' +
     table +
@@ -447,7 +463,16 @@ async function restore(db: DB, owner: string, input: Row, file: Row) {
     data.performance_views = []
     data.performance_history = []
   }
+  const preCoach = !Object.hasOwn(data, 'coach_flags') && !Object.hasOwn(data, 'coach_settings')
+  if (preCoach) {
+    data.coach_flags = []
+    data.coach_settings = []
+  }
   const expectedCounts: Record<string, number> = counts(data)
+  if (preCoach) {
+    delete expectedCounts.coach_flags
+    delete expectedCounts.coach_settings
+  }
   if (legacy) {
     delete expectedCounts.performance_views
     delete expectedCounts.performance_history
@@ -528,15 +553,17 @@ async function restore(db: DB, owner: string, input: Row, file: Row) {
     const existing = replace || active || newAccount ? [] : current[t]
     const byId = new Map(existing.map((r) => [r.id, r]))
     const identity = (r: Row) =>
-      t === 'player_mistakes'
-        ? r.game_id + '/' + r.ply
-        : t === 'mistake_games'
-          ? r.identity
-          : t === 'performance_views'
-            ? r.dashboard + '/' + r.name
-            : t === 'library_sets'
-              ? r.name
-              : r.id
+      t === 'coach_flags'
+        ? r.mistake_id
+        : t === 'player_mistakes'
+          ? r.game_id + '/' + r.ply
+          : t === 'mistake_games'
+            ? r.identity
+            : t === 'performance_views'
+              ? r.dashboard + '/' + r.name
+              : t === 'library_sets'
+                ? r.name
+                : r.id
     const byIdentity = new Map(existing.map((r) => [identity(r), r]))
     const rows: Row[] = []
     for (const row of data[t]) {
@@ -545,7 +572,7 @@ async function restore(db: DB, owner: string, input: Row, file: Row) {
         row.source_game_id = games.get(row.source_game_id)
       }
       if (row.mistake_id) row.mistake_id = positions.get(row.mistake_id)
-      const same = byId.get(row.id),
+      const same = t === 'coach_flags' ? undefined : byId.get(row.id),
         other = byIdentity.get(identity(row))
       const match = same ?? other
       check(!same || !other || same === other, 'Conflicting portable identities. Use a new account.')
@@ -615,7 +642,9 @@ async function restore(db: DB, owner: string, input: Row, file: Row) {
       }
     }
     writeRows(db, owner, t, rows, plan)
-    const expected = existing.length + rows.filter((r) => !byId.has(r.id) || active).length
+    const expected =
+      existing.length +
+      rows.filter((r) => (t === 'coach_flags' ? !byIdentity.has(identity(r)) : !byId.has(r.id)) || active).length
     plan.push(guard(db, '(SELECT count(*) FROM ' + t + ' WHERE player_id=?)=?', owner, expected))
   }
   // No historical dates can be inferred for a pre-dashboard archive.

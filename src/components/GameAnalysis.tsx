@@ -1,3 +1,4 @@
+import { CoachFlag } from './Coaching'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { rushLimits, type Timing } from '../lib/gameClock'
 import type { Status, AnalysisDetail } from '../../functions/lib/gameAnalysis'
@@ -35,7 +36,7 @@ function Settings({
 }
 const seconds = (n: number | null) => (n === null ? 'unknown' : n / 1000 + 's')
 const rate = (n: number | null) => n?.toFixed(2) ?? '—'
-function Moves({ data: d }: { data: AnalysisDetail }) {
+function Moves({ data: d, request }: { data: AnalysisDetail; request: LibraryRequest }) {
   const [board, setBoard] = useState(0)
   const timing: Timing = d.timing
   return (
@@ -79,6 +80,7 @@ function Moves({ data: d }: { data: AnalysisDetail }) {
               {m.saved &&
                 [m.saved.mistake_type || 'Unclassified', m.saved.thinking_error || 'Unknown'].join(' · ')}
             </p>
+            {m.saved && <CoachFlag id={m.saved.id} request={request} />}
             <Button aria-expanded={board === m.ply} onClick={() => setBoard(board === m.ply ? 0 : m.ply)}>
               {board === m.ply ? 'Hide board' : 'Show board'}
             </Button>
@@ -300,7 +302,7 @@ export default function GameAnalysis({ request }: { request: LibraryRequest }) {
                 )}
                 {g.state === 'complete' && <Button onClick={() => act('again', null, g.id)}>Reanalyze</Button>}
               </div>
-              {detail?.id === g.id && <Moves data={detail} />}
+              {detail?.id === g.id && <Moves request={request} data={detail} />}
             </article>
           ))}
         </>

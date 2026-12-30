@@ -43,6 +43,11 @@ export const fields: Record<string, string> = {
   hint: 'Hint use',
 }
 export type Settings = {
+  minAttempts?: number
+  ceiling?: number
+  recentOnly?: boolean
+  showRetired?: boolean
+  breakdown?: string
   ratingPool?: string
   period: string
   compare: string
@@ -59,6 +64,11 @@ export type Settings = {
 }
 export function defaults(training: boolean): Settings {
   return {
+    minAttempts: 5,
+    ceiling: 50,
+    recentOnly: false,
+    showRetired: false,
+    breakdown: 'All',
     ratingPool: '',
     period: '30',
     compare: 'previous',
@@ -77,6 +87,11 @@ export function defaults(training: boolean): Settings {
 export function validSettings(s: Settings, training: boolean) {
   return (
     !!s &&
+    [s.minAttempts, s.ceiling].every(
+      (n, i) => n === undefined || (Number.isInteger(n) && n >= 1 && n <= (i ? 100 : 100000)),
+    ) &&
+    [s.recentOnly, s.showRetired].every((b) => b === undefined || typeof b === 'boolean') &&
+    (s.breakdown === undefined || ['All', 'Mode', 'Previous outcome', 'Prior mastery'].includes(s.breakdown)) &&
     (s.ratingPool === undefined || (typeof s.ratingPool === 'string' && s.ratingPool.length <= 500)) &&
     JSON.stringify(s).length < 16000 &&
     Object.keys(s).every((k) => Object.hasOwn(defaults(training), k)) &&
@@ -200,6 +215,7 @@ export type Line = { label: string; cells: Cell[] }
 export type Section = { title: string; note: string; columns: string[]; rows: Line[]; style: string }
 export type Point = { label: string; cell: Cell }
 export type Report = {
+  insights: import('../../functions/lib/performanceInsights').Insights
   queue: Cell[]
   ratingNote: string
   undated: Cell

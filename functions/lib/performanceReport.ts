@@ -1,3 +1,4 @@
+import { playInsights, trainingInsights, type Insights } from './performanceInsights.ts'
 import { addDays, masteryLevels, modes } from '../../src/lib/reviewSchedule.ts'
 import { mistakeTypes, thinkingErrors } from '../../src/lib/mistakeLibrary.ts'
 import {
@@ -40,6 +41,13 @@ export type Game = {
 export type Fact = {
   g: Game
   date: string
+  exposed?: string
+  encounter?: string
+  gap?: string
+  previous?: string
+  beforeLevel?: string
+  baseline?: boolean
+  relabeled?: boolean
   due?: string | null
   position?: string
   ply?: number
@@ -152,6 +160,7 @@ export function report(
     : pools.length
       ? 'Choose a rating pool'
       : 'No dated PGN rating in a known pool'
+  const insights: Insights = {}
   const queue: Cell[] = []
   const cards: Line[] = [],
     sections: Section[] = [],
@@ -346,6 +355,18 @@ export function report(
         ),
       ),
       'fold',
+    )
+    insights.play = playInsights(
+      s,
+      day,
+      now,
+      prior,
+      filtered(positions),
+      filtered(encounters.filter((f) => match(f, gameFields))),
+      moves,
+      history,
+      cell,
+      filtered(a.scored),
     )
     const details = filtered(a.scored)
     const raw = details.filter((f) => f.raw)
@@ -567,6 +588,7 @@ export function report(
     )
     const current = dates(activity, range.from, range.to),
       previous = range.prior ? dates(activity, range.priorFrom, range.priorTo) : []
+    insights.training = trainingInsights(s, inventory, activity, current, previous, cell)
     const scored = (a: Rows) => a.filter((f) => f.result! < 6)
     const good = (a: Rows) => a.filter((f) => f.result === 0)
     const accuracy = (a: Rows) => cell(a, ratio(good(a).length, a.length), '%')
@@ -743,6 +765,7 @@ export function report(
     )
   }
   return {
+    insights,
     queue,
     ratingNote,
     undated: cell(unknown),

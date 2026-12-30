@@ -1,0 +1,185 @@
+.coachOpen,
+.planner button,
+.coachFlag button,
+.planner select,
+.planner input[type='date'] {
+  font: inherit;
+  font-size: 14px;
+  border: 1px solid #cfc8be;
+  border-radius: 7px;
+  padding: 6px 10px;
+  font-weight: 600;
+  cursor: pointer;
+  max-width: 100%;
+  margin: 3px 4px 3px 0;
+}
+.coachFlag summary,
+.planner summary {
+  font-size: 14px;
+  cursor: pointer;
+  font-weight: 650;
+  padding: 6px 0;
+}
+.coachFlag textarea {
+  display: block;
+  border-radius: 6px;
+  padding: 6px;
+  border: 1px solid #b6afa7;
+  width: 100%;
+  min-width: 0;
+}
+.coachFlag,
+.planner :is(fieldset, div) {
+  min-width: 0;
+}
+.planner {
+  margin: auto;
+  width: min(1170px, 96vw);
+  max-height: 94dvh;
+  background: #faf8f4;
+  color: #302922;
+  padding: 20px;
+  border-radius: 14px;
+  overflow: auto;
+  font: 15px/1.5 system-ui;
+  color-scheme: light;
+}
+.planner::backdrop {
+  background: #201d19a6;
+}
+.planner > header,
+.planRow {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.planner > header {
+  justify-content: space-between;
+  border-bottom: 1px solid #ded9cf;
+  padding-bottom: 10px;
+  margin-bottom: 14px;
+}
+.planner h2,
+.lessonSheet h2 {
+  font-size: 22px;
+  font-weight: 800;
+}
+.planner h3,
+.lessonSheet h3 {
+  font-size: 17px;
+  font-weight: 750;
+  margin: 15px 0 6px;
+}
+.planner p,
+.lessonSheet p {
+  font-size: 14px;
+  color: #635b53;
+  margin: 5px 0;
+}
+.planner button:disabled {
+  opacity: 0.48;
+  cursor: default;
+}
+.planner .primary,
+.planner button:enabled:hover {
+  background: #086c60;
+  color: white;
+}
+.planGrid {
+  display: grid;
+  grid-template-columns: 4fr 5fr;
+  gap: 24px;
+}
+.planner input[type='date'] {
+  display: block;
+  max-width: 155px;
+}
+.planner input {
+  accent-color: #09796d;
+}
+.choice,
+.lessonSheet section {
+  border-top: 1px solid #e4dfd7;
+  padding: 10px 0;
+}
+.lessonSheet {
+  background: white;
+  color: #241f1a;
+  border: 1px solid #ded9cf;
+  padding: 5%;
+  margin-top: 10px;
+  overflow-wrap: anywhere;
+  font: 15px/1.45 system-ui;
+}
+.lessonSheet header {
+  color: #93460e;
+  margin-bottom: 15px;
+}
+.lessonCounts {
+  display: flex;
+  gap: 10px;
+  margin: 18px 0 10px;
+}
+.lessonCounts span {
+  flex: 1;
+  background: #f4f1eb;
+  border-radius: 8px;
+  font-size: 13px;
+  padding: 9px;
+}
+.lessonCounts b {
+  display: block;
+  color: #09796d;
+  font-size: 24px;
+}
+.lessonSheet footer {
+  border-left: 4px solid #09796d;
+  padding: 10px 15px;
+  background: #eff7f6;
+  margin-top: 16px;
+}
+.lessonPrint {
+  display: none;
+}
+@media (max-width: 900px) {
+  .planGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .planner {
+    padding: 12px;
+  }
+  .lessonCounts {
+    gap: 4px;
+  }
+  .lessonCounts span {
+    padding: 5px;
+  }
+}
+@media print {
+  body:has(> .lessonPrint) > :not(.lessonPrint) {
+    display: none !important;
+  }
+  body:has(> .lessonPrint) {
+    display: block !important;
+    background: white !important;
+    margin: 0 !important;
+    overflow: visible !important;
+  }
+  .lessonPrint {
+    display: block;
+    print-color-adjust: exact;
+  }
+  .lessonSheet {
+    margin: 0;
+    border: 0;
+    padding: 0;
+    font-size: 11pt;
+  }
+  .lessonExtra {
+    break-before: page;
+  }
+  .lessonSheet section {
+    break-inside: avoid;
+  }
+}

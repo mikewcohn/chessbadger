@@ -1,3 +1,5 @@
+import { exposures } from './performanceInsights.ts'
+import { coachAction } from './coach.ts'
 import type { PracticeEnv } from './practice.ts'
 import { LibraryError } from './mistakeImport.ts'
 import { practiceTools, startPractice, preferences } from './mistakeLibrary.ts'
@@ -130,6 +132,8 @@ const pageSize = 20
 export async function performanceAction(db: DB, owner: string, i: Row) {
   check(['playing', 'training'].includes(i.dashboard))
   const training = i.dashboard === 'training'
+  if (['flag', 'readFlag', 'preferences'].includes(i.op))
+    return coachAction(db, owner, i, await revision(db, owner))
   if (i.op === 'game') {
     check(typeof i.id === 'string')
     const row = await db
@@ -158,9 +162,10 @@ export async function performanceAction(db: DB, owner: string, i: Row) {
       .run()
     return { ok: true }
   }
-  check(['report', 'evidence', 'start'].includes(i.op))
+  const coaching = ['coach', 'export'].includes(i.op)
+  check(coaching || ['report', 'evidence', 'start'].includes(i.op))
   const version = await revision(db, owner)
-  if (i.op !== 'report')
+  if (!coaching && i.op !== 'report')
     check(
       i.version === version && Number.isSafeInteger(i.key) && i.key > 0,
       'Your library changed. Refresh the report and choose the group again.',
@@ -171,8 +176,9 @@ export async function performanceAction(db: DB, owner: string, i: Row) {
       .bind(owner, i.dashboard)
       .all<{ id: string; name: string; settings: string }>()
   ).results
-  const s: Settings =
-    i.settings ?? JSON.parse(views.find((v) => !v.name)?.settings ?? 'null') ?? defaults(training)
+  const s: Settings = coaching
+    ? defaults(false)
+    : (i.settings ?? JSON.parse(views.find((v) => !v.name)?.settings ?? 'null') ?? defaults(training))
   check(validSettings(s, training))
   const now = Date.now(),
     zone = (await preferences(db, owner)).zone,
@@ -233,12 +239,18 @@ export async function performanceAction(db: DB, owner: string, i: Row) {
   const moves: Fact[] = [],
     encounters: Fact[] = [],
     history: Fact[] = []
-  if (training) {
-    for (const e of await rows(`SELECT e.mistake_id,e.session_id,e.activity,e.elapsed,e.hints,e.wrong,e.outcome,
+  {
+    for (const e of await rows(`SELECT e.id,e.schedule,e.mistake_id,
+ (SELECT max(at) FROM library_events v WHERE v.player_id=e.player_id AND v.encounter_id=e.id AND v.kind IN ('move','hint','reveal')) exposed,e.session_id,e.activity,e.elapsed,e.hints,e.wrong,e.outcome,
  json_extract(e.context,'$.type') type,json_extract(e.context,'$.thinking') thinking,s.mode,s.ended,s.expires
  FROM library_encounters e JOIN library_sessions s ON s.player_id=e.player_id AND s.id=e.session_id WHERE e.player_id=? ORDER BY e.activity,e.id`)) {
       const f = pos.get(e.mistake_id)!
+      const before = e.schedule && JSON.parse(e.schedule).before
       encounters.push({
+        exposed: e.exposed == null ? undefined : dateFormat.format(e.exposed),
+        encounter: e.id,
+        beforeLevel: before ? mastery(before.rule, before.streak) : 'Unknown',
+        relabeled: f.type !== (e.type || 'Unclassified') || f.thinking !== (e.thinking || 'Unclassified'),
         ...f,
         date: dateFormat.format(e.activity),
         stamp: e.activity,
@@ -252,17 +264,29 @@ export async function performanceAction(db: DB, owner: string, i: Row) {
         attempts: e.wrong + Number(e.outcome === 'solved'),
       })
     }
-    for (const h of await rows('SELECT * FROM performance_history WHERE player_id=? ORDER BY at,id')) {
-      history.push({
-        ...pos.get(h.mistake_id)!,
-        date: dateFormat.format(h.at),
-        kind: h.kind,
-        type: h.category || 'Unclassified',
-        thinking: h.thinking || 'Unclassified',
-        level: h.level,
-      })
-    }
-  } else {
+    if (!coaching)
+      for (const h of await rows(
+        'SELECT mistake_id,at,kind,category,thinking,level FROM performance_history WHERE player_id=? ORDER BY at,id',
+      )) {
+        history.push({
+          ...pos.get(h.mistake_id)!,
+          date: dateFormat.format(h.at),
+          kind: h.kind,
+          type: h.category || 'Unclassified',
+          thinking: h.thinking || 'Unclassified',
+          level: h.level,
+        })
+      }
+    const baseline = new Set(history.filter((f) => f.kind === 'baseline').map((f) => f.position))
+    for (const f of encounters) f.baseline = baseline.has(f.position)
+    if (training) exposures(encounters)
+  }
+  if (coaching) {
+    const result = await coachAction(db, owner, i, version, { day, all, positions, encounters, rows })
+    check((await revision(db, owner)) === version, 'Your library changed. Refresh coaching.')
+    return result
+  }
+  if (!training) {
     const { now: curr, prior } = sets(s, all, day, false)
     const ids = [...new Set([...curr, ...prior].filter((f) => f.g.complete).map((f) => f.g.id))]
     // Project the result grain in D1. Search lines and full PGNs stay in the database.
@@ -362,6 +386,10 @@ export async function performanceAction(db: DB, owner: string, i: Row) {
         f.status,
         f.level,
         f.mode,
+        f.previous && 'Previous · ' + f.previous,
+        f.beforeLevel && 'Prior mastery · ' + f.beforeLevel,
+        f.gap && 'Gap · ' + f.gap,
+        f.session && 'Source · ' + (f.g.date || 'Undated'),
         f.result !== undefined
           ? outcomes[f.result] + ' · ' + f.attempts + ' attempts · ' + seconds(f.ms == null ? null : f.ms / 1000)
           : '',

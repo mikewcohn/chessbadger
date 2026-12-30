@@ -1,4 +1,5 @@
 import GameAnalysis from './GameAnalysis'
+import { CoachFlag, Coaching } from './Coaching'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   accountChangeKey,
@@ -77,6 +78,8 @@ function MistakeDetail({
         <MistakeAnalysis detail={detail} />
         <SolutionDetails detail={detail} />
       </div>
+      <CoachFlag id={detail.id} request={request} />
+      <Coaching request={request} />
       <SourceGame detail={detail} />
       <PracticeHistory day={day} detail={detail} request={request} changed={changed} />
       <form
@@ -174,10 +177,13 @@ function SignedInLibrary({ request, handle }: { request: LibraryRequest; handle:
   const [detail, setDetail] = useState<Detail | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [recovering, setRecovering] = useState(false)
   const browsing = !practice && !detail && !importing
 
+  // A restore advances the generation. Cancel pending reads from the old library.
+  const refreshing = browsing && !recovering
   useEffect(() => {
-    if (!browsing) return
+    if (!refreshing) return
     const c = new AbortController()
     const refresh = () =>
       request<Today>(
@@ -194,9 +200,9 @@ function SignedInLibrary({ request, handle }: { request: LibraryRequest; handle:
       clearInterval(timer)
       c.abort()
     }
-  }, [browsing, revision, request])
+  }, [refreshing, revision, request])
   useEffect(() => {
-    if (!browsing) return
+    if (!refreshing) return
     const controller = new AbortController()
     setLoading(true)
     setListError('')
@@ -214,7 +220,7 @@ function SignedInLibrary({ request, handle }: { request: LibraryRequest; handle:
       clearTimeout(timeout)
       controller.abort()
     }
-  }, [browsing, filters, page, request, revision])
+  }, [refreshing, filters, page, request, revision])
 
   const run = async <Result,>(input: Record<string, unknown>, apply: (result: Result) => void) => {
     setBusy(true)
@@ -274,6 +280,7 @@ function SignedInLibrary({ request, handle }: { request: LibraryRequest; handle:
       )}
       {browsing && today && (
         <DailyPractice
+          onRecovery={setRecovering}
           key={today.zone}
           data={today}
           request={request}
@@ -284,7 +291,7 @@ function SignedInLibrary({ request, handle }: { request: LibraryRequest; handle:
         />
       )}
       {report && browsing && <ImportResult report={report} />}
-      {browsing && <GameAnalysis request={request} />}
+      {refreshing && <GameAnalysis request={request} />}
       {importing && (
         <MistakeImport
           request={request}

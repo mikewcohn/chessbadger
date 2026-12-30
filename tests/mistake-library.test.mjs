@@ -20,7 +20,7 @@ const normalChoices = [choice(0, 'b', selected(4)), choice(1, 'w', selected(5))]
 function database(t) {
   const sqlite = new DatabaseSync(':memory:')
   t.after(() => sqlite.close())
-  for (const name of ['0001_d1_schema', '0004_players', '0027_add_practice_sessions', '0093_add_private_mistake_library', '0094_game_analysis', '0095_daily_practice','0096_performance']) {
+  for (const name of ['0001_d1_schema', '0004_players', '0027_add_practice_sessions', '0093_add_private_mistake_library', '0094_game_analysis', '0095_daily_practice','0096_performance','0097_coaching']) {
     sqlite.exec(readFileSync(new URL(`../migrations/${name}.sql`, import.meta.url), 'utf8'))
   }
   for (const token of ['one', 'two']) {
@@ -1011,10 +1011,151 @@ test('weekly review at scale, paged evidence and blind selection across pages', 
   const page = (await call('performance', { ...group, op: 'evidence', page: 31 })).body
   assert.equal(page.rows.length, 20)
   assert.equal(page.eligible, 104)
+  const coach = { dashboard: 'playing', from: addDays(today, -150), to: today }
+  const lesson = (await call('performance', { ...coach, op: 'coach', page: 5 })).body
+  assert.equal(lesson.total, 108)
+  assert.equal(lesson.choices.length, 20)
+  const downloaded = (
+    await call('performance', {
+      ...coach,
+      op: 'export',
+      scope: 'all',
+      layout: initialLayout,
+      ids: [],
+      version: lesson.version,
+    })
+  ).body
+  assert.equal(downloaded.count, 108)
+  assert.equal(new Set(downloaded.csv.trim().split('\r\n')).size, 109)
   if (process.env.CB_PERFORMANCE_FIXTURE)
     writeFileSync(process.env.CB_PERFORMANCE_FIXTURE, json(await exportFile(call)))
   const start = (await call('performance', { ...group, op: 'start', limit: null })).body
   assert.equal(start.total, 104)
   assert.equal(start.detail, undefined)
   assert.equal(sqlite.prepare('SELECT count(distinct mistake_id) n FROM mistake_practice_order').get().n, 104)
+})
+
+import { initialLayout } from '../src/lib/coaching.ts'
+test('private coaching, two flags per game, resolved state, older flags, CSV and portable recovery', async (t) => {
+  const { call, sqlite, list } = database(t)
+  const coach = (op, args = {}, owner = 'one') => call('performance', { op, dashboard: 'playing', ...args }, owner)
+  const input = {
+    files: [{ name: 'review.pgn', pgn: fixture.replace('2 practice ? ?', '2 log MT T2') }],
+    selection: [choice(0, 'b', selected(2), selected(4)), normalChoices[1]],
+  }
+  assert.equal((await call('import', input)).body.positionsSaved, 3)
+  sqlite.exec("UPDATE game_analysis SET coverage='fully reviewed'")
+  const entries = (await list()).entries
+  const pos = entries[0]
+  await call('edit', { ...pos, notes: 'private ♞' })
+  const before = (await exportFile(call)).data
+  const period = { from: '2026-11-01', to: '2026-11-02' }
+  const read = async (id) => (await coach('readFlag', { id })).body
+  const flag = async (id, state) =>
+    coach('flag', { id, state, question: '=SUM(1,2)', version: (await read(id)).version })
+  assert.equal((await coach('coach', period, '')).status, 401)
+  assert.equal((await coach('readFlag', { id: pos.id }, 'two')).status, 400)
+  assert.equal((await coach('flag', { id: pos.id, version: 0, state: 'open', question: '' }, 'two')).status, 400)
+  for (const { id } of entries) assert.equal((await flag(id, 'open')).status, 200)
+  const r = await coach('coach', period)
+  assert.equal(r.cache, 'private, no-store')
+  assert.equal(r.body.examples.length, 2)
+  assert.equal(r.body.flagged, 3)
+  const exp = {
+    ...period,
+    layout: initialLayout,
+    scope: 'all',
+    ids: r.body.examples.map((p) => p.id),
+    version: r.body.version,
+  }
+  const download = await coach('export', exp)
+  assert.equal(download.body.count, 3)
+  assert.match(download.body.csv, /"2026-11-01","Guest","Black","2","Nc6","Qh4#"/)
+  assert.ok(download.body.csv.includes("'=SUM"))
+  assert.ok(!download.body.csv.includes('private'))
+  assert.equal((await coach('export', { ...exp, scope: 'selected' })).body.count, 2)
+  assert.equal((await coach('export', { ...exp, ids: ['other'] })).status, 400)
+  assert.equal((await coach('export', exp, 'two')).status, 400)
+  const narrow = { from: period.to, to: period.to }
+  const base = (await coach('coach', narrow)).body,
+    older = (await coach('coach', { ...narrow, older: true })).body
+  assert.equal(older.total, 3)
+  assert.equal(base.total, 1)
+  assert.deepEqual(base.counts, older.counts)
+  assert.equal(older.examples.filter((p) => p.older).length, 1)
+  await flag(pos.id, 'discussed')
+  assert.equal((await read(pos.id)).state, 'discussed')
+  assert.equal((await coach('export', exp)).status, 400)
+  await flag(pos.id, 'open')
+  assert.equal((await read(pos.id)).state, 'open')
+  await flag(pos.id, 'discussed')
+  const layout = { fields: ['Opponent', 'FEN'], headers: false }
+  await coach('preferences', { layout, lesson: period.from, version: (await read(pos.id)).version })
+  await coach('save', {
+    name: 'Recent',
+    settings: { ...reportDefaults(true), minAttempts: 8, ceiling: 35 },
+    dashboard: 'training',
+  })
+  const file = await exportFile(call)
+  assert.deepEqual(file.data.player_mistakes, before.player_mistakes)
+  assert.deepEqual(file.data.library_encounters, before.library_encounters)
+  assert.equal(file.data.coach_flags.length, 3)
+  const restore = async (replace = false) => {
+    const parts = await upload(call, file)
+    const input = { ...parts, ...(replace ? { replace, ack: true, confirm: 'REPLACE' } : {}) }
+    const backup = (op, args = {}) => call('backup', { op, ...input, ...args }, 'two')
+    const { ticket } = (await backup('preview')).body
+    const safety = replace ? (await backup('export', { ticket })).body.safety : undefined
+    const result = await backup('commit', { ticket, safety })
+    assert.equal(result.status, 200, JSON.stringify(result.body))
+    assert.deepEqual((await exportFile(call, 'two')).data, file.data)
+  }
+  await restore()
+  await restore()
+  await restore(true)
+  const recovered = (await coach('coach', { since: true }, 'two')).body
+  assert.equal(recovered.from, period.from)
+  assert.deepEqual(recovered.layout, layout)
+  await flag(pos.id, '')
+  assert.equal((await read(pos.id)).question, '')
+})
+
+test('reimport and merge into a library with different position IDs preserve one flag per game and ply', async (t) => {
+  const { call, list } = database(t)
+  for (const owner of ['one', 'two']) await call('import', { files, selection: normalChoices }, owner)
+  const a = (await list({ color: ['b'] })).entries[0],
+    b = (await list({ color: ['b'] }, 'two')).entries[0]
+  assert.notEqual(a.id, b.id)
+  const req = { dashboard: 'playing', op: 'readFlag', id: a.id }
+  const { version } = (await call('performance', req)).body
+  const flagged = await call('performance', {
+    ...req,
+    op: 'flag',
+    state: 'open',
+    version,
+    question: 'How do I anticipate mate?',
+  })
+  assert.equal(flagged.status, 200)
+  await call('import', { files, selection: normalChoices })
+  const snapshot = await exportFile(call)
+  assert.equal(snapshot.data.coach_flags.length, 1)
+  const legacy = structuredClone(snapshot)
+  for (const key of ['coach_flags', 'coach_settings']) {
+    delete legacy.data[key]
+    delete legacy.counts[key]
+  }
+  const { checksum, ...payload } = legacy
+  legacy.checksum = createHash('sha256').update(JSON.stringify(payload)).digest('hex')
+  for (const file of [legacy, snapshot, snapshot, legacy]) {
+    const parts = await upload(call, file)
+    const preview = await call('backup', { op: 'preview', ...parts }, 'two')
+    assert.equal(preview.status, 200, preview.body.error)
+    const result = await call('backup', { op: 'commit', ...parts, ticket: preview.body.ticket }, 'two')
+    assert.equal(result.status, 200, result.body.error)
+  }
+  const restored = await exportFile(call, 'two')
+  assert.equal(restored.data.player_mistakes.length, 2)
+  assert.deepEqual(restored.data.coach_flags, [
+    { mistake_id: b.id, state: 'open', question: 'How do I anticipate mate?' },
+  ])
 })
