@@ -48,7 +48,7 @@ function QuestionEditor({ row, side, wide, onChange }: { row: DraftRow; side: Ga
           </label>
         )}
         {manual && <>
-          <div className="grid gap-2 sm:grid-cols-2">
+          <div className="grid gap-2 lg:grid-cols-2">
             <label className={caption}>Best move in UCI
               <input className={field} placeholder="e7e5" maxLength={5} value={row.answer ?? ''} onChange={(event) =>
                 onChange({ answer: event.target.value.trim().toLowerCase(), line: undefined, continuation: '' })} />
@@ -63,14 +63,14 @@ function QuestionEditor({ row, side, wide, onChange }: { row: DraftRow; side: Ga
           </div>
           {line && <p className="text-sm">Verified line · {line.join(' ')}</p>}
           {row.answer && !line && <p className="text-sm text-rose-800">Check the answer and continuation for legal moves.</p>}
-          <div className="grid gap-2 sm:grid-cols-2">
+          <div className="grid gap-2 lg:grid-cols-2">
             <label className={caption}>Hint 1<input className={field} maxLength={4000} value={row.hints[0]}
               onChange={(event) => onChange({ hints: [event.target.value, row.hints[1]] })} /></label>
             <label className={caption}>Hint 2<input className={field} maxLength={4000} value={row.hints[1]}
               onChange={(event) => onChange({ hints: [row.hints[0], event.target.value] })} /></label>
           </div>
         </>}
-        <div className="grid gap-2 sm:grid-cols-2">
+        <div className="grid gap-2 lg:grid-cols-2">
           <LabelSelect name="Mistake type" value={row.type} onChange={(type) => onChange({ type })} options={mistakeTypes} />
           <LabelSelect name="Thinking error" value={row.thinking} onChange={(thinking) => onChange({ thinking })} options={thinkingErrors} />
         </div>
