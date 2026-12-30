@@ -187,3 +187,23 @@ test('historical labels and mastery stay in their own periods after retirement',
   assert.equal(d.sections[0].rows.at(-1).cells[0].value, 1)
   assert.equal(d.queue[0].value, 0)
 })
+
+import { shortDate, dateRange, mondayColumn } from '../src/lib/reportDates.ts'
+test('compact dashboard dates preserve calendar year, unequal comparisons and weekday alignment', () => {
+  const now = '2026-12-30'
+  assert.equal(shortDate('2026-12-07', now), '7 Dec')
+  assert.equal(shortDate('2025-12-07', now), '7 Dec 2025')
+  assert.equal(dateRange('2025-12-30', '2026-01-03', now), '30 Dec 2025 – 3 Jan 2026')
+  assert.equal(dateRange('2026-11-07', '2026-12-03', now), '7 Nov – 3 Dec')
+  const r = ranges(defaults(true), now)
+  assert.equal(r.label, '1–30 Dec')
+  assert.equal(r.prior, '1–30 Nov')
+  assert.equal(
+    ranges({ ...defaults(true), compare: 'custom', priorFrom: '2026-11-01', priorTo: '2026-11-14' }, now).prior,
+    '1–14 Nov (14 days)',
+  )
+  assert.deepEqual(
+    ['01', '06', '07'].map((d) => mondayColumn('2026-12-' + d)),
+    [2, 7, 1],
+  )
+})

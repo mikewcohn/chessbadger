@@ -369,9 +369,24 @@ body:has(.performance) {
 .performance thead th:first-child {
   background: var(--track);
 }
+.performance .activityMonth h3 {
+  margin: 16px 0 6px;
+  font-size: 16px;
+  font-weight: 750;
+}
+.performance .calendar > span {
+  text-align: center;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--sub);
+}
+.performance .calendar time {
+  font-size: 13px;
+  color: var(--sub);
+}
 .performance .calendar {
   display: grid;
-  grid-template-columns: repeat(7, 1fr);
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 5px;
 }
 .performance .calendar button {
@@ -507,6 +522,16 @@ body:has(.performance) {
   .performance .calendar {
     gap: 2px;
     font-size: 11px;
+  }
+  .performance .calendar > span {
+    font-size: 11px;
+  }
+  .performance .calendar small {
+    font-size: 10px;
+    overflow-wrap: anywhere;
+  }
+  .performance .calendar b {
+    font-size: 14px;
   }
   .performance .calendar button {
     min-width: 0;

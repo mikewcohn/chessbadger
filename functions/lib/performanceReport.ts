@@ -1,3 +1,4 @@
+import { shortDate } from '../../src/lib/reportDates.ts'
 import { playInsights, trainingInsights, type Insights } from './performanceInsights.ts'
 import { addDays, masteryLevels, modes } from '../../src/lib/reviewSchedule.ts'
 import { mistakeTypes, thinkingErrors } from '../../src/lib/mistakeLibrary.ts'
@@ -156,7 +157,7 @@ export function report(
   const ratingPool = s.ratingPool || (pools.length === 1 ? pools[0] : '')
   const latest = now.filter((f) => f.g.pool === ratingPool && f.date && f.g.rating !== null).at(-1)
   const ratingNote = ratingPool
-    ? 'PGN · ' + ratingPool + (latest ? ' · ' + latest.date : ' · No dated rating')
+    ? 'PGN · ' + ratingPool + (latest ? ' · ' + shortDate(latest.date, day) : ' · No dated rating')
     : pools.length
       ? 'Choose a rating pool'
       : 'No dated PGN rating in a known pool'
@@ -341,7 +342,7 @@ export function report(
       ['Games', ...names],
       [...new Set(months)].map((m) =>
         lines(
-          m || 'Unknown',
+          shortDate(m, day) || 'Unknown',
           cell(a.manual.filter((f) => f.date.slice(0, 7) === m)),
           ...names.map((t) =>
             cell(
@@ -478,7 +479,7 @@ export function report(
       'Time left in losses',
       'After your last recorded clock reading, which may precede game end.',
       ['Seconds'],
-      lost.map((f) => lines(f.date + ' · ' + f.g.opponent, cell([f], f.after!))),
+      lost.map((f) => lines(shortDate(f.date, day) + ' · ' + f.g.opponent, cell([f], f.after!))),
       'fold',
     )
     section(
@@ -588,7 +589,7 @@ export function report(
     )
     const current = dates(activity, range.from, range.to),
       previous = range.prior ? dates(activity, range.priorFrom, range.priorTo) : []
-    insights.training = trainingInsights(s, inventory, activity, current, previous, cell)
+    insights.training = trainingInsights(s, inventory, activity, current, previous, cell, day)
     const scored = (a: Rows) => a.filter((f) => f.result! < 6)
     const good = (a: Rows) => a.filter((f) => f.result === 0)
     const accuracy = (a: Rows) => cell(a, ratio(good(a).length, a.length), '%')
@@ -694,14 +695,18 @@ export function report(
       ['Minutes', 'Daily', 'Custom review', 'Practice only'],
       weeks.map((w) => {
         const a = current.filter((f) => week(f.date) === w.label)
-        return lines(w.label, w.cell, ...Object.values(modes).map((m) => cell(subset(a, 'mode', m))))
+        return lines(
+          shortDate(w.label, day),
+          w.cell,
+          ...Object.values(modes).map((m) => cell(subset(a, 'mode', m))),
+        )
       }),
       'weekly',
     )
     const days = trend(current, duration, false, 'day')
     section(
       'Activity calendar',
-      'Each day shows encounters and active minutes. Empty days have no recorded encounters.',
+      'Encounters and active minutes per day. Select a day for details.',
       ['Encounters', 'Minutes'],
       days.map((d) => lines(d.label, cell(subset(current, 'date', d.label)), d.cell)),
       'calendar',
@@ -726,13 +731,20 @@ export function report(
       }
       const rows = filtered([...latest.values()])
       if (range.from && (month < range.from.slice(0, 7) || month > range.to.slice(0, 7))) continue
-      snapshots.push(lines(month, cell(added), cell(gained), ...levels.map((v) => cell(subset(rows, 'level', v)))))
+      snapshots.push(
+        lines(
+          shortDate(month, day),
+          cell(added),
+          cell(gained),
+          ...levels.map((v) => cell(subset(rows, 'level', v))),
+        ),
+      )
     }
     section(
       'Mastery history',
       first
         ? 'Recorded from ' +
-            first +
+            shortDate(first, day) +
             '. Month-end state in months with changes, or latest available. Baseline positions are not additions. Uses historical labels and ignores activity and current status filters.'
         : 'No reliable inventory snapshots yet.',
       ['Added', 'First observed mastery', ...levels],
@@ -756,7 +768,7 @@ export function report(
             [last.type, last.thinking, last.g.opponent, '#' + Math.ceil(last.ply! / 2)].join(' · '),
             cell(failures(a)),
             cell(a),
-            cell([last], null, '', last.date),
+            cell([last], null, '', shortDate(last.date, day)),
             accuracy(a),
             duration(a),
           )

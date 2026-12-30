@@ -1,3 +1,4 @@
+import { shortDate } from '../../src/lib/reportDates.ts'
 import { exposures } from './performanceInsights.ts'
 import { coachAction } from './coach.ts'
 import type { PracticeEnv } from './practice.ts'
@@ -370,7 +371,7 @@ export async function performanceAction(db: DB, owner: string, i: Row) {
       position: f.position,
       ply: f.ply,
       name: [
-        f.date || 'Undated',
+        shortDate(f.date, day) || 'Undated',
         f.g.opponent,
         f.g.color,
         f.ply ? 'Move ' + Math.ceil(f.ply / 2) : f.g.result,
@@ -389,7 +390,7 @@ export async function performanceAction(db: DB, owner: string, i: Row) {
         f.previous && 'Previous · ' + f.previous,
         f.beforeLevel && 'Prior mastery · ' + f.beforeLevel,
         f.gap && 'Gap · ' + f.gap,
-        f.session && 'Source · ' + (f.g.date || 'Undated'),
+        f.session && 'Source · ' + (shortDate(f.g.date, day) || 'Undated'),
         f.result !== undefined
           ? outcomes[f.result] + ' · ' + f.attempts + ' attempts · ' + seconds(f.ms == null ? null : f.ms / 1000)
           : '',

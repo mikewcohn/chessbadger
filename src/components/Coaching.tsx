@@ -1,3 +1,4 @@
+import { shortDate, dateRange } from '../lib/reportDates'
 import { useState, useRef, useEffect } from 'react'
 import PgnViewer from './PgnViewer'
 import { createPortal } from 'react-dom'
@@ -112,9 +113,7 @@ function Sheet({ d, answers }: { d: Lesson; answers: boolean }) {
       <header>
         <strong>ChessBadger</strong> / Lesson with Alessia
       </header>
-      <h2>
-        {d.from} – {d.to}
-      </h2>
+      <h2>{dateRange(d.from, d.to)}</h2>
       <p>{d.coverage} · Inclusive played dates</p>
       <div className="lessonCounts">
         {['Opponent’s threat', 'My opportunity', 'Opponent’s reply'].map((n, k) => (
@@ -297,7 +296,7 @@ function Planner({ request, changed, close }: Props & { close: () => void }) {
                   Last 7 days
                 </button>
                 <button disabled={!d.lesson} onClick={() => load({ since: true, ids: undefined, page: 1 })}>
-                  Since last lesson {d.lesson}
+                  Since last lesson {shortDate(d.lesson, d.day)}
                 </button>
                 <details>
                   <summary>Last lesson date</summary>

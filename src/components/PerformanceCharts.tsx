@@ -1,3 +1,4 @@
+import { shortDate, mondayColumn } from '../lib/reportDates'
 import { useState, useEffect, useRef, useId } from 'react'
 import { fmt, trends, type Cell, type Report, type Settings, type Section, type Line } from '../lib/performance'
 export type Open = (key: number, title: string) => void
@@ -46,12 +47,8 @@ export function Trend({
   const current = d.series[0],
     ticks = current.length ? current : (d.series[1] ?? [])
   const count = Math.min(ticks.length, Math.max(2, Math.floor(span / 108)))
-  const label = (date: string) =>
-    new Date(date.slice(0, 10) + 'T00:00:00Z').toLocaleDateString('en-US', {
-      month: 'short',
-      day: 'numeric',
-      timeZone: 'UTC',
-    })
+  const label = (date: string) => shortDate(date.slice(0, s.by === 'month' ? 7 : 10), d.today.day)
+  const pointName = (value: string) => label(value) + value.slice(10)
   return (
     <section className="box trend">
       <div className="row spread">
@@ -155,7 +152,8 @@ export function Trend({
               )
             })}
             {d.series.map((a, j) =>
-              a.map(({ label, cell: c }, i) => {
+              a.map(({ label: raw, cell: c }, i) => {
+                const label = pointName(raw)
                 const name = (j ? 'Prior · ' : '') + label + ' · ' + c.text
                 return c.value != null && c.key ? (
                   <g
@@ -218,9 +216,9 @@ export function Trend({
                 a.map((p, i) => (
                   <tr key={i}>
                     <td>{j ? 'Prior' : 'Current'}</td>
-                    <td>{p.label}</td>
+                    <td>{pointName(p.label)}</td>
                     <td>
-                      <Value c={p.cell} name={p.label} open={open} />
+                      <Value c={p.cell} name={pointName(p.label)} open={open} />
                     </td>
                     <td>{p.cell.n}</td>
                   </tr>
@@ -315,7 +313,54 @@ function Table({ section: s, open }: { section: Section; open: Open }) {
     </>
   )
 }
-export function Panel({ section: s, open }: { section: Section; open: Open }) {
+const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+function ActivityCalendar({ rows, open, max }: { rows: Line[]; open: Open; max: number }) {
+  const months = new Map<string, Line[]>()
+  for (const row of rows) {
+    const month = row.label.slice(0, 7)
+    if (!months.has(month)) months.set(month, [])
+    months.get(month)!.push(row)
+  }
+  return (
+    <>
+      {Array.from(months, ([month, days]) => (
+        <section key={month} className="activityMonth" aria-label={shortDate(month)}>
+          <h3>{shortDate(month)}</h3>
+          <div className="calendar">
+            {weekdays.map((day) => (
+              <span key={day}>{day}</span>
+            ))}
+            {days.map(({ label, cells }) => {
+              const col = mondayColumn(label)
+              const title = weekdays[col - 1] + ' ' + shortDate(label)
+              const [count, time] = cells
+              const minutes = time.value == null ? '—' : time.text
+              return (
+                <button
+                  key={label}
+                  disabled={!count.key}
+                  onClick={() => open(count.key!, title)}
+                  aria-label={
+                    title + ' · ' + count.text + ' encounters · ' + (time.value == null ? 'No timing' : minutes)
+                  }
+                  style={{
+                    gridColumn: col,
+                    background: 'rgba(15,155,133,' + (0.04 + (0.4 * (count.value ?? 0)) / max) + ')',
+                  }}
+                >
+                  <time dateTime={label}>{Number(label.slice(8))}</time>
+                  <b>{count.text}</b>
+                  <small>{minutes}</small>
+                </button>
+              )
+            })}
+          </div>
+        </section>
+      ))}
+    </>
+  )
+}
+export function Panel({ section: s, open, today }: { section: Section; open: Open; today: string }) {
   const bars = ['bars', 'weekly'].includes(s.style),
     calendar = s.style === 'calendar'
   const max = Math.max(1, ...s.rows.map((r) => r.cells[0].value ?? 0))
@@ -359,26 +404,16 @@ export function Panel({ section: s, open }: { section: Section; open: Open }) {
               })}
             </div>
           )}
-          {calendar && (
-            <div className="calendar">
-              {s.rows.map((r) => (
-                <button
-                  key={r.label}
-                  disabled={!r.cells[0].key}
-                  onClick={() => open(r.cells[0].key!, r.label)}
-                  style={{ background: 'rgba(15,155,133,' + (0.04 + (0.4 * (r.cells[0].value ?? 0)) / max) + ')' }}
-                >
-                  <small>{r.label.slice(5)}</small>
-                  <b>{r.cells[0].text}</b>
-                  <small>{r.cells[1].text}</small>
-                </button>
-              ))}
-            </div>
-          )}
+          {calendar && <ActivityCalendar rows={s.rows} open={open} max={max} />}
           {bars || calendar ? (
             <details>
               <summary>View data table</summary>
-              <Table section={s} open={open} />
+              <Table
+                section={
+                  calendar ? { ...s, rows: s.rows.map((r) => ({ ...r, label: shortDate(r.label, today) })) } : s
+                }
+                open={open}
+              />
             </details>
           ) : (
             <Table section={s} open={open} />

@@ -1,3 +1,4 @@
+import { shortDate } from '../lib/reportDates'
 import { CoachFlag, Coaching } from './Coaching'
 import { Focus, Insights } from './PerformanceInsights'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -469,7 +470,8 @@ function Dashboard({ training, request }: { training: boolean; request: LibraryR
               <h2>Today · {value(d.queue[0], 'Available today')} available</h2>
               <p>
                 {value(d.queue[1], 'Overdue')} overdue · {value(d.queue[2], 'Due today')} due today ·{' '}
-                {value(d.queue[3], 'New positions')} new · Next review {today.upcoming || '—'}
+                {value(d.queue[3], 'New positions')} new · Next review{' '}
+                {shortDate(today.upcoming || '—', today.day)}
               </p>
             </div>
             <div className="row">
@@ -622,7 +624,7 @@ function Dashboard({ training, request }: { training: boolean; request: LibraryR
         )}
         <div className="panels">
           {d.sections.map((a) => (
-            <Panel key={a.title + JSON.stringify(s)} section={a} open={open} />
+            <Panel today={today.day} key={a.title + JSON.stringify(s)} section={a} open={open} />
           ))}
         </div>
       </div>

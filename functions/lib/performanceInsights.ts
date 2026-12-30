@@ -1,3 +1,4 @@
+import { shortDate } from '../../src/lib/reportDates.ts'
 import type { Fact } from './performanceReport.ts'
 import { fmt, ratio, outcomes, type Settings, type Cell, ranges } from '../../src/lib/performance.ts'
 import { mistakeTypes, thinkingErrors } from '../../src/lib/mistakeLibrary.ts'
@@ -110,8 +111,14 @@ export function stubborn(positions: Rows, rows: Rows, min = 5, ceiling = 50, ret
     })
     .sort((a, b) => a.good * b.n - b.good * a.n || b.n - a.n || a.p.position!.localeCompare(b.p.position!))
 }
-const label = (p: Fact) =>
-  [p.g.date || 'Undated', p.g.opponent, p.g.color, 'Move ' + Math.ceil(p.ply! / 2), p.g.opening].join(' · ')
+const label = (p: Fact, day: string) =>
+  [
+    shortDate(p.g.date, day) || 'Undated',
+    p.g.opponent,
+    p.g.color,
+    'Move ' + Math.ceil(p.ply! / 2),
+    p.g.opening,
+  ].join(' · ')
 export function trainingInsights(
   s: Settings,
   inventory: Rows,
@@ -119,6 +126,7 @@ export function trainingInsights(
   current: Rows,
   previous: Rows,
   cell: Link,
+  day: string,
 ) {
   const list = stubborn(inventory, s.recentOnly ? current : activity, s.minAttempts, s.ceiling, s.showRetired)
   const key = s.breakdown
@@ -152,13 +160,13 @@ export function trainingInsights(
     selection: cell(list.map((x) => x.p)),
     stubborn: list.map(({ p, list, n, good, wrong, last }) => ({
       id: p.position!,
-      name: label(p),
+      name: label(p, day),
       labels: [p.type, p.thinking, p.status].join(' · '),
       n,
       good,
       wrong,
-      last,
-      due: p.status === 'Retired' ? 'Retired' : p.due || 'New',
+      last: shortDate(last, day),
+      due: p.status === 'Retired' ? 'Retired' : p.due ? shortDate(p.due, day) : 'New',
       history: cell(list, ratio(good, n), '%'),
       game: cell([p]),
     })),

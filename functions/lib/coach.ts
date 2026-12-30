@@ -1,3 +1,4 @@
+import { shortDate } from '../../src/lib/reportDates.ts'
 import type { PracticeEnv } from './practice.ts'
 import { LibraryError } from './mistakeImport.ts'
 import { guard } from './mistakeLibrary.ts'
@@ -206,7 +207,14 @@ export async function coachAction(db: PracticeEnv['DB'], owner: string, i: Row, 
       id,
       game: p.g.id,
       ply: p.ply!,
-      label: [p.date, p.g.opponent, p.g.color, 'Move ' + Math.ceil(p.ply! / 2), p.type, p.thinking].join(' · '),
+      label: [
+        shortDate(p.date, day),
+        p.g.opponent,
+        p.g.color,
+        'Move ' + Math.ceil(p.ply! / 2),
+        p.type,
+        p.thinking,
+      ].join(' · '),
       answer: [d.played_san, d.best].filter(Boolean).join(' → '),
       older: !within(p),
       state: f?.state ?? '',

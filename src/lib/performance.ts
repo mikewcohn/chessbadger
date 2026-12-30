@@ -1,3 +1,4 @@
+import { dateRange } from './reportDates.ts'
 import { addDays } from './reviewSchedule.ts'
 import { validDate } from './mistakeLibrary.ts'
 export const periods: Record<string, string> = {
@@ -155,8 +156,13 @@ export function ranges(s: Settings, day: string) {
     }
     if (s.period === 'last') priorFrom = priorTo.slice(0, 7) + '-01'
   }
-  const label = (a: string, b: string) =>
-    a ? a + ' – ' + b + ' (' + (1 + (Date.parse(b) - Date.parse(a)) / 86400000) + ' days)' : periods[s.period]
+  const length = (a: string, b: string) => 1 + (Date.parse(b) - Date.parse(a)) / 86400000
+  const unequal = from && priorFrom && size !== length(priorFrom, priorTo)
+  const label = (a: string, b: string) => {
+    if (!a) return periods[s.period]
+    const n = length(a, b)
+    return dateRange(a, b, day) + (unequal ? ' (' + n + (n === 1 ? ' day)' : ' days)') : '')
+  }
   return {
     from,
     to,

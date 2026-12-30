@@ -114,6 +114,37 @@ const base = 'http://127.0.0.1:8793',
         await p.setViewportSize({ width: 1440, height: 1100 })
         await ready()
       } else {
+        const calendar = p.locator('.box').filter({ has: p.locator('.activityMonth') })
+        const dates = calendar.locator('time')
+        assert.equal(await dates.count(), 30)
+        assert(
+          await dates.evaluateAll((days) =>
+            days.every((d) => {
+              const col = (new Date(d.dateTime + 'T00:00:00Z').getUTCDay() + 6) % 7
+              const header = d.closest('.calendar').querySelectorAll('span')[col]
+              return (
+                Math.abs(d.parentElement.getBoundingClientRect().left - header.getBoundingClientRect().left) < 1
+              )
+            }),
+          ),
+        )
+        if (out) await calendar.screenshot({ path: out + '/calendar.png' })
+        await p.setViewportSize({ width: 390, height: 844 })
+        await p.emulateMedia({ colorScheme: 'dark' })
+        await width()
+        if (out) await calendar.screenshot({ path: out + '/phone.png' })
+        await calendar.locator('button:enabled').first().tap()
+        await btn('Review game').waitFor()
+        await btn('Back to report').click()
+        await ready()
+        await p.emulateMedia({ colorScheme: 'light' })
+        await p.setViewportSize({ width: 1440, height: 1100 })
+        await p.getByLabel('Period', { exact: true }).selectOption('90')
+        await ready()
+        assert.equal(await dates.count(), 90)
+        assert((await calendar.locator('.activityMonth').count()) >= 3)
+        await p.getByLabel('Period', { exact: true }).selectOption('30')
+        await ready()
         if (out) await p.locator('.retention').screenshot({ path: out + '/retention.png' })
         await p.locator('.stubborn').scrollIntoViewIfNeeded()
         if (out) await p.locator('.stubborn').screenshot({ path: out + '/stubborn.png' })
