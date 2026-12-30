@@ -454,13 +454,18 @@ export const startPractice = async (
   filters: unknown,
   limit: unknown,
   input: Record<string, unknown> = {},
+  selection?: { ids: string[]; version: number },
 ) => {
   const mode: Mode = input.mode === 'daily' ? 'daily' : input.mode === 'review' ? 'review' : 'custom'
   const now = Date.now(),
     pref = await preferences(db, owner),
     day = localDay(pref.zone, now)
   const daily = mode === 'daily'
-  const { where, params } = filterQuery(owner, daily ? emptyFilters : filters, day)
+  let { where, params } = filterQuery(owner, daily ? emptyFilters : filters, day)
+  if (selection) {
+    where += ' AND m.id IN (SELECT value FROM json_each(?))'
+    params.push(JSON.stringify(selection.ids))
+  }
   if (
     limit !== null &&
     (typeof limit !== 'number' || !Number.isSafeInteger(limit) || limit < 1 || limit > 1000000)
@@ -512,6 +517,15 @@ export const startPractice = async (
       .bind(owner, ...params, ...(daily ? [day] : []), limit === null ? -1 : (limit as number)),
     presentation(db, owner, session.id, 1, day, now),
   ]
+  if (selection)
+    statements.unshift(
+      guard(
+        db,
+        'EXISTS(SELECT 1 FROM library_versions WHERE player_id=? AND version=?)',
+        owner,
+        selection.version,
+      ),
+    )
   if (daily)
     statements.push(
       db

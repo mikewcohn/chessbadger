@@ -1,3 +1,5 @@
+import { validSettings } from '../../src/lib/performance.ts'
+import { masteryLevels } from '../../src/lib/reviewSchedule.ts'
 import { Chess } from 'chess.js'
 import type { PracticeEnv, D1Statement } from './practice.ts'
 import { LibraryError, gameIdentity } from './mistakeImport.ts'
@@ -20,6 +22,8 @@ const columns = {
   library_events: 'id encounter_id seq at kind data',
   mistake_practice_sessions: 'id expires_at revision state_json',
   mistake_practice_order: 'number mistake_id',
+  performance_views: 'id dashboard name settings',
+  performance_history: 'id mistake_id at kind category thinking level',
 }
 type Table = keyof typeof columns
 type Row = Record<string, any>
@@ -210,6 +214,23 @@ async function validate(data: Tables) {
     check(str(p.name, 80) && p.name.trim())
     checkSet(JSON.parse(p.settings))
   }
+  unique(data.performance_views, (r) => r.dashboard + '/' + r.name)
+  for (const v of data.performance_views)
+    check(
+      ['training', 'playing'].includes(v.dashboard) &&
+        str(v.name, 80) &&
+        str(v.settings, 16000) &&
+        validSettings(JSON.parse(v.settings), v.dashboard === 'training'),
+    )
+  for (const h of data.performance_history)
+    check(
+      positions.has(h.mistake_id) &&
+        int(h.at) &&
+        ['baseline', 'added', 'change'].includes(h.kind) &&
+        [...masteryLevels, 'Retired'].includes(h.level) &&
+        isLabel(h.category, mistakeTypes) &&
+        isLabel(h.thinking, thinkingErrors),
+    )
   const sessions = unique(data.library_sessions, (r) => r.id)
   for (const s of sessions.values())
     check(
@@ -420,8 +441,19 @@ async function restore(db: DB, owner: string, input: Row, file: Row) {
     'Checksum failed. Choose an intact copy of your file.',
   )
   const data: Tables = file.data
+  // Pre-dashboard v3 archives have neither collection. Verify their original checksum first.
+  const legacy = !Object.hasOwn(data, 'performance_views') && !Object.hasOwn(data, 'performance_history')
+  if (legacy) {
+    data.performance_views = []
+    data.performance_history = []
+  }
+  const expectedCounts: Record<string, number> = counts(data)
+  if (legacy) {
+    delete expectedCounts.performance_views
+    delete expectedCounts.performance_history
+  }
   check(
-    Array.isArray(file.analysis) && json(counts(data)) === json(file.counts),
+    Array.isArray(file.analysis) && json(expectedCounts) === json(file.counts),
     'Incomplete backup. Check the original file.',
   )
   await validate(data)
@@ -443,6 +475,7 @@ async function restore(db: DB, owner: string, input: Row, file: Row) {
     current.mistake_practice_sessions[0]?.expires_at > now,
   ])
   const plan = [guard(db, versionSQL + '=?', owner, version)]
+  plan.push(db.prepare('INSERT INTO library_guard VALUES(1)'))
   const oldCount = tables.reduce((n, t) => n + current[t].length, 0)
   const stats = {
     additions: 0,
@@ -478,6 +511,7 @@ async function restore(db: DB, owner: string, input: Row, file: Row) {
   }
   if (!replace && takeLive && prior) plan.push(remove('mistake_practice_sessions'))
   for (const t of tables) {
+    if (legacy && t === 'performance_history') continue
     const active = t.startsWith('mistake_practice_')
     if (active && !takeLive) {
       if (!replace && prior && prior.id === live?.id) stats.duplicates += data[t].length
@@ -498,9 +532,11 @@ async function restore(db: DB, owner: string, input: Row, file: Row) {
         ? r.game_id + '/' + r.ply
         : t === 'mistake_games'
           ? r.identity
-          : t === 'library_sets'
-            ? r.name
-            : r.id
+          : t === 'performance_views'
+            ? r.dashboard + '/' + r.name
+            : t === 'library_sets'
+              ? r.name
+              : r.id
     const byIdentity = new Map(existing.map((r) => [identity(r), r]))
     const rows: Row[] = []
     for (const row of data[t]) {
@@ -582,6 +618,18 @@ async function restore(db: DB, owner: string, input: Row, file: Row) {
     const expected = existing.length + rows.filter((r) => !byId.has(r.id) || active).length
     plan.push(guard(db, '(SELECT count(*) FROM ' + t + ' WHERE player_id=?)=?', owner, expected))
   }
+  // No historical dates can be inferred for a pre-dashboard archive.
+  if (legacy)
+    plan.push(
+      db
+        .prepare(
+          `INSERT INTO performance_history
+    SELECT player_id,id,id,unixepoch()*1000,'baseline',mistake_type,thinking_error,level FROM performance_inventory p
+    WHERE p.player_id=? AND NOT EXISTS(SELECT 1 FROM performance_history h WHERE h.player_id=p.player_id AND h.mistake_id=p.id)`,
+        )
+        .bind(owner),
+    )
+  plan.push(db.prepare('DELETE FROM library_guard WHERE ok=1'))
   const analysis = await planAnalysisRestore(db, owner, file.analysis, games, targets)
   plan.push(...analysis.statements)
   check((await revision(db, owner)) === version, 'Library changed. Pause analysis and preview again.')

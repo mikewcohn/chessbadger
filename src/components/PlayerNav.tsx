@@ -32,7 +32,7 @@ export default function PlayerNav() {
   }, [])
 
   useEffect(() => {
-    if (!player) return
+    if (!player || location.pathname.startsWith('/performance')) return
     let closed = false
     let stop: (() => void) | undefined
     void import('../lib/analysisWorker').then(({ processGames }) => {

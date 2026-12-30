@@ -1,3 +1,4 @@
+import { performanceAction } from '../../lib/performance.ts'
 import { backupAction } from '../../lib/libraryBackup.ts'
 import { analysisAction } from '../../lib/gameAnalysis.ts'
 import { currentPlayer } from '../../lib/players.ts'
@@ -79,6 +80,8 @@ export const onRequestPost = async ({ request, env }: FunctionContext) => {
         return privateJson({ error: 'Library restored. Reload this page before continuing.' }, 409)
     }
     switch (input.action) {
+      case 'performance':
+        return privateJson(await performanceAction(db, player.id, input))
       case 'backup':
         return privateJson(await backupAction(db, player.id, input))
       case 'analysis':

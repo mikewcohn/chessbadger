@@ -3,6 +3,7 @@ import test from 'node:test'
 import { Chess } from 'chess.js'
 import { parseReviewGame } from '../src/lib/mistakePgn.ts'
 import { grade, summary, phase, validateResult, eligibility, totals } from '../src/lib/gameAnalysis.ts'
+import {timing as dashboardTime} from '../functions/lib/performance.ts'
 import { rushed } from '../src/lib/gameClock.ts'
 import { FixedEngine } from '../src/lib/analysisWorker.ts'
 
@@ -160,6 +161,12 @@ test('two synthetic emt exports with 81 observations and seven selected question
     const g = parseReviewGame(pgn + '*', 0),
       t = g.timing.readings
     assert.equal(t.length, n)
+    const player=t.filter((_,i)=>g.positions[i].color===g.side)
+    assert.equal(player.length,side==='White'?16:24)
+    const measures=est=>player.map(r=>dashboardTime(r,Math.ceil(r.ply/2),false,est,true))
+    assert.equal(measures(false).filter(x=>x.raw).length,player.length)
+    assert.equal(measures(false).filter(x=>x.direct||x.before!==null).length,0)
+    assert.equal(measures(true).filter(x=>x.before!==null).length,player.length-1)
     assert(t.every((r) => r.emt !== null && r.clk === null))
     assert.equal(
       t.filter((_, i) => g.positions[i].color === g.side).reduce((s, r) => s + r.emt, 0),

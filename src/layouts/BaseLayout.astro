@@ -25,6 +25,7 @@ const {
 const navItems = [
   { href: '/puzzles', label: 'Do Puzzles', primary: true },
   { href: '/mistake-library', label: 'Mistake Library' },
+  { href: '/performance', label: 'Performance' },
   { href: '/leaderboard', label: 'Leaderboard' },
   { href: '/games', label: 'Games' },
   { href: '/insights', label: 'Insights' },
@@ -55,7 +56,7 @@ const isCurrent = (href: string) => Astro.url.pathname === href || Astro.url.pat
           ChessBadger
         </a>
 
-        <nav class="hidden items-center gap-3 text-sm font-semibold text-stone-700 lg:flex">
+        <nav class="hidden items-center gap-3 text-sm font-semibold text-stone-700 xl:flex">
           {navItems.map((item) => (
             <a
               href={item.href}
@@ -72,7 +73,7 @@ const isCurrent = (href: string) => Astro.url.pathname === href || Astro.url.pat
           <PlayerNav client:load />
         </nav>
 
-        <details class="relative lg:hidden">
+        <details class="relative xl:hidden">
           <summary class="grid size-11 cursor-pointer list-none place-items-center rounded-lg border border-stone-300 bg-white text-stone-900 transition hover:border-stone-500 [&::-webkit-details-marker]:hidden" aria-label="Open navigation menu">
             <svg viewBox="0 0 24 24" aria-hidden="true" class="size-6 fill-none stroke-current" stroke-width="2" stroke-linecap="round">
               <path d="M4 7h16M4 12h16M4 17h16"></path>

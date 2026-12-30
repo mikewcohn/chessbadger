@@ -1,0 +1,7 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro'
+import Performance from '../../components/Performance'
+---
+<BaseLayout title="Playing Performance | ChessBadger" description="Review your own games." robots="noindex, nofollow">
+ <Performance client:only="react" training={false}><p slot="fallback">Loading performance…</p></Performance>
+</BaseLayout>

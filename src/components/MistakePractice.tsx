@@ -182,10 +182,10 @@ export default function MistakePractice({ view, busy, step }: {
   </section>
 }
 
-export function SessionSummary({ summary, close }: { summary: PracticeSummary; close: () => void }) {
+export function SessionSummary({ summary, close, label = "Back to library" }: { summary: PracticeSummary; close: () => void; label?:string }) {
   return <section className={`${panel} space-y-3`}>
     <h2 className="text-xl font-bold">Practice summary</h2>
     <p>{summary.solved} of {summary.total} solved · {summary.firstTry} first-try successes · {summary.hints} {summary.hints === 1 ? 'hint' : 'hints'} used · {summary.reveals} {summary.reveals === 1 ? 'solution' : 'solutions'} revealed</p>
-    <LibraryButton primary onClick={close}>Back to library</LibraryButton>
+    <LibraryButton primary onClick={close}>{label}</LibraryButton>
   </section>
 }

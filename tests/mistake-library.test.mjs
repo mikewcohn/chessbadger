@@ -20,7 +20,7 @@ const normalChoices = [choice(0, 'b', selected(4)), choice(1, 'w', selected(5))]
 function database(t) {
   const sqlite = new DatabaseSync(':memory:')
   t.after(() => sqlite.close())
-  for (const name of ['0001_d1_schema', '0004_players', '0027_add_practice_sessions', '0093_add_private_mistake_library', '0094_game_analysis', '0095_daily_practice']) {
+  for (const name of ['0001_d1_schema', '0004_players', '0027_add_practice_sessions', '0093_add_private_mistake_library', '0094_game_analysis', '0095_daily_practice','0096_performance']) {
     sqlite.exec(readFileSync(new URL(`../migrations/${name}.sql`, import.meta.url), 'utf8'))
   }
   for (const token of ['one', 'two']) {
@@ -629,7 +629,7 @@ test('daily miss, retry, timing, recovery, merge, replace and rollback', async (
 
 test('large portable library includes relative sets, later pages, zero-position games and all attempts', async (t) => {
   const { call, sqlite, list } = database(t)
-  t.mock.method(Date, 'now', () => Date.parse('2026-12-03T16:00Z'))
+  const clock=t.mock.method(Date, 'now', () => Date.parse('2026-12-03T16:00Z'))
   await call('tools', { op: 'today', value: 'America/Denver' })
   const filters = { ...emptyFilters, color: ['b'], thinking: ['T2'], period: 'last', failed: 'ever' }
   const turns = Array.from({ length: 24 }, (_, i) => i + 1 + '. ' + (i % 2 ? 'Ng1 Ng8' : 'Nf3 Nf6')).join(' ')
@@ -682,7 +682,7 @@ test('large portable library includes relative sets, later pages, zero-position 
     assert.deepEqual((await exportFile(call, 'two')).data, file.data)
   }
   assert.equal((await list(filters, 'two')).total, 1)
-  t.mock.method(Date, 'now', () => Date.parse('2027-01-01T16:00Z'))
+  clock.mock.mockImplementation(() => Date.parse('2027-01-01T16:00Z'))
   assert.equal((await list(filters, 'two')).total, 0)
   assert.equal((await call('practice', { step: 'resume' }, 'two')).status, 404)
   assert.equal((await exportFile(call, 'two')).counts.attempts, 1001)
@@ -795,4 +795,226 @@ test('portable example, two independent continuations and repeat merge', async (
   assert.equal(merged.counts.attempts, 2)
   assert.equal(merged.counts.library_encounters, 2)
   assert.equal(merged.data.player_mistakes.find((m) => m.rule).streak, 1)
+})
+
+import { defaults as reportDefaults } from '../src/lib/performance.ts'
+test('private performance views, practice, isolation and backup round trip', async (t) => {
+  const { call, sqlite } = database(t)
+  const dashboard = 'playing',
+    settings = { ...reportDefaults(false), period: 'all', compare: 'off' }
+  const perf = (op, args = {}, token = 'one') => call('performance', { dashboard, op, ...args }, token)
+  await call('import', { files, selection: [choice(0, 'b', selected(2), selected(4)), normalChoices[1]] })
+  await call('import', { files, selection: normalChoices }, 'two')
+  while (true) {
+    const job = await next(call)
+    if (!job) break
+    await submit(call, job)
+  }
+  sqlite.exec("UPDATE game_analysis SET coverage='fully reviewed' WHERE player_id='one'")
+  await perf('save', { name: 'Entire history', settings })
+  await perf('save', { name: '', settings })
+  const r = await perf('report')
+  assert.equal(r.status, 200, JSON.stringify(r.body.error))
+  assert.equal(r.body.sample, 2)
+  assert.equal((await perf('report', {}, '')).status, 401)
+  assert.equal((await perf('report', {}, 'two')).body.views.length, 0)
+  const key = r.body.sections
+    .find((s) => s.style === 'heat')
+    .rows.at(-1)
+    .cells.at(-1).key
+  const group = { version: r.body.version, key, page: 1 }
+  const ev = await perf('evidence', group)
+  assert.equal(ev.body.total, 2)
+  assert.equal((await perf('game', { id: ev.body.rows[0].game }, 'two')).status, 400)
+  assert.equal((await perf('start', { ...group, limit: null }, 'two')).status, 400)
+  const start = await perf('start', { ...group, limit: null })
+  assert.equal(start.body.total, 2)
+  assert.equal(start.body.mode, 'custom')
+  assert.equal(start.body.detail, undefined)
+  const before = await exportFile(call)
+  await perf('report')
+  assert.deepEqual((await exportFile(call)).data, before.data)
+  const parts = await upload(call, before)
+  const p = await call('backup', { op: 'preview', ...parts }, 'two')
+  const result = await call('backup', { op: 'commit', ...parts, ticket: p.body.ticket }, 'two')
+  assert.equal(result.status, 200, JSON.stringify(result.body))
+  const b = (await perf('report', {}, 'two')).body
+  assert.equal(b.views[0].name, 'Entire history')
+  assert.equal(b.settings.period, 'all')
+  assert.equal(b.sample, 2)
+})
+
+import { sourceFor, profile, policy, totals, validateResult } from '../src/lib/gameAnalysis.ts'
+import { localDay as reportDay, addDays } from '../src/lib/reviewSchedule.ts'
+test('weekly review at scale, paged evidence and blind selection across pages', async (t) => {
+  const { call, sqlite } = database(t)
+  const now = Date.now(),
+    today = reportDay('UTC', now),
+    json = JSON.stringify
+  const types = ['MT', 'FT', 'MT', 'HP', 'CE', 'PS', 'KS', 'MT', 'OP', 'EG', 'MC']
+  const moves = 'e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7 Re1 b5 Bb3 d6 c3 O-O h3 Nb8 d4 Nbd7 c4 c6 Nc3 Bb7 Be3'.split(
+    ' ',
+  )
+  const store = sqlite.prepare(
+    "UPDATE game_analysis SET state=?,coverage=?,source=?,current_run=?,timing=?,totals=?,profile=? WHERE player_id='one' AND id=?",
+  )
+  await call('tools', { op: 'today', value: 'UTC' })
+  for (let i = 0; i < 108; i++) {
+    const days = i < 22 ? Math.floor(i * 1.35) : i < 45 ? 30 + Math.floor((i - 22) * 1.29) : i + 17
+    const side = i % 3 ? 'w' : 'b'
+    const date = addDays(today, -days).replaceAll('-', '.')
+    const name = 'Guest ' + (i + 1)
+    const pgn =
+      '[White "' +
+      (side === 'w' ? 'Sample' : name) +
+      '"]\n[Black "' +
+      (side === 'w' ? name : 'Sample') +
+      '"]\n[WhiteElo "' +
+      (1610 - i) +
+      '"]\n[BlackElo "' +
+      (1615 - i) +
+      '"]\n[Event "Practice ' +
+      i +
+      '"]\n[Site "Example"]\n[Date "' +
+      date +
+      '"]\n[TimeControl "900+10"]\n[ECO "C92"]\n[Opening "Ruy Lopez"]\n[Result "' +
+      ['1-0', '0-1', '1/2-1/2'][i % 3] +
+      '"]\n\n' +
+      moves
+        .map(
+          (m, j) =>
+            (j % 2 ? '' : j / 2 + 1 + '. ') +
+            m +
+            ' {[%clk 0:' +
+            new Date(
+              900000 -
+                Math.floor(j / 2) * 7000 -
+                8000 -
+                (j >= 20 ? [-14000, -10000, 0, 6000, 18000, 51000][i % 6] : 0),
+            )
+              .toISOString()
+              .slice(14, 19) +
+            ']}',
+        )
+        .join(' ') +
+      ' *'
+    const parsed = parseReviewGame(pgn, 0)
+    const source = sourceFor(parsed, side)
+    const pos = source.positions[0],
+      alt = new Chess(pos.fen).moves({ verbose: true }).find((m) => m.lan !== pos.played)
+    const row = {
+      ...selected(pos.ply, types[i % 11], ['T2', 'T1', 'T2', 'T3', 'T2'][i % 5]),
+      answer: alt.lan,
+      hints: ['Look for threats', 'Consider the center'],
+    }
+    const r = (await call('import', { files: [{ name: 'example.pgn', pgn }], selection: [choice(0, side, row)] }))
+      .body
+    assert.equal(r.positionsSaved, 1, json(r))
+    const decisions = source.positions.map((p, j) => {
+      const score = { unit: 'cp', value: 20, nodes: 49999, depth: 12, ms: 180, line: [p.played] }
+      const loss =
+        j === 0 && i % 4 === 0
+          ? 120
+          : j === 10 && i % 6 === 0
+            ? 275
+            : j === 10 && i % 4 === 0
+              ? 120
+              : j === 5 && i % 2
+                ? 115
+                : (j === 3 && i % 5 === 1) || (j === 8 && i % 7 === 2) || (i > 22 && j === 6 && i % 4 === 0)
+                  ? 275
+                  : 0
+      const best = loss
+        ? { ...score, line: [new Chess(p.fen).moves({ verbose: true }).find((m) => m.lan !== p.played).lan] }
+        : score
+      return validateResult(p, { best, played: { ...score, value: 20 - loss }, ply: p.ply })
+    })
+    const complete = ![6, 14].includes(i)
+    store.run(
+      complete ? 'complete' : 'pending',
+      i % 9 ? 'fully reviewed' : 'partially reviewed',
+      json(source),
+      complete ? json({ profile, policy, completed: now, moves: decisions }) : null,
+      json(parsed.timing),
+      complete ? json(totals(decisions, parsed.timing)) : null,
+      profile.id,
+      r.gameIds[0],
+    )
+  }
+  const items = sqlite.prepare("SELECT * FROM player_mistakes WHERE player_id='one' ORDER BY rowid").all()
+  sqlite.prepare('UPDATE performance_history SET at=?').run(now - 130 * 86400000)
+  for (const [i, m] of items.entries()) {
+    if (i % 7)
+      sqlite
+        .prepare('UPDATE player_mistakes SET rule=1,streak=?,retired=?,due=? WHERE id=?')
+        .run(i % 6, i % 25 === 0 ? 1 : 0, addDays(today, (i % 14) - 2), m.id)
+    sqlite
+      .prepare("UPDATE performance_history SET at=? WHERE mistake_id=? AND kind='change'")
+      .run(now - (i % 90) * 86400000, m.id)
+  }
+  const insert = sqlite.prepare("INSERT INTO library_encounters VALUES('one',?,?,?,?,?,?,?,?,?,?,?,?,?)")
+  const event = sqlite.prepare("INSERT INTO library_events VALUES('one',?,?,?,?,?,?)")
+  let total = 0
+  for (let d = 0; d < 100; d++) {
+    const at = now - d * 86400000 - 120000,
+      session = crypto.randomUUID()
+    sqlite
+      .prepare("INSERT INTO library_sessions VALUES('one',?,?,?,?,?)")
+      .run(session, ['daily', 'daily', 'review', 'custom'][d % 4], at, at + 28800000, at + 60000)
+    for (let j = 0; j < 10 + (d % 7); j++) {
+      const m = items[(d * 13 + j) % items.length],
+        a = JSON.parse(m.answers_json),
+        id = crypto.randomUUID()
+      const hints = j === 8 || (j === 7 && d % 2) ? 1 : 0,
+        miss = j === 5 || (j === 6 && d % 3) || (j === 3 && d > 30) ? 1 : 0
+      const reveal = j === 9 && d % 2,
+        elapsed = 7200 + ((d * 173 + j * 521) % 24000)
+      insert.run(
+        id,
+        session,
+        m.id,
+        j + 1,
+        at,
+        at + j * 1000,
+        reportDay('UTC', at),
+        json({
+          fen: m.fen,
+          type: m.mistake_type,
+          thinking: m.thinking_error,
+          answers: a,
+          hints: JSON.parse(m.hints_json),
+        }),
+        reveal ? 'revealed' : 'solved',
+        hints,
+        miss,
+        elapsed,
+        null,
+      )
+      const act = (seq, kind, data) =>
+        event.run(crypto.randomUUID(), id, seq, at + j * 1000, kind, json({ elapsed: 0, ...data }))
+      if (hints) act(1, 'hint', { stage: 1 })
+      if (miss) {
+        act(2, 'move', { uci: m.played, san: m.played_san, correct: false })
+        act(3, 'retry', {})
+      }
+      if (reveal) act(4, 'reveal', { elapsed })
+      else act(4, 'move', { uci: a[0].uci, san: a[0].san, correct: true, elapsed })
+      total++
+    }
+  }
+  const settings = { ...reportDefaults(true), period: 'all', compare: 'off' }
+  const input = { dashboard: 'training', settings, op: 'report' }
+  const r = (await call('performance', input)).body
+  assert.equal(r.cards[1].cells[0].value, 108)
+  assert.equal(r.cards[2].cells[0].value, total)
+  const group = { ...input, version: r.version, key: r.cards[2].cells[0].key }
+  const page = (await call('performance', { ...group, op: 'evidence', page: 31 })).body
+  assert.equal(page.rows.length, 20)
+  assert.equal(page.eligible, 104)
+  if (process.env.CB_PERFORMANCE_FIXTURE)
+    writeFileSync(process.env.CB_PERFORMANCE_FIXTURE, json(await exportFile(call)))
+  const start = (await call('performance', { ...group, op: 'start', limit: null })).body
+  assert.equal(start.total, 104)
+  assert.equal(start.detail, undefined)
+  assert.equal(sqlite.prepare('SELECT count(distinct mistake_id) n FROM mistake_practice_order').get().n, 104)
 })

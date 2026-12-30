@@ -357,6 +357,79 @@ production capacity. The browser and worker hold the file in memory. Worker
 CPU, D1 query and batch limits can constrain larger or analysis-heavy restores.
 Test representative backups on the preview binding before production.
 
+### Performance dashboards (Release 3.1)
+
+Open **Performance** beside Mistake Library. The two private reports are
+`/performance/` and `/performance/training/`. Their static shells contain no
+player data. Both are excluded from the sitemap. A signed-in, same-origin POST
+to the existing private API loads reports. Opening the pages does not start
+a Stockfish worker. Use **Manage analysis** to resume background processing,
+retry a failed game or correct its side. The dashboard can set coverage for
+future imports or selected games in a drill-down.
+
+**Reading a report.** Choose a period, comparison and filters. A saved name
+stores the criteria, including relative periods, for that dashboard. Saving
+the same name updates the view. The last settings are remembered separately.
+A field accepts alternatives, and different fields narrow the matches. Select
+a headline number, chart point, bar or table value for paginated evidence.
+Select **Review game** to open its board. **Practice These Positions** takes
+unique saved positions across all pages, shuffles them and defaults to practice
+only. No engine finding creates a position. The Today queue uses the normal
+daily scheduler. Retired entries require explicit practice-only inclusion.
+
+- Default dates cover today and 29 prior days against the preceding 30 days.
+  Game dates remain PGN calendar dates. Encounter completion or last activity
+  uses the saved IANA zone. Inclusive custom intervals use equal prior lengths.
+  Month comparisons use corresponding calendar months and cap elapsed days
+  at month end. Both lengths appear in the report. Last-N selections use
+  eligible, dated games after game filters, with time and game ID tie-breaks.
+  Pending games keep their place. Undated games have a separate option.
+  All-time totals include undated games, but dated trends do not.
+- Changes use raw totals before rounding. Percentage differences use points.
+  Relative change is omitted for zero baselines. A dash means unavailable.
+  Small samples are descriptive. The trend compares each period in order.
+  Rolling windows sum counts from 20 completed games before division.
+  Shorter histories show individual observations. A missing observation breaks
+  the line. Tables provide keyboard-accessible values and sample sizes.
+- Engine measures use the single comparable 3.0 profile and policy. One
+  current run counts per eligible game, including zero-error games. Errors
+  are Mistakes plus Blunders. Per-100 rates include forced moves. Blunder-free
+  games can contain mistakes. Opening clean counts exclude either error and
+  first-error medians omit clean games. Win percentage uses known results.
+  Recorded rating is a dated PGN observation. Site and speed define the pool.
+  Estimated duration is base plus 40 increments, with speed boundaries at
+  180, 600 and 3,600 seconds. A separate pool selector isolates mixed ratings.
+  Strength uses opponent minus player Elo, with ±100 inclusive in the middle.
+- Manual rates default to explicitly fully reviewed games, with pending and
+  zero-log games retained. Select all eligible games to inspect incomplete
+  coverage. Per-move denominators require reliable main-line totals.
+  Game Review practice decisions are excluded. Other saved positions use
+  current classifications, including retired positions. Links require the
+  same owner, game and absolute ply. Phase and classification filters apply
+  to move and position breakdowns, leaving whole-game measures intact.
+- Clock comparisons require a non-forced move after move 10, usable elapsed
+  time and over 300 seconds before moving even after uncertainty. Under 10
+  seconds is rushed. Other qualifying decisions use the same criteria.
+  Raw tags, usable values and estimates are separate. Bins include the lower
+  boundary. The last available clock in losses is not a game-end timestamp.
+- Training uses private encounters only. Count a session once per period and
+  distinguish unique positions, encounters and legal attempts. A reveal wins
+  over a previous miss. A retry solve stays one encounter. First-try accuracy
+  divides unaided first-try solves by finalized solves, reveals and wrong-only
+  abandonments. Hints can overlap these outcomes. Active and unattempted
+  work is separate. Time totals use recorded active time. The median uses
+  timed scored encounters. Category results use the labels captured during
+  practice. Inventory and Today are live even for earlier reports.
+- Apply migration 0096 after 0095. Its initial inventory is a baseline.
+  It records later additions, classification changes, retirement and mastery
+  changes, then shows the latest observed state in each month with changes.
+  Earlier mastery is unavailable. Permanent deletion removes associated
+  history. Version 3 backups now include performance_views and
+  performance_history. Earlier v3 backups initialize a baseline on restore.
+  Reports aggregate bounded owner-scoped projections, check the library
+  revision and recompute selections before starting practice. A concurrent
+  change can require refreshing the report.
+
 #### Local verification and later rollout
 
 Use the pinned versions and local gates above. For browser checks, use
@@ -370,22 +443,29 @@ npm run preview:pages -- --port 8793 --ip 127.0.0.1 --persist-to /tmp/chessbadge
 npm install --prefix /tmp/chessbadger-browser playwright-core@1.65.2
 export NODE_PATH=/tmp/chessbadger-browser/node_modules
 export CB_SCALE_FIXTURE=/tmp/chessbadger-qa/large.json
+export CB_PERFORMANCE_FIXTURE=/tmp/chessbadger-qa/performance.json
+export CB_SHOTS=/tmp/chessbadger-qa/screenshots
+mkdir -p "$CB_SHOTS"
 npm test
+node tests/performance-pages.cjs
 node tests/analysis-pages.cjs
+unset CB_SCALE_FIXTURE
 node tests/daily-pages.cjs
 ```
 
+The performance test restores a generated synthetic file with 108 games
+and 1,295 encounters, then exercises a separate real Stockfish import.
 The analysis test intentionally interrupts a worker. The daily test uses
-two accounts plus one for the optional generated scale fixture. Use a fresh
+two accounts. Run it separately with CB_SCALE_FIXTURE set to include a third account for the large recovery case. Use a fresh
 database when repeating to avoid the local claim rate limit.
 
 1. After preview approval, snapshot the separate preview database and verify
    the Pages preview binding is `chessbadger-preview`. Run
    `npx wrangler d1 migrations apply DB --env preview --remote` in numerical
-   order through 0095. Push the reviewed commit using
+   order through 0096. Push the reviewed commit using
    `git push origin HEAD:refs/heads/<preview-branch>` to a non-main Pages
    preview branch. Confirm the build publishes `dist` and Functions. Repeat
-   synthetic account, recovery, analysis, mobile and public puzzle checks.
+   synthetic account, recovery, both dashboards, analysis, mobile and public puzzle checks.
 2. After separate production approval, verify the production binding and
    build variables. Take a recoverable database snapshot and record the last
    good Pages deployment. Run `npx wrangler d1 migrations apply DB --remote`

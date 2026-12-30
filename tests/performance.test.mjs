@@ -1,0 +1,189 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { defaults, ranges, change, outcome } from '../src/lib/performance.ts'
+import { engineRates, report, sets } from '../functions/lib/performanceReport.ts'
+import { timing } from '../functions/lib/performance.ts'
+import { addDays } from '../src/lib/reviewSchedule.ts'
+const day = '2028-03-01'
+const f = (i) => ({
+  g: {
+    id: String(i),
+    time: '',
+    date: day,
+    complete: true,
+    coverage: 'fully reviewed',
+    total: 25,
+    opening: 'English',
+    opponent: 'Guest',
+    color: 'White',
+    pool: 'Rapid',
+    rating: 1600,
+  },
+  date: day,
+})
+test('engine denominators, rolling windows and manual cohorts do not multiply games', () => {
+  const games = [f(1), f(2)]
+  const moves = Array.from({ length: 50 }, (_, i) => ({
+    ...games[i < 20 ? 0 : 1],
+    grade: i < 2 ? 'Mistake' : i === 2 ? 'Blunder' : 'Acceptable',
+    ply: i * 2 + 1,
+  }))
+  assert.deepEqual(
+    engineRates(2, moves).map((n) => Number(n.toFixed(1))),
+    [2, 1, 0.5, 50, 16.7, 0, 6],
+  )
+  const logged = Array.from({ length: 5 }, (_, i) => ({
+    ...games[0],
+    ply: i * 2 + 1,
+    position: String(i),
+    type: i === 3 ? 'FT' : 'MT',
+    thinking: i === 3 ? 'T1' : 'T2',
+    kind: i === 4 ? 'practice' : 'logged',
+  }))
+  const s = defaults(false)
+  const run = (pick) => report(s, false, day, games, logged, moves, [], [], pick)
+  const data = run()
+  const table = (name) => data.sections.find((a) => a.title === name).rows
+  const mt = table('Mistake types').find((a) => a.label.startsWith('MT'))
+  assert.equal(mt.cells[2].value, 15)
+  assert.equal(table('Mistake types').find((a) => a.label.startsWith('FT')).cells[2].value, 5)
+  assert.equal(table('Thinking errors')[1].cells[1].value, 75)
+  const key = table('Mistake type × thinking error').find((a) => a.label === 'MT').cells[1].key
+  assert.equal(run(key).target.length, 3)
+  s.by = 'rolling'
+  assert.equal(run().series[0].length, 2)
+  for (let i = 3; i <= 20; i++) games.push(f(i))
+  assert.equal(run().series[0].length, 1)
+  assert.equal(run().series[0][0].cell.value, 2)
+  games[3].g.pool = 'Blitz'
+  assert.equal(run().cards[0].cells[0].value, null)
+  s.filters.type = ['FT']
+  assert.equal(run().cards[4].cells[0].value, 2)
+  games[19].g.complete = false
+  games[19].g.state = 'pending'
+  s.period = 'g10'
+  assert.equal(sets(s, games, day, false).now.length, 10)
+  assert.equal(run().sample, 9)
+})
+test('historical practice counts a position once and separates unfinished work', () => {
+  const g = f(0),
+    p = { ...g, position: '1', status: 'Retired', type: 'MT', thinking: 'T2' }
+  const events = [0, 0, 0, 0, 1, 1, 2, 3, 4, 5, 7, 6].map((result, i) => ({
+    ...p,
+    result,
+    mode: 'Practice only',
+    hint: [1, 2, 7].includes(result) ? 'With hints' : 'Without hints',
+    session: 'a',
+    ms: i === 1 ? null : 1000,
+  }))
+  const d = report(defaults(true), true, day, [g], [p], [], events, [])
+  assert.deepEqual(
+    d.cards.slice(0, 4).map((a) => a.cells[0].value),
+    [1, 1, 10, 40],
+  )
+  assert.deepEqual(
+    d.sections.find((a) => a.title === 'Independence & hints').rows.map((a) => a.cells[1].value),
+    [30, 80, 30],
+  )
+  assert.equal(d.sections.find((a) => a.title === 'Scored outcomes').rows[4].cells[1].value, 10)
+  assert.equal(outcome({ wrong: 1, hints: 2, outcome: 'revealed' }, 0), 4)
+  assert.equal(outcome({ wrong: 1, hints: 2, outcome: 'solved' }, 0), 3)
+  assert.equal(outcome({ wrong: 1, hints: 0, outcome: '', expires: 99 }, 100), 5)
+  assert.equal(outcome({ wrong: 1, hints: 0, outcome: '', expires: 101 }, 100), 6)
+})
+test('clocks use strict common comparison boundaries and explicit estimates', () => {
+  const t = { elapsed: 9900, before: 301000, uncertainty: 0, beforeSource: 'clk', flags: [], quality: 'recorded' }
+  const check = (patch = {}, n = 11, forced = false, estimates = false) =>
+    timing({ ...t, ...patch }, n, forced, estimates, true)
+  assert.equal(check().rush, true)
+  assert.equal(check({ elapsed: 10000 }).rush, false)
+  for (const v of [
+    check({ before: 300000 }),
+    check({ before: null }),
+    check({}, 10),
+    check({}, 11, true),
+    check({ uncertainty: 2000 }),
+    check({ beforeSource: 'estimate' }),
+  ])
+    assert.equal(v.rush, null)
+  assert.equal(check({ beforeSource: 'estimate' }, 11, false, true).rush, true)
+  const games = [f(0)]
+  const list = [0, 5, 10, 20, 30, 60].map((elapsed, i) => ({ ...games[0], ply: i * 2 + 1, elapsed }))
+  const bins = report(defaults(false), false, day, games, [], list, [], []).sections.find((a) =>
+    a.title.startsWith('Thinking time'),
+  )
+  assert.deepEqual(
+    bins.rows.map((r) => r.cells[0].value),
+    [1, 1, 1, 1, 1, 1],
+  )
+})
+test('relative months, leap year, fixed cohorts and missing baselines', () => {
+  const s = defaults(false)
+  s.period = 'last'
+  assert.equal(ranges(s, day).to, '2028-02-29')
+  assert.equal(ranges(s, '2027-01-04').from, '2026-12-01')
+  s.period = 'month'
+  assert.equal(ranges(s, '2028-03-31').priorTo, '2028-02-29')
+  assert.equal(change(3, 0), '+3')
+  assert.equal(change(75, 65, true), '+10 pp')
+  const games = Array.from({ length: 100 }, (_, i) => ({ ...f(i), date: addDays(day, -i) }))
+  games[1].date = ''
+  s.period = 'g20'
+  const a = sets(s, games, day, false)
+  assert.equal(a.now.at(0).g.id, '20')
+  assert.equal(a.prior.at(-1).g.id, '21')
+  assert.equal(a.unknown.length, 1)
+})
+
+test('coverage keeps pending and zero-error games, and excludes bots and fragments', () => {
+  const games = Array.from({ length: 7 }, (_, i) => f(i))
+  for (const [i, reason] of [
+    [3, 'bot'],
+    [4, 'fragment or setup'],
+  ])
+    games[i].g.reason = reason
+  for (const i of [2, 5]) games[i].g.complete = false
+  games[2].g.state = 'pending'
+  games[5].g.state = 'incompatible'
+  games[6].g.coverage = 'partially reviewed'
+  const s = defaults(false)
+  const moves = games.slice(0, 2).map((g, i) => ({ ...g, ply: 1, grade: i ? 'Acceptable' : 'Blunder' }))
+  const logged = [
+    { ...games[6], position: 'a', type: 'MT', thinking: 'T2' },
+    { ...games[2], position: 'b', type: 'MT', thinking: 'T2' },
+  ]
+  const run = () => report(s, false, day, games, logged, moves, [], [])
+  assert.deepEqual(
+    run().coverage.map((a) => a.cells[0].value),
+    [5, 3, 1, 0, 4],
+  )
+  const heat = () =>
+    run()
+      .sections.find((a) => a.style === 'heat')
+      .rows.at(-1).cells[1].value
+  assert.equal(heat(), 1)
+  logged[1].thinking = 'T1'
+  assert.equal(heat(), 0)
+  assert.equal(run().cards[4].cells[0].value, 50)
+  s.manual = 'all'
+  assert.equal(heat(), 1)
+})
+test('historical labels and mastery stay in their own periods after retirement', () => {
+  const g = f(1),
+    p = { ...g, position: 'p', type: 'FT', thinking: 'T1', level: 'Mastered', status: 'Retired' }
+  const snapshots = [
+    { ...p, date: '2028-01-01', kind: 'added', level: 'New', type: 'MT' },
+    { ...p, date: '2028-02-25', kind: 'change', level: 'Mastered' },
+    { ...p, date: day, kind: 'change', level: 'Retired' },
+  ]
+  const s = { ...defaults(true), period: 'custom', from: '2028-01-01', to: '2028-01-31' }
+  const d = report(s, true, day, [g], [p], [], [], snapshots)
+  const old = d.sections.find((a) => a.title === 'Mastery history').rows
+  assert.equal(old.length, 1)
+  assert.deepEqual(
+    old[0].cells.map((c) => c.value),
+    [1, 0, 1, 0, 0, 0, 0],
+  )
+  assert.equal(d.sections[0].rows.at(-1).cells[0].value, 1)
+  assert.equal(d.queue[0].value, 0)
+})
