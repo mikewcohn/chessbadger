@@ -1,3 +1,4 @@
+import { announceAccountChange } from '../lib/mistakeClient'
 import { useEffect, useMemo, useState, type SyntheticEvent } from 'react'
 import { playerProgressUrl } from '../lib/playerLinks'
 import {
@@ -64,6 +65,7 @@ function AccountForm() {
       })
       const data = await response.json() as { player?: Player; error?: string }
       if (!response.ok || !data.player) throw new Error(data.error ?? 'Something went wrong.')
+      announceAccountChange()
       const params = new URLSearchParams()
       if (cachedAttemptCount > 0) {
         try {
@@ -290,7 +292,10 @@ function Profile({ slug }: { slug: string }) {
           <div className="flex flex-wrap gap-3">
             <a href="/puzzles" className="rounded-lg bg-amber-800 px-4 py-2.5 text-sm font-bold text-white hover:bg-amber-700">Do puzzles</a>
             <button type="button" onClick={() => void copyProgressLink()} className="cursor-pointer rounded-lg border border-stone-300 px-4 py-2.5 text-sm font-bold text-stone-700 hover:border-stone-500">Copy progress link</button>
-            {isOwner ? <button type="button" onClick={() => void fetch('/api/players/logout', { method: 'POST' }).then(() => window.location.assign('/players'))} className="cursor-pointer rounded-lg border border-stone-300 px-4 py-2.5 text-sm font-bold text-stone-700 hover:border-stone-500">Sign out</button> : null}
+            {isOwner ? <button type="button" onClick={() => void fetch('/api/players/logout', { method: 'POST' }).then((response) => {
+              if (response.ok) announceAccountChange()
+              window.location.assign('/players')
+            })} className="cursor-pointer rounded-lg border border-stone-300 px-4 py-2.5 text-sm font-bold text-stone-700 hover:border-stone-500">Sign out</button> : null}
           </div>
         </div>
         <div className="mt-5 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-950">

@@ -164,6 +164,51 @@ cutover follows this runbook; future deployments keep these bindings:
 Build reads use bounded catalog queries. Avoid concurrent catalog edits during a
 build so the static output represents a consistent content revision.
 
+## Private Mistake Library
+
+Open **Mistake Library** next to **Do Puzzles**. Sign in with the existing player
+name and PIN or passphrase. Select the original ChessBase Game Review
+`-review.pgn` or legacy `-mistakes.pgn` files, review the positions, and confirm the
+batch. Log decisions are selected by default. Practice decisions can be included
+explicitly. Saved games and mistakes live in the player’s private D1 library.
+Stockfish runs in the browser and analyzes only extra positions you request.
+An unfinished practice session can be resumed for up to eight hours.
+
+Test locally with Node 22.23.1 and npm 10.9.8:
+
+```bash
+npm ci
+npm run db:migrate:local
+npm test
+npm run verify
+npm run preview:pages
+```
+
+Use the URL printed by Wrangler. To exercise persistence, import
+`tests/fixtures/chessbase-review-3.1.pgn`, reload, and practice the two logged
+positions. Use a second local player account to check that the library is empty
+and public progress includes only public puzzle attempts.
+
+### Release 1 rollout
+
+Preview and production use separate D1 databases. After rollout is approved:
+
+1. Verify that Pages **Preview** uses the `chessbadger-preview` binding and build
+   variables described above. Apply the forward migration with
+   `npx wrangler d1 migrations apply DB --env preview --remote`.
+2. Push the reviewed commit to a non-`main` branch enabled for Pages preview
+   builds using `git push origin HEAD:refs/heads/<preview-branch>`. Let the
+   Git-connected Pages project run `npm run build` and publish `dist` with Pages
+   Functions. Run the two-account import and practice smoke test at the preview
+   URL using synthetic PGNs.
+3. After the preview passes and production rollout is approved, verify the
+   production D1 binding and build variables, then run
+   `npx wrangler d1 migrations apply DB --remote`. Merge that same reviewed
+   revision into `main` to trigger the production Pages build.
+4. Smoke-test sign-in, import, practice, and public puzzle progress on the
+   production URL. For an application rollback, use the previous Pages deployment.
+   Keep the additive D1 migration and any saved private data in place.
+
 ## Learn more
 
 See the [Astro documentation](https://docs.astro.build) and [Cloudflare Pages Astro guide](https://developers.cloudflare.com/pages/framework-guides/deploy-an-astro-site/).

@@ -18,6 +18,7 @@ export default defineConfig({
         '/admin/',
         '/player-shell/',
         '/insights-shell/',
+        '/mistake-library/',
         '/puzzle-shell/',
         '/track-progress/',
       ].some((path) => page.endsWith(path)),

@@ -1,0 +1,328 @@
+import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { DatabaseSync } from 'node:sqlite'
+import { test } from 'node:test'
+import { Chess } from 'chess.js'
+import { onRequestPost } from '../functions/api/mistakes/index.ts'
+import { onRequestGet as getPublicProgress } from '../functions/api/players/[handle]/progress.ts'
+import { parseReviewGame, splitReviewPgn } from '../src/lib/mistakePgn.ts'
+import { emptyFilters, monthRange } from '../src/lib/mistakeLibrary.ts'
+
+const fixture = readFileSync(new URL('./fixtures/chessbase-review-3.1.pgn', import.meta.url), 'utf8')
+const [black, white] = splitReviewPgn(fixture).map((segment) => segment.raw)
+const files = [{ name: 'review.pgn', pgn: '\uFEFF' + fixture.replaceAll('\n', '\r\n') }]
+const choice = (index, side, ...rows) => ({ index, side, rows })
+const selected = (ply, type = 'MT', thinking = 'T2') => ({ ply, type, thinking })
+const normalChoices = [choice(0, 'b', selected(4)), choice(1, 'w', selected(5))]
+
+function database(t) {
+  const sqlite = new DatabaseSync(':memory:')
+  t.after(() => sqlite.close())
+  for (const name of ['0001_d1_schema', '0004_players', '0027_add_practice_sessions', '0093_add_private_mistake_library']) {
+    sqlite.exec(readFileSync(new URL(`../migrations/${name}.sql`, import.meta.url), 'utf8'))
+  }
+  for (const token of ['one', 'two']) {
+    sqlite.prepare('INSERT INTO players VALUES (?, ?, ?, ?, ?, ?)').run(token, token, token, 'salt', 'hash', '2026-01-01')
+    sqlite.prepare('INSERT INTO player_sessions VALUES (?, ?, ?, ?)').run(
+      createHash('sha256').update(token).digest('hex'), token, '2026-01-01', '2099-01-01',
+    )
+  }
+  const DB = {
+    prepare(sql) {
+      const statement = sqlite.prepare(sql)
+      let args = []
+      const wrapper = {
+        bind(...values) { args = values; return wrapper },
+        async all() { return { results: statement.all(...args) } },
+        async first() { return statement.get(...args) ?? null },
+        async run() { return statement.run(...args) },
+      }
+      return wrapper
+    },
+    async batch(statements) {
+      sqlite.exec('BEGIN')
+      try {
+        const results = []
+        for (const statement of statements) results.push(await statement.run())
+        sqlite.exec('COMMIT')
+        return results
+      } catch (error) {
+        sqlite.exec('ROLLBACK')
+        throw error
+      }
+    },
+  }
+  const call = async (action, input = {}, token = 'one', headers = {}) => {
+    const request = new Request('https://chessbadger.com/api/mistakes', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...(token ? { cookie: `cb_session=${token}` } : {}), ...headers },
+      body: JSON.stringify({ action, ...input }),
+    })
+    const response = await onRequestPost({ env: { DB }, request })
+    return { status: response.status, body: await response.json(), cache: response.headers.get('cache-control') }
+  }
+  const list = async (filters = {}, token = 'one', page = 1) =>
+    (await call('list', { page, filters: { ...emptyFilters, ...filters } }, token)).body
+  return { call, list, sqlite, env: { DB } }
+}
+
+test('v3.1 examples individually and together preserve raw text and exact decision plies', () => {
+  assert.equal(splitReviewPgn(black).length, 1)
+  assert.equal(splitReviewPgn(white).length, 1)
+  const joined = splitReviewPgn(files[0].pgn)
+  assert.equal(joined.length, 2)
+  assert.equal(joined.map((item) => item.raw).join(''), files[0].pgn)
+  const games = joined.map((item, index) => parseReviewGame(item.raw, index))
+  assert.deepEqual(games.map((game) => game.questions.map(({ ply, include, playedSan, answers }) =>
+    [ply, include, playedSan, answers.filter((a) => a.points > 0).map((a) => a.san)])), [
+    [[2, false, 'e5', ['e5', 'd5']], [4, true, 'Nc6', ['Qh4#']]],
+    [[5, true, 'Nc3', ['Qh5#']]],
+  ])
+  assert.equal(games[0].questions[1].thinking, 'T2')
+  assert.equal(games[0].questions[1].hints[0], 'Look for mate in one.')
+})
+
+test('training tags remain tied to absolute ply across repeated boards, RAVs, and clocks', () => {
+  const pgn = `[GRVersion "1"]
+[GRSide "Black"]
+[GRDecisionA "2 log ? T2 g8f6"]
+[GRDecisionAA "6 practice MT ? g8f6"]
+[GRDecisionAB "9 log MT T3 g1f3"]
+[GRDecisionAC "6 log HP T1 g8f6"]
+
+1.Nf3 { [%clk 0:03:15] }{[%tqu "En","Find it, now. \\"Think!\\"","","","g8f6","Yes, correct.",10]}
+1...Nf6$1 (1...d5 {[%tqu "En","Side variation","","","b8c6","ignore",10]} (1...c5))
+2.Ng1 Ng8 3.Nf3 {[%tqu "En","Again","","","g8f6","Yes.",10]} 3...Nf6 *`
+  const parsed = parseReviewGame(pgn, 0)
+  assert.deepEqual(parsed.questions.map(({ ply, type, thinking, include }) => [ply, type, thinking, include]),
+    [[2, '', 'T2', true], [6, 'MT', '', false]])
+  assert.equal(parsed.questions[0].prompt, 'Find it, now. "Think!"')
+  assert.match(parsed.questions[1].warnings[0], /Multiple decision/)
+  assert.match(parsed.warnings[0], /absolute ply 9/)
+})
+
+test('FEN starts support Black move numbers, castling, en passant and underpromotion', () => {
+  const cases = [
+    ['r3k2r/8/8/8/8/8/8/R3K2R b KQkq - 0 8', '8... O-O', 'e8g8', 16],
+    ['4k3/8/8/8/3pP3/8/8/4K3 b - e3 0 11', '11... dxe3', 'd4e3', 22],
+    ['4k3/8/8/8/8/8/p7/4K3 b - - 0 14', '14... a1=N', 'a2a1n', 28],
+  ]
+  for (const [fen, san, uci, ply] of cases) {
+    const game = parseReviewGame(`[SetUp "1"]\n[FEN "${fen}"]\n[GRVersion "1"]\n[GRSide "Black"]\n[GRDecisionA "${ply} log ? ? ${uci}"]\n\n{[%tqu "En","","","","${uci}","",10]} ${san} *`, 0)
+    assert.equal(game.questions[0].ply, ply)
+    assert.equal(game.questions[0].played, uci)
+    assert.equal(game.questions[0].kind, 'log')
+    assert.equal(game.questions[0].include, true)
+  }
+  assert.throws(() => parseReviewGame('[White "Guest"]\n\n1. e5 *', 0), /Invalid move/)
+  assert.throws(() => parseReviewGame('1. e4 (1. d4 *', 0), /Unclosed PGN variation/)
+  assert.equal(splitReviewPgn('1. e4 *\n[FEN "foo"]\n{broken').length, 2)
+})
+
+test('local SQL imports atomically, persists raw games, and filters across both axes and local dates', async (t) => {
+  const { call, list, sqlite } = database(t)
+  const preview = await call('preview', { files })
+  assert.equal(preview.status, 200)
+  assert.equal(preview.cache, 'private, no-store')
+  assert.equal(preview.body.games.reduce((count, item) => count + item.game.questions.filter((row) => row.include).length, 0), 2)
+  assert.equal((await list()).total, 0, 'preview and cancellation save nothing')
+
+  const failed = await call('import', { files, selection: [choice(0, 'b', selected(4), selected(3)), normalChoices[1]] })
+  assert.equal(failed.body.gamesFailed, 1)
+  assert.match(failed.body.failures[0].error, /Ply 3/)
+  assert.equal(failed.body.positionsSaved, 1)
+  assert.equal((await list()).total, 1)
+  const saved = (await call('import', { files, selection: normalChoices })).body
+  assert.equal(saved.gamesSaved, 1)
+  assert.equal(saved.positionsSaved, 1)
+  assert.equal(saved.gamesSkipped, 1)
+  assert.equal(sqlite.prepare("SELECT pgn FROM mistake_games WHERE side = 'b'").get().pgn, splitReviewPgn(files[0].pgn)[0].raw)
+  assert.equal((await list({ color: ['b'], thinking: ['T2'], from: '2026-11-01', to: '2026-11-30' })).total, 1)
+  assert.equal((await list({ ...monthRange(new Date(2026, 11, 15), -1), type: ['MT', 'HP'], opponent: 'guest' })).total, 2)
+  assert.equal((await list({ from: '2026-11-02', to: '2026-11-02' })).total, 1)
+  assert.equal((await list({ unknown: 'only' })).total, 0)
+  assert.equal((await call('import', { files, selection: normalChoices })).body.positionsSaved, 0)
+
+  const item = (await list({ color: ['b'] })).entries[0]
+  assert.equal((await call('edit', { ...item, type: '', thinking: 'T3', notes: 'Look for checks.' })).status, 200)
+  assert.equal((await list({ type: [''], thinking: ['T3'], search: 'checks' })).total, 1)
+  assert.equal((await call('edit', item)).status, 409)
+  const conflict = (await call('preview', { files })).body.games[0]
+  assert.equal(conflict.needsReview, true)
+  assert.match(conflict.game.questions[1].conflict, /unclassified \/ T3/)
+  assert.equal((await call('import', { files, selection: normalChoices })).body.gamesFailed, 1)
+  assert.equal((await call('import', { files, selection: [{ ...normalChoices[0], keepExisting: true }] })).body.positionsSaved, 0)
+  const edited = (await call('detail', { id: item.id })).body.detail
+  assert.equal(edited.notes, 'Look for checks.')
+  assert.equal(edited.thinking, 'T3')
+})
+
+test('no-question games are retained and older full games can add legal manual Black moves', async (t) => {
+  const { call, list, sqlite } = database(t)
+  const pgn = '[White "First"]\n[Black "Second"]\n\n1. f3 e5 2. g4 Nc6 *'
+  const legacy = [{ name: 'older.pgn', pgn }]
+  assert.equal((await call('import', { files: legacy, selection: [choice(0, 'b')] })).body.gamesSaved, 1)
+  assert.equal((await list()).total, 0)
+  const row = { ...selected(4, '', 'T1'), answer: 'd8h4', line: ['d8h4'], hints: ['Check forcing moves.', ''] }
+  assert.equal((await call('import', { files: legacy, selection: [choice(0, 'b', { ...row, answer: 'd8g2' })] })).body.gamesFailed, 1)
+  assert.equal((await call('import', { files: legacy, selection: [choice(0, 'b', row)] })).body.positionsSaved, 1)
+  assert.equal((await list({ unknown: 'only', color: ['b'] })).total, 1)
+  assert.equal(sqlite.prepare('SELECT COUNT(*) AS total FROM mistake_games').get().total, 1)
+  const withTag = pgn.replace('Nc6', '{[%tqu "En","","","","d8h4","",10]} Nc6')
+  assert.equal(parseReviewGame(withTag, 0).questions[0].kind, 'unlabelled')
+  assert.equal((await call('import', { files: [{ name: 'tagged.pgn', pgn: withTag }], selection: [choice(0, 'b', row)] })).body.gamesFailed, 1)
+})
+
+test('standalone fragments can share source ID and enrich to verified full context with stable mistake IDs', async (t) => {
+  const { call, list, sqlite } = database(t)
+  const game = new Chess()
+  game.move('f3')
+  const firstFen = game.fen()
+  game.move('e5'); game.move('g4')
+  const secondFen = game.fen()
+  const full = black.replace('[Site "Example"]', '[Site "Example"]\n[GameId "shared"]')
+  const fragment = (fen, played, answer, san) => `[Site "Example"]
+[GameId "shared"]
+[Date "2026.11.01"]
+[Black "ExamplePlayer"]
+[White "Guest"]
+[SetUp "1"]
+[FEN "${fen}"]
+[MistakeType "MT"]
+[ThinkingError "T2"]
+
+{[%tqu "En","Solve","","","${played}","Try again.",0,"${answer}","Correct.",10]} ${san} *`
+  const fragments = [{ name: '-mistakes.pgn', pgn: fragment(firstFen, 'e7e5', 'd7d5', '1...d5') + '\n' + fragment(secondFen, 'b8c6', 'd8h4', '2...Qh4#') }]
+  const result = await call('import', { files: fragments, selection: [choice(0, 'b', selected(2)), choice(1, 'b', selected(4))] })
+  assert.equal(result.body.positionsSaved, 2)
+  const before = (await list()).entries
+  const importFull = await call('import', { files: [{ name: 'full.pgn', pgn: full }], selection: [choice(0, 'b', selected(4))] })
+  assert.equal(importFull.body.gamesFailed, 0)
+  assert.equal(importFull.body.positionsSaved, 0)
+  assert.deepEqual((await list()).entries.map((item) => item.id), before.map((item) => item.id))
+  assert.equal((await call('detail', { id: before[0].id })).body.detail.standalone, false)
+  const again = await call('import', { files: fragments, selection: [choice(0, 'b', selected(2)), choice(1, 'b', selected(4))] })
+  assert.equal(again.body.positionsSaved, 0)
+  assert.equal(sqlite.prepare('SELECT count(*) AS total FROM mistake_games WHERE standalone = 0').get().total, 1)
+  const changedGame = full.replace('2... Nc6', '2... a6')
+  const collision = await call('preview', { files: [{ name: 'collision.pgn', pgn: changedGame }] })
+  assert.match(collision.body.games[0].conflict, /different game data/)
+})
+
+test('all matching mistakes are shuffled without replacement, with server-gated hints and answers', async (t) => {
+  const { call } = database(t)
+  await call('import', { files, selection: [choice(0, 'b', selected(2, '', ''), selected(4)), normalChoices[1]] })
+  let view = (await call('start', { filters: emptyFilters, limit: null })).body
+  const positions = new Set()
+  const step = async (action, params = {}) => {
+    const result = await call('practice', { session: view.session, revision: view.revision, number: view.number, step: action, ...params })
+    assert.equal(result.status, 200, JSON.stringify(result.body))
+    view = result.body
+  }
+  const start = view
+  assert.equal((await call('practice', { session: start.session, step: 'reveal' }, 'two')).status, 404)
+  while (!view.summary) {
+    assert.equal(view.total, 3)
+    assert.equal(view.detail, undefined)
+    assert.equal(view.visibleHints.length, 0)
+    assert.equal(view.fen.includes('MT'), false)
+    positions.add(view.fen)
+    const fen = view.fen
+    if (fen.includes(' b ') && fen.endsWith(' 1')) {
+      await step('move', { uci: 'd7d5' })
+      assert.equal(view.outcome, 'solved')
+      assert.equal(view.detail.playedSan, 'e5')
+    } else if (fen.includes(' b ')) {
+      await step('hint')
+      assert.deepEqual(view.visibleHints[0], { number: 1, text: 'Look for mate in one.' })
+      await step('move', { uci: 'b8c6' })
+      assert.equal(view.outcome, '')
+      assert.equal(view.detail, undefined)
+      await step('move', { uci: 'd8h4' })
+      assert.equal(view.outcome, 'solved')
+      assert.equal(view.detail.playedSan, 'Nc6')
+    } else {
+      await step('reveal')
+      assert.equal(view.outcome, 'revealed')
+      assert.equal(view.detail.answers.find((answer) => answer.points > 0).san, 'Qh5#')
+    }
+    await step('next')
+  }
+  assert.equal(positions.size, 3)
+  assert.deepEqual(view.summary, { total: 3, firstTry: 1, hints: 1, reveals: 1, solved: 2 })
+})
+
+test('private preview, reads, mutations and practice use the signed-in owner only', async (t) => {
+  const { call, list, env } = database(t)
+  for (const action of ['preview', 'import', 'list', 'detail', 'edit', 'delete', 'start', 'practice']) {
+    assert.equal((await call(action, {}, '')).status, 401)
+  }
+  assert.equal((await call('preview', { files }, 'one', { origin: 'https://other.example' })).status, 403)
+  assert.equal((await call('preview', { files }, 'two', { 'x-chessbadger-account': 'one' })).status, 401)
+  await call('import', { files, selection: normalChoices, playerId: 'two' })
+  assert.equal((await list({}, 'two')).total, 0)
+  assert.equal((await call('preview', { files }, 'two')).body.games[0].existing, false)
+  const item = (await list()).entries[0]
+  for (const action of ['detail', 'edit', 'delete']) assert.equal((await call(action, item, 'two')).status, 404)
+  assert.equal((await call('start', { filters: emptyFilters, limit: null, playerId: 'one' }, 'two')).body.summary.total, 0)
+  assert.equal((await call('import', { files, selection: normalChoices }, 'two')).body.positionsSaved, 2)
+  assert.equal((await call('delete', { id: item.id })).status, 200)
+  assert.equal((await list()).total, 1)
+  assert.equal((await list({}, 'two')).total, 2)
+  const progress = await getPublicProgress({ env, params: { handle: 'one' }, request: new Request('https://chessbadger.com/api/players/one/progress') })
+  assert.equal(progress.status, 200)
+  assert.ok(!(await progress.text()).includes('ExamplePlayer'))
+})
+
+test('practice includes every matching page and the active order survives a reload', async (t) => {
+  const { call, list } = database(t)
+  const turns = Array.from({ length: 24 }, (_, index) =>
+    `${index + 1}. ${index % 2 === 0 ? 'Nf3 Nf6' : 'Ng1 Ng8'}`).join(' ')
+  const pgn = `[White "Across Pages"]\n\n${turns} *`
+  const rows = Array.from({ length: 24 }, (_, index) => ({
+    ...selected(index * 2 + 1, 'OP', ''), answer: index % 2 === 0 ? 'g1f3' : 'f3g1',
+  }))
+  assert.equal((await call('import', { files: [{ name: 'pages.pgn', pgn }], selection: [choice(0, 'w', ...rows)] })).body.positionsSaved, 24)
+  assert.equal((await list({ type: ['OP'] })).entries.length, 20)
+  assert.equal((await list({ type: ['OP'] }, 'one', 2)).entries.length, 4)
+  const session = (await call('start', { filters: { ...emptyFilters, type: ['OP'] }, limit: null })).body
+  assert.equal(session.total, 24)
+  assert.equal((await list()).activePractice, true)
+  const resume = (await call('practice', { step: 'resume' })).body
+  assert.deepEqual(resume, session)
+  assert.equal((await call('practice', { step: 'resume' }, 'two')).status, 404)
+  await call('practice', { session: session.session, step: 'end' })
+  assert.equal((await list()).activePractice, false)
+  const short = (await call('start', { filters: { ...emptyFilters, type: ['OP'] }, limit: 3 })).body
+  assert.equal(short.total, 3)
+  assert.equal(short.number, 1)
+})
+
+test('an ID-less fragment with multiple verified full-game matches is flagged', async (t) => {
+  const { call, list } = database(t)
+  const headers = '[Site "Example"]\n[Date "2026.11.01"]\n[White "Guest"]\n[Black "ExamplePlayer"]\n'
+  const played = '1. f3 e5 2. g4 Nc6 *'
+  const full = [1, 2].map((index) => ({ name: `source-${index}.pgn`, pgn: headers + `[GameId "${index}"]\n\n` + played }))
+  await call('import', { files: full, selection: [choice(0, 'b'), choice(1, 'b')] })
+  const board = new Chess()
+  board.move('f3'); board.move('e5'); board.move('g4')
+  const pgn = headers + `[FEN "${board.fen()}"]\n[MistakeType "?"]\n\n2...Qh4# *`
+  const data = { files: [{ name: 'unknown-mistakes.pgn', pgn }] }
+  assert.match((await call('preview', data)).body.games[0].conflict, /Multiple full games/)
+  assert.equal((await call('import', { ...data, selection: [choice(0, 'b', selected(4))] })).body.gamesFailed, 1)
+  assert.equal((await list()).total, 0)
+})
+
+test('malformed tags are flagged, quoted delimiters survive, and unsupported editions require review', () => {
+  const game = black.replace('"Find a better move."', '"Look at this } and ] plus [%tqu as text."')
+    .replace('[GRVersion "1"]', '[GRVersion "17"]')
+  const parsed = parseReviewGame(game, 0)
+  assert.match(parsed.questions[1].prompt, /this } and \] plus \[%tqu/)
+  assert.equal(parsed.questions[1].include, false)
+  assert.match(parsed.warnings[0], /Unsupported/)
+  const broken = black.replace('"d8h4","Good.', '"d8h9","Good.')
+  const invalid = parseReviewGame(broken, 0).questions[1]
+  assert.equal(invalid.include, false)
+  assert.match(invalid.warnings[0], /invalid or duplicate answer/)
+})

@@ -1,0 +1,12 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro'
+import MistakeLibrary from '../components/MistakeLibrary'
+---
+<BaseLayout title="Mistake Library | ChessBadger" description="Import and practice mistakes from your own games." robots="noindex, nofollow">
+  <section class="mx-auto max-w-6xl space-y-6 px-5 py-8 sm:px-6 sm:py-12">
+    <h1 class="text-3xl font-black tracking-tight sm:text-4xl">Mistake Library</h1>
+    <MistakeLibrary client:only="react">
+      <p slot="fallback">Loading Mistake Library…</p>
+    </MistakeLibrary>
+  </section>
+</BaseLayout>

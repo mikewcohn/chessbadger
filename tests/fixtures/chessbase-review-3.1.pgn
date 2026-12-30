@@ -1,0 +1,32 @@
+[Event "Sample"]
+[Site "Example"]
+[Date "2026.11.01"]
+[Round "?"]
+[White "Guest"]
+[Black "ExamplePlayer"]
+[Result "*"]
+[GRVersion "1"]
+[GRSide "Black"]
+[GRDecisionB "2 practice ? ? e7e5"]
+[GRDecisionD "4 log MT T2 b8c6"]
+
+1. f3
+{[%tqu "En","Find the best move.","Consider the center.","Which pawn can advance two squares?","e7e5","Good. 1...e5. Engine evaluation: +0.00 from your side.",10,"d7d5","Good. 1...d5. Engine evaluation: +0.00 from your side.",10]}
+1... e5 2. g4 { [%clk 0:03:15] }
+{[%tqu "En","Find a better move.","Look for mate in one.","Which diagonal leads to e1?","b8c6","Try again.",0,"d8h4","Good. 2...Qh4#. Engine evaluation: mate in 1 for you.",10]}
+2... Nc6 ( 2... Qh4# ) *
+
+[Event "Sample"]
+[Site "Example"]
+[Date "2026.11.02"]
+[Round "?"]
+[White "ExamplePlayer"]
+[Black "Guest"]
+[Result "*"]
+[GRVersion "1"]
+[GRSide "White"]
+[GRDecisionE "5 log MT T2 b1c3"]
+
+1. e4 f6 2. d4 g5 { A risky pawn move. }
+{[%tqu "En","Find a better move.","Look for mate in one.","Which diagonal leads to e8?","b1c3","Try again.",0,"d1h5","Good. 3. Qh5#. Engine evaluation: mate in 1 for you.",10]}
+3. Nc3 ( 3. Qh5# ) *

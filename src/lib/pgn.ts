@@ -1,6 +1,6 @@
 import { Chess } from 'chess.js'
 
-export type PgnToken = { type: 'word' | 'comment' | 'open' | 'close'; value: string }
+export type PgnToken = { type: 'word' | 'comment' | 'open' | 'close' | 'header'; value: string; offset: number }
 
 export type ParsedMove = {
   id: string
@@ -13,6 +13,7 @@ export type ParsedMove = {
   after: string
   from: string
   to: string
+  lan: string
   commentsBefore: string[]
   commentsAfter: string[]
   nags: string[]
@@ -34,43 +35,64 @@ export type PgnHeaders = {
 
 export const START_POSITION = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1'
 
-const tokenizePgn = (pgn: string): PgnToken[] => {
-  const movetext = pgn.replace(/^\s*\[[^\r\n]*\]\s*$/gm, '')
-  const tokens: PgnToken[] = []
+export const pgnHeader = /^\[([A-Za-z0-9_]+)\s+"((?:\\.|[^"\\\r\n])*)"[^\S\r\n]*\]/
+export const decodePgnHeader = (value: string) => value.replace(/\\(["\\])/g, '$1')
+export const isPgnResult = (value: string) => /^(?:\*|1-0|0-1|1\/2-1\/2)$/.test(value)
+const trainingTagPattern = /\[%tqu\b\s*((?:"(?:\\.|[^"\\])*"|[^\]"{}])+)\]/sy
+export const readTrainingTag = (text: string, offset: number) => {
+  trainingTagPattern.lastIndex = offset
+  return trainingTagPattern.exec(text)
+}
 
-  for (let index = 0; index < movetext.length;) {
-    const character = movetext[index]
+export function* tokenizePgn(pgn: string): Generator<PgnToken> {
+  for (let index = 0; index < pgn.length;) {
+    const character = pgn[index]
     if (/\s/.test(character)) { index += 1; continue }
 
+    if (character === '[') {
+      const header = pgn.slice(index, index + 8192).match(pgnHeader)
+      if (header) {
+        yield { type: 'header', value: header[0], offset: index }
+        index += header[0].length
+        continue
+      }
+    }
+
     if (character === '{') {
-      const end = movetext.indexOf('}', index + 1)
-      const commentEnd = end === -1 ? movetext.length : end
-      tokens.push({ type: 'comment', value: movetext.slice(index + 1, commentEnd).trim() })
-      index = end === -1 ? movetext.length : end + 1
+      let end = index + 1
+      while (end < pgn.length && pgn[end] !== '}') {
+        if (pgn.startsWith('[%tqu', end)) {
+          const tag = readTrainingTag(pgn, end)
+          if (tag) { end += tag[0].length; continue }
+        }
+        end += 1
+      }
+      if (end === pgn.length) throw new Error('Unclosed PGN comment.')
+      yield { type: 'comment', value: pgn.slice(index + 1, end).trim(), offset: index }
+      index = end + 1
       continue
     }
 
-    if (character === ';') {
-      const end = movetext.indexOf('\n', index + 1)
-      const commentEnd = end === -1 ? movetext.length : end
-      tokens.push({ type: 'comment', value: movetext.slice(index + 1, commentEnd).trim() })
+    if (character === ';' || character === '%' && (index === 0 || pgn[index - 1] === '\n')) {
+      const end = pgn.indexOf('\n', index + 1)
+      const commentEnd = end === -1 ? pgn.length : end
+      if (character === ';') yield { type: 'comment', value: pgn.slice(index + 1, commentEnd).trim(), offset: index }
       index = commentEnd
       continue
     }
 
     if (character === '(' || character === ')') {
-      tokens.push({ type: character === '(' ? 'open' : 'close', value: character })
+      yield { type: character === '(' ? 'open' : 'close', value: character, offset: index }
       index += 1
       continue
     }
 
+    const boundary = pgn[index] === '$' ? /[0-9]/ : /[^\s{}();$]/
     let end = index + 1
-    while (end < movetext.length && !/[\s{}();]/.test(movetext[end])) end += 1
-    tokens.push({ type: 'word', value: movetext.slice(index, end) })
+    while (end < pgn.length && boundary.test(pgn[end])) end += 1
+    yield { type: 'word', value: pgn.slice(index, end), offset: index }
     index = end
   }
-
-  return tokens
 }
 
 const cleanMoveToken = (value: string) => value
@@ -78,23 +100,32 @@ const cleanMoveToken = (value: string) => value
   .replace(/[!?]+$/g, '')
   .trim()
 
-export function parsePgn(pgn: string): ParsedPgn {
+export function parsePgn(pgn: string, { strict = false } = {}): ParsedPgn {
   try {
-    const tokens = tokenizePgn(pgn)
+    const allTokens = Array.from(tokenizePgn(pgn))
+    const tokens = allTokens.filter((token) => token.type !== 'header')
     const lines = new Map<string, ParsedLine>()
-    const fenHeader = pgn.match(/^\[FEN "([^"]+)"\]/m)?.[1]
+    const fenHeader = allTokens.find((token) => token.type === 'header' && /^\[FEN\s/i.test(token.value))
+    const startFen = fenHeader ? decodePgnHeader(fenHeader.value.match(pgnHeader)![2]) : START_POSITION
     let cursor = 0
     let moveId = 0
 
     const parseLine = (startFen: string, lineId: string): ParsedLine => {
+      if (lineId.split('.').length > 32) throw new Error('PGN variations are nested too deeply.')
       const game = new Chess(startFen)
-      const line: ParsedLine = { id: lineId, startFen, moves: [] }
+      const line: ParsedLine = { id: lineId, startFen: game.fen(), moves: [] }
       const pendingComments: string[] = []
       lines.set(lineId, line)
 
+      let closed = false
       while (cursor < tokens.length) {
         const token = tokens[cursor]
-        if (token.type === 'close') { cursor += 1; break }
+        if (token.type === 'close') {
+          if (strict && lineId === 'main') throw new Error('Unexpected end of PGN variation.')
+          cursor += 1
+          closed = true
+          break
+        }
 
         if (token.type === 'comment') {
           const previousMove = line.moves.at(-1)
@@ -116,7 +147,7 @@ export function parsePgn(pgn: string): ParsedPgn {
 
         cursor += 1
         const rawValue = token.value
-        if (/^(?:\d+\.{1,3}|\*|1-0|0-1|1\/2-1\/2)$/.test(rawValue)) continue
+        if (/^(?:\d+\.{1,3}|e\.p\.)$/.test(rawValue) || isPgnResult(rawValue)) continue
         if (/^\$\d+$/.test(rawValue) || /^[!?]{1,2}$/.test(rawValue)) {
           line.moves.at(-1)?.nags.push(rawValue)
           continue
@@ -126,6 +157,7 @@ export function parsePgn(pgn: string): ParsedPgn {
         const san = cleanMoveToken(rawValue)
         if (!san || /^(?:\*|1-0|0-1|1\/2-1\/2)$/.test(san)) continue
 
+        if (strict && lineId === 'main' && line.moves.length >= 600) throw new Error('The game exceeds 600 plies.')
         const before = game.fen()
         const beforeParts = before.split(' ')
         const move = game.move(san)
@@ -140,6 +172,7 @@ export function parsePgn(pgn: string): ParsedPgn {
           after: game.fen(),
           from: move.from,
           to: move.to,
+          lan: move.lan,
           commentsBefore: pendingComments.splice(0),
           commentsAfter: [],
           nags: annotation ? [annotation] : [],
@@ -147,11 +180,12 @@ export function parsePgn(pgn: string): ParsedPgn {
         })
       }
 
+      if (strict && !closed && lineId !== 'main') throw new Error('Unclosed PGN variation.')
       return line
     }
 
-    const mainline = parseLine(fenHeader ?? START_POSITION, 'main')
-    if (mainline.moves.length === 0) throw new Error('The PGN does not contain any moves.')
+    const mainline = parseLine(startFen, 'main')
+    if (!strict && mainline.moves.length === 0) throw new Error('The PGN does not contain any moves.')
     return { mainline, lines, error: null }
   } catch (error) {
     return {

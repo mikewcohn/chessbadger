@@ -1,0 +1,27 @@
+import type { Color, Detail, Question, ReviewGame } from './mistakeLibrary'
+
+export type LibraryRequest = <Result>(input: Record<string, unknown>, signal?: AbortSignal) => Promise<Result>
+export type PreviewGame = {
+  file: string; number: number; index: number; error?: string; conflict?: string; existing?: boolean; inBatch?: number; needsReview?: boolean
+  game?: Omit<ReviewGame, 'raw' | 'questions'> & { questions: (Question & { duplicate?: boolean })[] }
+}
+export type ImportReport = {
+  gamesSaved: number; gamesSkipped: number; gamesFailed: number
+  positionsSaved: number; positionsSkipped: number; positionsFailed: number
+  failures: { file: string; number: number; error: string }[]
+}
+export type PracticeView = {
+  session: string; revision: number; number: number; total: number; fen: string; color: Color
+  nextHint: number | null; visibleHints: { number: number; text: string }[]; outcome: '' | 'solved' | 'revealed'; tried: boolean; feedback: string
+  detail?: Detail
+}
+export type PracticeSummary = { total: number; firstTry: number; hints: number; reveals: number; solved: number }
+export type PracticeResult = PracticeView | { summary: PracticeSummary }
+
+export const accountChangeKey = 'chessbadger:account-changed'
+export function announceAccountChange() {
+  try { localStorage.setItem(accountChangeKey, crypto.randomUUID()) } catch { /* Session checks still run. */ }
+  window.dispatchEvent(new Event(accountChangeKey))
+}
+
+export const errorMessage = (error: unknown) => error instanceof Error ? error.message : 'Something went wrong.'

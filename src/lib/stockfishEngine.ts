@@ -1,7 +1,10 @@
 const STOCKFISH_WORKER_URL = '/vendor/stockfish/stockfish-19-lite-single.js'
 
+type Analysis = { move: string; line: string[] }
+
 type PendingSearch = {
-  resolve: (move: string | null) => void
+  resolve: (analysis: Analysis | null) => void
+  line: string[]
   reject: (error: Error) => void
 }
 
@@ -51,6 +54,10 @@ export class StockfishEngine {
         return
       }
 
+      if (this.pendingSearch && !this.ignoredBestMoves && line.startsWith('info ')) {
+        const pv = line.match(/\spv\s+(.+)$/)?.[1]
+        if (pv) this.pendingSearch.line = pv.trim().split(/\s+/).slice(0, 24)
+      }
       if (!line.startsWith('bestmove ')) return
       if (this.ignoredBestMoves > 0) {
         this.ignoredBestMoves -= 1
@@ -59,7 +66,8 @@ export class StockfishEngine {
       if (!this.pendingSearch) return
       const pending = this.pendingSearch
       this.pendingSearch = null
-      pending.resolve(parseStockfishBestMove(line))
+      const move = parseStockfishBestMove(line)
+      pending.resolve(move ? { move, line: pending.line[0] === move ? pending.line : [move] } : null)
     })
   }
 
@@ -78,12 +86,16 @@ export class StockfishEngine {
   }
 
   async findBestMove(fen: string, moveTimeMs = 500) {
+    return (await this.analyze(fen, moveTimeMs))?.move ?? null
+  }
+
+  async analyze(fen: string, moveTimeMs = 500) {
     await this.ready()
     if (this.failedError) throw this.failedError
     this.stop()
 
-    return new Promise<string | null>((resolve, reject) => {
-      this.pendingSearch = { resolve, reject }
+    return new Promise<Analysis | null>((resolve, reject) => {
+      this.pendingSearch = { resolve, reject, line: [] }
       this.worker.postMessage(`position fen ${fen}`)
       this.worker.postMessage(`go movetime ${moveTimeMs}`)
     })
@@ -100,6 +112,8 @@ export class StockfishEngine {
 
   terminate() {
     this.stop()
+    this.resolveReady?.()
+    this.failedError ??= new Error('Stockfish analysis ended.')
     this.worker.removeEventListener('message', this.handleMessage)
     this.worker.removeEventListener('error', this.handleError)
     this.worker.terminate()
