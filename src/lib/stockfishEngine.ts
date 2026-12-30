@@ -1,10 +1,15 @@
+import type { Color } from './mistakeLibrary.ts'
+
 const STOCKFISH_WORKER_URL = '/vendor/stockfish/stockfish-19-lite-single.js'
 
-type Analysis = { move: string; line: string[] }
+export type StockfishScore = { unit: 'cp' | 'mate'; value: number }
+
+type Analysis = { move: string; line: string[]; score: StockfishScore | null }
 
 type PendingSearch = {
   resolve: (analysis: Analysis | null) => void
   line: string[]
+  score: StockfishScore | null
   reject: (error: Error) => void
 }
 
@@ -12,6 +17,22 @@ export const parseStockfishBestMove = (line: string) => {
   const match = line.match(/^bestmove\s+(\S+)/)
   if (!match || match[1] === '(none)') return null
   return match[1]
+}
+
+export const parseStockfishScore = (line: string): StockfishScore | null => {
+  if (!line.startsWith('info depth ') || /\b(?:upperbound|lowerbound)\b/.test(line)) return null
+  const match = line.match(/\bscore (cp|mate) (-?\d+)\b/)
+  if (!match) return null
+  return { unit: match[1] === 'mate' ? 'mate' : 'cp', value: Number(match[2]) }
+}
+
+export const formatStockfishScore = (score: StockfishScore, sideToMove: Color, playerColor: Color) => {
+  const value = sideToMove === playerColor ? score.value : -score.value
+  if (score.unit === 'mate') {
+    if (value === 0) return 'Checkmate'
+    return `Mate in ${Math.abs(value)} ${value > 0 ? 'for you' : 'against you'}`
+  }
+  return `${value > 0 ? '+' : ''}${(value / 100).toFixed(2)}`
 }
 
 export class StockfishEngine {
@@ -57,6 +78,8 @@ export class StockfishEngine {
       if (this.pendingSearch && !this.ignoredBestMoves && line.startsWith('info ')) {
         const pv = line.match(/\spv\s+(.+)$/)?.[1]
         if (pv) this.pendingSearch.line = pv.trim().split(/\s+/).slice(0, 24)
+        const score = parseStockfishScore(line)
+        if (score) this.pendingSearch.score = score
       }
       if (!line.startsWith('bestmove ')) return
       if (this.ignoredBestMoves > 0) {
@@ -67,7 +90,7 @@ export class StockfishEngine {
       const pending = this.pendingSearch
       this.pendingSearch = null
       const move = parseStockfishBestMove(line)
-      pending.resolve(move ? { move, line: pending.line[0] === move ? pending.line : [move] } : null)
+      pending.resolve(move ? { move, line: pending.line[0] === move ? pending.line : [move], score: pending.score } : null)
     })
   }
 
@@ -95,7 +118,7 @@ export class StockfishEngine {
     this.stop()
 
     return new Promise<Analysis | null>((resolve, reject) => {
-      this.pendingSearch = { resolve, reject, line: [] }
+      this.pendingSearch = { resolve, reject, line: [], score: null }
       this.worker.postMessage(`position fen ${fen}`)
       this.worker.postMessage(`go movetime ${moveTimeMs}`)
     })

@@ -4,9 +4,10 @@ import { colors, isColor, type Color } from '../lib/mistakeLibrary'
 import { legalUci } from '../lib/mistakePgn'
 import { LibraryButton } from './MistakeControls'
 import MistakePositionBoard from './MistakePositionBoard'
+import MistakePositionEvaluation from './MistakePositionEvaluation'
 
-export default function MistakeReviewBoard({ fen, color, played, best, wide }: {
-  fen: string; color: Color; played: Move | null; best: Move | null; wide: boolean
+export default function MistakeReviewBoard({ fen, color, played, best, wide, evaluate = false }: {
+  fen: string; color: Color; played: Move | null; best: Move | null; wide: boolean; evaluate?: boolean
 }) {
   const [showOnPhone, setShowOnPhone] = useState(false)
   const [moves, setMoves] = useState<Move[]>([])
@@ -37,10 +38,11 @@ export default function MistakeReviewBoard({ fen, color, played, best, wide }: {
     {!wide && <LibraryButton onClick={() => setShowOnPhone(!showOnPhone)} aria-expanded={showOnPhone}>
       {showOnPhone ? 'Hide board' : 'Show board'}
     </LibraryButton>}
-    {show && <div className="mt-2 w-full max-w-80 space-y-2 md:mt-0">
+    {show && <div className={`mt-2 w-full space-y-2 md:mt-0 ${evaluate ? 'max-w-[34rem]' : 'max-w-80'}`}>
       <div ref={container} className={nearViewport ? undefined : 'aspect-square rounded-xl bg-stone-200'}>
         {nearViewport && <MistakePositionBoard key={position} fen={position} color={color} showInput={false} onMove={play} />}
       </div>
+      {evaluate && nearViewport && <MistakePositionEvaluation fen={position} color={color} />}
       <p className="text-sm text-stone-700" aria-live="polite">
         {last ? `${last.san} · ` : 'Original position · '}{isColor(turn) && `${colors[turn]} to move`}
       </p>

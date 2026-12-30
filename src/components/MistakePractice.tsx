@@ -1,9 +1,11 @@
 import { useState } from 'react'
 import { colors, mistakeTypes, thinkingErrors, type Detail } from '../lib/mistakeLibrary'
+import { legalUci } from '../lib/mistakePgn'
 import type { PracticeSummary, PracticeView } from '../lib/mistakeClient'
 import { LibraryButton, panel } from './MistakeControls'
 import PgnViewer from './PgnViewer'
 import MistakePositionBoard from './MistakePositionBoard'
+import MistakeReviewBoard from './MistakeReviewBoard'
 
 export function SolutionDetails({ detail }: { detail: Detail }) {
   const best = detail.answers.find((answer) => answer.points > 0)
@@ -29,7 +31,7 @@ export function SourceGame({ detail }: { detail: Detail }) {
   const { metadata } = detail
   const [open, setOpen] = useState(false)
   return <details className="min-w-0 rounded-xl border border-stone-200 p-3" onToggle={(event) => setOpen(event.currentTarget.open)}>
-    <summary className="cursor-pointer font-bold">{detail.standalone ? 'Inspect source position' : 'Inspect source game'}</summary>
+    <summary className="cursor-pointer font-bold">{detail.standalone ? 'View original puzzle' : 'View source game'}</summary>
     {open && <SourceGameContents detail={detail} title={`${metadata.white || 'Unknown'} vs. ${metadata.black || 'Unknown'}`} />}
   </details>
 }
@@ -46,6 +48,14 @@ function SourceGameContents({ detail, title }: { detail: Detail; title: string }
   </div>
 }
 
+export function MistakeAnalysis({ detail }: { detail: Detail }) {
+  const best = detail.answers.find((answer) => answer.points > 0)
+  return <section className="min-w-0 space-y-2" aria-label="Analyze position">
+    <h3 className="text-base font-bold">Analyze position</h3>
+    <MistakeReviewBoard fen={detail.fen} color={detail.color} wide evaluate
+      played={legalUci(detail.fen, detail.played)} best={legalUci(detail.fen, best?.uci)} />
+  </section>
+}
 
 export default function MistakePractice({ view, busy, step }: {
   view: PracticeView; busy: boolean; step: (step: string, uci?: string) => void
@@ -56,11 +66,15 @@ export default function MistakePractice({ view, busy, step }: {
       <LibraryButton onClick={() => step('end')} disabled={busy}>End session</LibraryButton>
     </div>
     <div className="grid min-w-0 gap-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
-      <MistakePositionBoard key={view.number} fen={view.fen} color={view.color}
-        disabled={Boolean(view.outcome) || busy} showInput={!view.outcome} onMove={(uci) => step('move', uci)} />
+      {view.outcome && view.detail
+        ? <MistakeAnalysis key={view.detail.id} detail={view.detail} />
+        : <MistakePositionBoard key={view.number} fen={view.fen} color={view.color}
+          disabled={Boolean(view.outcome) || busy} showInput={!view.outcome} onMove={(uci) => step('move', uci)} />}
       <div className="min-w-0 space-y-3">
-        <p className="font-bold">{colors[view.color]} to move</p>
-        <p>Find a good move from this position.</p>
+        {!view.outcome && <>
+          <p className="font-bold">{colors[view.color]} to move</p>
+          <p>Find a good move from this position.</p>
+        </>}
         {view.visibleHints.map((hint) => <p key={hint.number} className="break-words rounded-lg bg-amber-50 p-3"><strong>Hint {hint.number}</strong> · {hint.text}</p>)}
         <div role="status" aria-live="polite">
           {view.outcome === 'solved' && <p className="font-bold text-emerald-800">Correct.</p>}

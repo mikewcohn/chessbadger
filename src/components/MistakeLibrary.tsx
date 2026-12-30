@@ -5,7 +5,7 @@ import {
 } from '../lib/mistakeLibrary'
 import { caption, field, LabelSelect, LibraryButton, LibraryFilters, panel } from './MistakeControls'
 import MistakeImport from './MistakeImport'
-import MistakePractice, { SessionSummary, SolutionDetails, SourceGame } from './MistakePractice'
+import MistakePractice, { MistakeAnalysis, SessionSummary, SolutionDetails, SourceGame } from './MistakePractice'
 
 type Player = { handle: string; slug: string }
 type List = { entries: Entry[]; total: number; page: number; activePractice: boolean }
@@ -33,7 +33,10 @@ function MistakeDetail({ detail, close, request, changed }: {
       <LibraryButton onClick={close}>Back to library</LibraryButton>
     </div>
     <p className="text-sm">{detail.date ?? 'Unknown date'}</p>
-    <SolutionDetails detail={detail} />
+    <div className="grid min-w-0 items-start gap-5 lg:grid-cols-2">
+      <MistakeAnalysis detail={detail} />
+      <SolutionDetails detail={detail} />
+    </div>
     <SourceGame detail={detail} />
     <form className="space-y-3" onSubmit={(event) => { event.preventDefault(); void mutate('edit') }}>
       <div className="grid gap-3 sm:grid-cols-2">
