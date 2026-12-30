@@ -277,71 +277,123 @@ Estimates are opt-in. Rushed errors use all qualifying rushed decisions
 as their denominator and do not imply causation. Timing never gates engine
 rates. Recompute stored totals when changing thresholds.
 
-#### Recovery dependency and rollout
+### Daily practice and recovery
 
-**Release blocker** — this checkout contains Release 1 through migration
-0093. Release 2 history, scheduling, presets and portable restore are absent.
-There is no second export UI. Before rollout, integrate
-`functions/lib/analysisBackup.ts` with the single Release 2 backup.
+Migration 0095 follows 0093 (private library) and 0094 (game analysis).
+It adds fields and tables without rewriting games, grades or original PGNs.
+Existing mistakes start new. Older unfinished sessions can resume within
+their original eight hours in practice-only mode. No past attempt or time
+is reconstructed from an old summary.
 
-1. Resolve migration numbering against the combined unapplied series. Keep
-   applied migrations immutable. Add the v3 analysis section to the same
-   consistent snapshot as the original games. Iterate `exportAnalysis(db,
-   owner)` using the authenticated owner. Include all ordered chunks and
-   their counts and checksums in the manifest. Never truncate to fit a limit.
-2. In restore preview, stage games first. Supply `planAnalysisRestore` with
-   the staged DB, destination owner, chunks and a complete old-to-new game
-   ID map. Pass undefined for a legacy section. Show complete, partial,
-   stale, outdated and move counts. Validate every chunk before commit.
-3. Add the planned statements to the existing atomic restore operation.
-   Merge preserves newer complete results. Replace must include settings
-   in its staged reset and retain Release 2's safety snapshot and explicit
-   confirmation. Verify rollback on injected failure, legacy snapshots,
-   multi-chunk Merge twice and Replace with another account. Compare IDs,
-   clocks, scores, links, notes, schedules, presets and history before approval.
-4. Run the local gates above on fresh and upgraded databases. For the
-   optional Chrome test, use an empty local persistence directory and a
-   separate Playwright installation outside the project. It creates a local
-   synthetic account and deliberately blocks a worker during the retry test.
+- Set your time zone once. **Start Today's Practice** chooses overdue positions,
+  then positions due today, then new ones. It shuffles within equal priorities
+  and again for presentation. A manual future date defers even a new position.
+- **Custom Practice** defaults to **Practice only**. Select **Update review
+  schedule** to grade reviews. Only practice-only sessions may include retired
+  entries. Choose **Retired** in Review status to find them again.
+- Filter by game date and last practice separately. Select multiple values
+  within a field for alternatives. Different fields narrow the matches.
+  Save a named set after choosing the mode and count. Relative months are
+  recalculated in your saved zone. Deleting a set leaves the positions intact.
+- Open a position for its review date, retirement, streak and history.
+  Expand an encounter for its attempts and hints. Retire to keep history.
+  Permanent deletion removes that position's history and ends a session
+  containing it. Active time saves on actions and about every 15 seconds.
+  It pauses on hidden tabs, manual pause, inactivity for five minutes and
+  the solution. A sudden disconnect can lose the last unsaved seconds.
+- Rule 1 adds calendar days in the player's zone. Any wrong legal move or
+  reveal resets the streak and sets tomorrow, even after a successful retry.
+  A correct first move after two hints adds 2 days, after one adds 4. Both
+  reset the streak. Unaided successes add 7, 21, 60, then 120 days each.
+  A hint alone leaves the schedule unchanged. After the first grade, streaks
+  0–1 are Learning, 2–3 Reinforcing, and 4+ Mastered.
 
-   ```sh
-   npm run db:migrate:local -- --persist-to /tmp/chessbadger-qa
-   npm run preview:pages -- --port 8793 --persist-to /tmp/chessbadger-qa
-   # In another terminal, with Google Chrome installed
-   npm install --prefix /tmp/chessbadger-browser playwright-core@1.65.2
-   NODE_PATH=/tmp/chessbadger-browser/node_modules node tests/analysis-pages.cjs
-   ```
+#### Recovering the private library
 
-5. After approval, snapshot the isolated preview DB and verify its binding.
-   Apply pending migrations with `npx wrangler d1 migrations apply DB --env
-   preview --remote`, deploy the reviewed revision to preview, and repeat the
-   two-owner, real-engine, mobile, privacy and recovery tests there.
-6. Only after separate production approval, verify the production binding,
-   take a fresh recoverable snapshot and record the last good Pages deployment.
-   Apply `npx wrangler d1 migrations apply DB --remote`, publish the same
-   reviewed revision, and smoke-test imports, analysis and practice. Roll
-   back the Pages deployment if needed. Preserve additive tables and saved
-   work. Reconcile any writes before considering a database recovery.
+Use **Back Up Library** regularly and keep the unencrypted JSON somewhere
+secure outside your account. The generated date does not prove the file was
+saved. Pause analysis and finish pending edits if the snapshot changes.
 
-### Release 1 rollout
+If you lose your PIN, claim a new name with a new PIN. Sign in, choose
+**Restore Library**, select the file, and verify the destination name,
+export date, record counts and warnings. Preview first. Confirm **Merge**
+to copy your data. No old PIN is required. The original account stays
+separate. Verify the queue, a game and its history before discarding any copy.
 
-Preview and production use separate D1 databases. After rollout is approved:
+Merge matches portable IDs and compatible game identities plus absolute ply
+and position. It keeps current edits, preferences, retirement, schedules and
+an unfinished local session by default. A fresh empty account uses the file's
+preferences. Choose the file for conflicting edits or schedules independently
+before preview. Distinct attempts survive and shared events count once.
+A newer completed engine run wins. Incompatible game identities or conflicting
+live continuations may require a separate destination. Expired sessions
+only contribute history. **Replace my Mistake Library** clears the destination's
+private library including analysis and sets. Download the fresh safety copy,
+acknowledge saving it, and type REPLACE. To undo, repeat Replace with that
+safety file. Account credentials, public activity and other players stay outside
+the operation.
 
-1. Verify that Pages **Preview** uses the `chessbadger-preview` binding and build
-   variables described above. Apply the forward migration with
-   `npx wrangler d1 migrations apply DB --env preview --remote`.
-2. Push the reviewed commit to a non-`main` branch enabled for Pages preview
-   builds using `git push origin HEAD:refs/heads/<preview-branch>`. Let the
-   Git-connected Pages project run `npm run build` and publish `dist` with Pages
-   Functions. Run the two-account import and practice smoke test at the preview
-   URL using synthetic PGNs.
-3. After the preview passes and production rollout is approved, verify the
-   production D1 binding and build variables, then run
-   `npx wrangler d1 migrations apply DB --remote`. Merge that same reviewed
-   revision into `main` to trigger the production Pages build.
-4. Smoke-test sign-in, import, practice, and public puzzle progress on the
-   production URL. For an application rollback, use the previous Pages deployment.
-   Keep the additive D1 migration and any saved private data in place.
+The [tested example](tests/fixtures/library-v3.json) uses format
+`ChessBadger-Mistake-Library`, version 3. UTF-8 JSON contains `created`
+(UTC milliseconds), `counts`, named `data` collections, ordered `analysis`
+chunks with timing and run data, and `checksum`. The outer SHA-256 covers
+the compact JSON object in stored property order excluding the checksum.
+Chunk checksums also cover each analysis payload. Checksums detect corruption.
+They cannot authenticate an uploader. The server validates IDs, references,
+board positions, moves, sets and analysis. The file omits account IDs, secrets
+and worker leases. Use the original file without converting or reordering it.
+
+The current implementation caps a file at 12 MiB and rejects oversized
+snapshots without truncation. The browser uploads at most 240,000 UTF-16
+units per part under the unchanged 1,600,000-byte request cap. Temporary
+owner-scoped parts expire after one hour and are removed on subsequent
+upload operations. A changed revision invalidates confirmation. D1 commits
+the validated writes, count checks and generation change in a single batch.
+After an interrupted confirmation reload to see what committed, then preview
+again if necessary. Reload other tabs after recovery. Local Chrome and D1
+verified a 2,093,755-byte fixture with 24 positions, eight games without
+mistakes and 1,001 attempts. The 12 MiB cap is a guard, not a measured
+production capacity. The browser and worker hold the file in memory. Worker
+CPU, D1 query and batch limits can constrain larger or analysis-heavy restores.
+Test representative backups on the preview binding before production.
+
+#### Local verification and later rollout
+
+Use the pinned versions and local gates above. For browser checks, use
+Chrome and a fresh isolated directory for synthetic accounts. Run the preview
+in one terminal and the tests in another.
+
+```sh
+npm run db:migrate:local -- --persist-to /tmp/chessbadger-qa
+npm run preview:pages -- --port 8793 --ip 127.0.0.1 --persist-to /tmp/chessbadger-qa
+# Second terminal
+npm install --prefix /tmp/chessbadger-browser playwright-core@1.65.2
+export NODE_PATH=/tmp/chessbadger-browser/node_modules
+export CB_SCALE_FIXTURE=/tmp/chessbadger-qa/large.json
+npm test
+node tests/analysis-pages.cjs
+node tests/daily-pages.cjs
+```
+
+The analysis test intentionally interrupts a worker. The daily test uses
+two accounts plus one for the optional generated scale fixture. Use a fresh
+database when repeating to avoid the local claim rate limit.
+
+1. After preview approval, snapshot the separate preview database and verify
+   the Pages preview binding is `chessbadger-preview`. Run
+   `npx wrangler d1 migrations apply DB --env preview --remote` in numerical
+   order through 0095. Push the reviewed commit using
+   `git push origin HEAD:refs/heads/<preview-branch>` to a non-main Pages
+   preview branch. Confirm the build publishes `dist` and Functions. Repeat
+   synthetic account, recovery, analysis, mobile and public puzzle checks.
+2. After separate production approval, verify the production binding and
+   build variables. Take a recoverable database snapshot and record the last
+   good Pages deployment. Run `npx wrangler d1 migrations apply DB --remote`
+   and merge the reviewed revision into `main` for the Git-connected build.
+   Smoke-test sign-in, import, daily practice, recovery and public puzzles.
+3. For rollback restore the previous Pages deployment. Keep the additive
+   database schema and private data. Reconcile intervening writes before
+   considering recovery from a database snapshot.
 
 ## Learn more
 

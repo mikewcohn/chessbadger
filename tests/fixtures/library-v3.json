@@ -1,0 +1,194 @@
+{
+  "format": "ChessBadger-Mistake-Library",
+  "version": 3,
+  "created": 1796313600000,
+  "counts": {
+    "mistake_games": 2,
+    "player_mistakes": 2,
+    "library_preferences": 0,
+    "library_sets": 0,
+    "library_sessions": 1,
+    "library_encounters": 1,
+    "library_events": 1,
+    "mistake_practice_sessions": 0,
+    "mistake_practice_order": 0,
+    "attempts": 1,
+    "retired": 0
+  },
+  "data": {
+    "mistake_games": [
+      {
+        "id": "9325aeab-98c6-48bf-a2f6-87592517a627",
+        "identity": "game:8707cae234d8da01d18a4369cccbfd3e745633ac51c131c7c614e127c9c59c62",
+        "fingerprint": "8707cae234d8da01d18a4369cccbfd3e745633ac51c131c7c614e127c9c59c62",
+        "source_key": null,
+        "context_key": "36c7876d0113f2d93949277b6df94d7ce393b4130df945f595f7e4b144fd192c",
+        "standalone": 0,
+        "side": "b",
+        "played_date": "2026-11-01",
+        "metadata_json": "{\"date\":\"2026-11-01\",\"site\":\"Example\",\"sourceId\":\"\",\"link\":\"\",\"white\":\"Guest\",\"black\":\"ExamplePlayer\",\"whiteRating\":\"\",\"blackRating\":\"\",\"event\":\"Sample\",\"round\":\"?\",\"bot\":false,\"variant\":\"\",\"opening\":\"\",\"eco\":\"\",\"control\":\"\",\"reviewed\":true,\"result\":\"*\"}",
+        "pgn": "﻿[Event \"Sample\"]\r\n[Site \"Example\"]\r\n[Date \"2026.11.01\"]\r\n[Round \"?\"]\r\n[White \"Guest\"]\r\n[Black \"ExamplePlayer\"]\r\n[Result \"*\"]\r\n[GRVersion \"1\"]\r\n[GRSide \"Black\"]\r\n[GRDecisionB \"2 practice ? ? e7e5\"]\r\n[GRDecisionD \"4 log MT T2 b8c6\"]\r\n\r\n1. f3\r\n{[%tqu \"En\",\"Find the best move.\",\"Consider the center.\",\"Which pawn can advance two squares?\",\"e7e5\",\"Good. 1...e5. Engine evaluation: +0.00 from your side.\",10,\"d7d5\",\"Good. 1...d5. Engine evaluation: +0.00 from your side.\",10]}\r\n1... e5 2. g4 { [%clk 0:03:15] }\r\n{[%tqu \"En\",\"Find a better move.\",\"Look for mate in one.\",\"Which diagonal leads to e1?\",\"b8c6\",\"Try again.\",0,\"d8h4\",\"Good. 2...Qh4#. Engine evaluation: mate in 1 for you.\",10]}\r\n2... Nc6 ( 2... Qh4# ) *\r\n\r\n"
+      },
+      {
+        "id": "e0c3b691-40fd-4011-bc64-95fb0582670a",
+        "identity": "game:c83eee025e3292293713968c5ca27749c3f6041751c837354b1a7ebb5ceed94e",
+        "fingerprint": "c83eee025e3292293713968c5ca27749c3f6041751c837354b1a7ebb5ceed94e",
+        "source_key": null,
+        "context_key": "a6a4eed8b1c8c08a24fca39357593653bf93b882c95e56f18b263db58d3d968a",
+        "standalone": 0,
+        "side": "w",
+        "played_date": "2026-11-02",
+        "metadata_json": "{\"date\":\"2026-11-02\",\"site\":\"Example\",\"sourceId\":\"\",\"link\":\"\",\"white\":\"ExamplePlayer\",\"black\":\"Guest\",\"whiteRating\":\"\",\"blackRating\":\"\",\"event\":\"Sample\",\"round\":\"?\",\"bot\":false,\"variant\":\"\",\"opening\":\"\",\"eco\":\"\",\"control\":\"\",\"reviewed\":true,\"result\":\"*\"}",
+        "pgn": "[Event \"Sample\"]\r\n[Site \"Example\"]\r\n[Date \"2026.11.02\"]\r\n[Round \"?\"]\r\n[White \"ExamplePlayer\"]\r\n[Black \"Guest\"]\r\n[Result \"*\"]\r\n[GRVersion \"1\"]\r\n[GRSide \"White\"]\r\n[GRDecisionE \"5 log MT T2 b1c3\"]\r\n\r\n1. e4 f6 2. d4 g5 { A risky pawn move. }\r\n{[%tqu \"En\",\"Find a better move.\",\"Look for mate in one.\",\"Which diagonal leads to e8?\",\"b1c3\",\"Try again.\",0,\"d1h5\",\"Good. 3. Qh5#. Engine evaluation: mate in 1 for you.\",10]}\r\n3. Nc3 ( 3. Qh5# ) *\r\n"
+      }
+    ],
+    "player_mistakes": [
+      {
+        "id": "0f2c439c-c339-4682-b4f9-741bed3f320f",
+        "game_id": "e0c3b691-40fd-4011-bc64-95fb0582670a",
+        "source_game_id": "e0c3b691-40fd-4011-bc64-95fb0582670a",
+        "ply": 5,
+        "fen": "rnbqkbnr/ppppp2p/5p2/6p1/3PP3/8/PPP2PPP/RNBQKBNR w KQkq - 0 3",
+        "played": "b1c3",
+        "played_san": "Nc3",
+        "prompt": "Find a better move.",
+        "hints_json": "[\"Look for mate in one.\",\"Which diagonal leads to e8?\"]",
+        "answers_json": "[{\"uci\":\"b1c3\",\"san\":\"Nc3\",\"feedback\":\"Try again.\",\"points\":0,\"line\":[\"Nc3\"]},{\"uci\":\"d1h5\",\"san\":\"Qh5#\",\"feedback\":\"Good. 3. Qh5#. Engine evaluation: mate in 1 for you.\",\"points\":10,\"line\":[\"Qh5#\"]}]",
+        "mistake_type": "MT",
+        "thinking_error": "T2",
+        "notes": "",
+        "revision": 0,
+        "due": null,
+        "streak": 0,
+        "rule": 0,
+        "retired": 0,
+        "schedule_revision": 0
+      },
+      {
+        "id": "7fb6c3b5-f3e2-4097-97c5-8c5409c4c3d8",
+        "game_id": "9325aeab-98c6-48bf-a2f6-87592517a627",
+        "source_game_id": "9325aeab-98c6-48bf-a2f6-87592517a627",
+        "ply": 4,
+        "fen": "rnbqkbnr/pppp1ppp/8/4p3/6P1/5P2/PPPPP2P/RNBQKBNR b KQkq - 0 2",
+        "played": "b8c6",
+        "played_san": "Nc6",
+        "prompt": "Find a better move.",
+        "hints_json": "[\"Look for mate in one.\",\"Which diagonal leads to e1?\"]",
+        "answers_json": "[{\"uci\":\"b8c6\",\"san\":\"Nc6\",\"feedback\":\"Try again.\",\"points\":0,\"line\":[\"Nc6\"]},{\"uci\":\"d8h4\",\"san\":\"Qh4#\",\"feedback\":\"Good. 2...Qh4#. Engine evaluation: mate in 1 for you.\",\"points\":10,\"line\":[\"Qh4#\"]}]",
+        "mistake_type": "MT",
+        "thinking_error": "T2",
+        "notes": "",
+        "revision": 0,
+        "due": "2026-12-04",
+        "streak": 0,
+        "rule": 1,
+        "retired": 0,
+        "schedule_revision": 1
+      }
+    ],
+    "library_preferences": [],
+    "library_sets": [],
+    "library_sessions": [
+      {
+        "id": "be43ef9f-5bcf-44bb-9c03-a1cc2fccff5e",
+        "mode": "review",
+        "started": 1796313600000,
+        "expires": 1796342400000,
+        "ended": 1796313600000
+      }
+    ],
+    "library_encounters": [
+      {
+        "id": "f80a2467-17f4-4e6c-8669-1369722a80c0",
+        "session_id": "be43ef9f-5bcf-44bb-9c03-a1cc2fccff5e",
+        "mistake_id": "7fb6c3b5-f3e2-4097-97c5-8c5409c4c3d8",
+        "number": 1,
+        "started": 1796313600000,
+        "activity": 1796313600000,
+        "day": "2026-12-03",
+        "context": "{\"fen\":\"rnbqkbnr/pppp1ppp/8/4p3/6P1/5P2/PPPPP2P/RNBQKBNR b KQkq - 0 2\",\"type\":\"MT\",\"thinking\":\"T2\",\"answers\":[{\"uci\":\"b8c6\",\"san\":\"Nc6\",\"feedback\":\"Try again.\",\"points\":0,\"line\":[\"Nc6\"]},{\"uci\":\"d8h4\",\"san\":\"Qh4#\",\"feedback\":\"Good. 2...Qh4#. Engine evaluation: mate in 1 for you.\",\"points\":10,\"line\":[\"Qh4#\"]}],\"hints\":[\"Look for mate in one.\",\"Which diagonal leads to e1?\"]}",
+        "outcome": "",
+        "hints": 0,
+        "wrong": 1,
+        "elapsed": null,
+        "schedule": "{\"before\":{\"due\":null,\"streak\":0,\"rule\":0},\"after\":{\"rule\":1,\"days\":1,\"due\":\"2026-12-04\",\"streak\":0}}"
+      }
+    ],
+    "library_events": [
+      {
+        "id": "87fa7e13-10b9-4880-81d0-bf83bc90040e",
+        "encounter_id": "f80a2467-17f4-4e6c-8669-1369722a80c0",
+        "seq": 1,
+        "at": 1796313600000,
+        "kind": "move",
+        "data": "{\"elapsed\":0,\"uci\":\"b8c6\",\"san\":\"Nc6\",\"correct\":false}"
+      }
+    ],
+    "mistake_practice_sessions": [],
+    "mistake_practice_order": []
+  },
+  "analysis": [
+    {
+      "version": 3,
+      "index": 0,
+      "settings": {
+        "paused": 0,
+        "pause_old": 0,
+        "coverage": "unknown"
+      },
+      "games": [
+        {
+          "id": "9325aeab-98c6-48bf-a2f6-87592517a627",
+          "side": "b",
+          "coverage": "unknown",
+          "exclusion": "",
+          "backfill": 0,
+          "updated": 1798653761,
+          "startFen": null,
+          "sourceSide": null,
+          "moves": [],
+          "timing": null,
+          "run": null,
+          "draft": [],
+          "profile": {
+            "id": "sf19-lite-50k-1",
+            "engine": "Stockfish 19 Lite WASM",
+            "asset": "stockfish@19.0.1 lite-single",
+            "threads": 1,
+            "hashMB": 16,
+            "nodes": 50000,
+            "method": "startpos history / searchmoves / reset each search"
+          }
+        },
+        {
+          "id": "e0c3b691-40fd-4011-bc64-95fb0582670a",
+          "side": "w",
+          "coverage": "unknown",
+          "exclusion": "",
+          "backfill": 0,
+          "updated": 1798653761,
+          "startFen": null,
+          "sourceSide": null,
+          "moves": [],
+          "timing": null,
+          "run": null,
+          "draft": [],
+          "profile": {
+            "id": "sf19-lite-50k-1",
+            "engine": "Stockfish 19 Lite WASM",
+            "asset": "stockfish@19.0.1 lite-single",
+            "threads": 1,
+            "hashMB": 16,
+            "nodes": 50000,
+            "method": "startpos history / searchmoves / reset each search"
+          }
+        }
+      ],
+      "last": true,
+      "count": 2,
+      "moves": 0,
+      "checksum": "eefc8b9584db831affefb8cef3074f37e2250109086991c0c32a6cccb3c13e4a"
+    }
+  ],
+  "checksum": "02f7f10f40844cec1fa9c667558b30ef2183020b0a76f66fa4de9a5d134ffb26"
+}

@@ -12,13 +12,14 @@ export type ImportReport = {
 }
 export type PracticeMove = { uci: string; san: string; color: Color; moveNumber: number }
 export type PracticeView = {
+ mode:import('./reviewSchedule').Mode
   session: string; revision: number; number: number; total: number; fen: string; color: Color
   nextHint: number | null; visibleHints: { number: number; text: string }[]; outcome: '' | 'solved' | 'revealed'; tried: boolean; feedback: string
   move?: PracticeMove
   detail?: Detail
 }
 export type PracticeSummary = { total: number; firstTry: number; hints: number; reveals: number; solved: number }
-export type PracticeResult = PracticeView | { summary: PracticeSummary }
+export type PracticeResult = PracticeView | { summary: PracticeSummary; breakdown?:{wrong:number;assisted:number;retries:number;elapsed:number|null;unfinished:number} }
 
 export const accountChangeKey = 'chessbadger:account-changed'
 export function announceAccountChange() {

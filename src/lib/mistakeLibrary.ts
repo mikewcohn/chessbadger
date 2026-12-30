@@ -51,6 +51,9 @@ export type Choice = {
 export type GameChoice = { index: number; side: Color; keepExisting?: boolean; rows: Choice[] }
 export type Filters = {
   search: string; opponent: string; type: string[]; thinking: string[]; color: Color[]
+  period?:'any'|'last'|'this'|'custom'
+  status?:string[]; levels?:string[]; failed?:'ever'|'last'|''; minimum?:number
+  practicedFrom?:string; practicedTo?:string; never?:boolean; inactive?:number
   from: string; to: string; unknown: 'include' | 'only' | 'exclude'
 }
 export const emptyFilters: Filters = { search: '', opponent: '', type: [], thinking: [], color: [], from: '', to: '', unknown: 'include' }
@@ -80,6 +83,7 @@ export const moveLabel = (position: Pick<Position, 'color' | 'moveNumber'>) =>
   `${position.moveNumber}${position.color === 'w' ? '.' : '…'} ${colors[position.color]}`
 
 export type Entry = {
+  due:string|null;streak:number;rule:number;retired:number;scheduleRevision:number
   id: string; date: string | null; opponent: string; color: Color; ply: number; moveNumber: number
   type: string; thinking: string; notes: string; revision: number
 }

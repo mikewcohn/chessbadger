@@ -110,6 +110,7 @@ export async function planAnalysisRestore(
   owner: string,
   chunks: AsyncIterable<Chunk> | Iterable<Chunk> | undefined,
   ids: Map<string, string>,
+  staged?: Map<string, { pgn: string; standalone: number }>,
 ) {
   const statements: D1Statement[] = []
   const counts = { complete: 0, partial: 0, moves: 0, outdated: 0, stale: 0 }
@@ -148,7 +149,7 @@ export async function planAnalysisRestore(
           Number.isSafeInteger(g.updated),
       )
       seen.add(id)
-      const target = await db
+      const target = staged?.get(id) ?? await db
         .prepare('SELECT pgn,standalone FROM mistake_games WHERE player_id=? AND id=?')
         .bind(owner, id)
         .first<{ pgn: string; standalone: number }>()

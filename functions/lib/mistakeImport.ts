@@ -25,7 +25,7 @@ const key = async (value: unknown) => {
 const normalize = (value: string) => value.normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase()
 const known = (value: string) => Boolean(value.trim() && value.trim() !== '?')
 
-const gameIdentity = async (game: ReviewGame) => {
+export const gameIdentity = async (game: ReviewGame) => {
   const { metadata: m, standalone, positions } = game
   let host = normalize(m.site)
   let link = m.link.trim()

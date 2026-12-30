@@ -1,7 +1,7 @@
 import { exportAnalysis, planAnalysisRestore } from '../functions/lib/analysisBackup.ts'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import { test } from 'node:test'
 import { Chess } from 'chess.js'
@@ -20,7 +20,7 @@ const normalChoices = [choice(0, 'b', selected(4)), choice(1, 'w', selected(5))]
 function database(t) {
   const sqlite = new DatabaseSync(':memory:')
   t.after(() => sqlite.close())
-  for (const name of ['0001_d1_schema', '0004_players', '0027_add_practice_sessions', '0093_add_private_mistake_library', '0094_game_analysis']) {
+  for (const name of ['0001_d1_schema', '0004_players', '0027_add_practice_sessions', '0093_add_private_mistake_library', '0094_game_analysis', '0095_daily_practice']) {
     sqlite.exec(readFileSync(new URL(`../migrations/${name}.sql`, import.meta.url), 'utf8'))
   }
   for (const token of ['one', 'two']) {
@@ -197,6 +197,12 @@ test('standalone fragments can share source ID and enrich to verified full conte
   const fragments = [{ name: '-mistakes.pgn', pgn: fragment(firstFen, 'e7e5', 'd7d5', '1...d5') + '\n' + fragment(secondFen, 'b8c6', 'd8h4', '2...Qh4#') }]
   const result = await call('import', { files: fragments, selection: [choice(0, 'b', selected(2)), choice(1, 'b', selected(4))] })
   assert.equal(result.body.positionsSaved, 2)
+  const saved=await exportFile(call)
+  const stage=await upload(call,saved)
+  const plan=await call('backup',{op:'preview',...stage},'two')
+  assert.equal(plan.status,200,JSON.stringify(plan.body))
+  assert.equal((await call('backup',{op:'commit',...stage,ticket:plan.body.ticket},'two')).status,200)
+  assert.deepEqual((await exportFile(call,'two')).data,saved.data)
   const before = (await list()).entries
   const importFull = await call('import', { files: [{ name: 'full.pgn', pgn: full }], selection: [choice(0, 'b', selected(4))] })
   assert.equal(importFull.body.gamesFailed, 0)
@@ -290,7 +296,7 @@ test('revealing after a missed attempt keeps that move on the board for analysis
 
 test('private preview, reads, mutations and practice use the signed-in owner only', async (t) => {
   const { call, list, env } = database(t)
-  for (const action of ['preview', 'import', 'list', 'detail', 'edit', 'delete', 'start', 'practice']) {
+  for (const action of ['preview', 'import', 'list', 'detail', 'edit', 'delete', 'start', 'practice','tools','backup']) {
     assert.equal((await call(action, {}, '')).status, 401)
   }
   assert.equal((await call('preview', { files }, 'one', { origin: 'https://other.example' })).status, 403)
@@ -302,7 +308,8 @@ test('private preview, reads, mutations and practice use the signed-in owner onl
   for (const action of ['detail', 'edit', 'delete']) assert.equal((await call(action, item, 'two')).status, 404)
   assert.equal((await call('start', { filters: emptyFilters, limit: null, playerId: 'one' }, 'two')).body.summary.total, 0)
   assert.equal((await call('import', { files, selection: normalChoices }, 'two')).body.positionsSaved, 2)
-  assert.equal((await call('delete', { id: item.id })).status, 200)
+  assert.equal((await call('delete', { id: item.id })).status, 400)
+  assert.equal((await call('delete', { id: item.id, confirm:true })).status, 200)
   assert.equal((await list()).total, 1)
   assert.equal((await list({}, 'two')).total, 2)
   const progress = await getPublicProgress({ env, params: { handle: 'one' }, request: new Request('https://chessbadger.com/api/players/one/progress') })
@@ -533,4 +540,259 @@ test('manual edits and compatible duplicates preserve the engine run and the ori
   assert.equal((await analysis(call, 'status')).body.summary.games, 1)
   await submit(call, job)
   assert.equal((await analysis(call, 'status')).body.summary.games, 2)
+})
+
+import { localDay, schedule, mastery } from '../src/lib/reviewSchedule.ts'
+test('calendar intervals and mastery cross DST and midnight', () => {
+  const day = localDay('America/Denver', Date.parse('2026-03-08T06:59Z'))
+  assert.equal(day, '2026-03-07')
+  assert.equal(localDay('America/Denver', Date.parse('2026-03-08T07:00Z')), '2026-03-08')
+  assert.deepEqual(
+    [0, 1, 2, 3, 4].map((n) => schedule(day, n, false, 0).days),
+    [7, 21, 60, 120, 120],
+  )
+  assert.deepEqual(
+    [1, 2].map((n) => schedule(day, 3, false, n).days),
+    [4, 2],
+  )
+  assert.deepEqual(schedule('2026-12-31', 4, true, 2), { days: 1, rule: 1, due: '2027-01-01', streak: 0 })
+  assert.equal(mastery(1, 4), 'Mastered')
+})
+async function upload(call, file, token = 'two') {
+  const id = crypto.randomUUID(),
+    chunks = JSON.stringify(file).match(/[\s\S]{1,200000}/gu)
+  for (const [part, value] of chunks.entries())
+    assert.equal((await call('backup', { op: 'part', id, part, value }, token)).status, 200)
+  return { id, parts: chunks.length }
+}
+const exportFile = async (call, token = 'one') => (await call('backup', { op: 'export' }, token)).body.file
+test('daily miss, retry, timing, recovery, merge, replace and rollback', async (t) => {
+  const { call, list, sqlite } = database(t)
+  await call('import', { files, selection: normalChoices })
+  const today = await call('tools', { op: 'today', value: 'America/Denver' })
+  assert.equal(today.body.fresh, 2)
+  const [item] = (await list({ color: ['w'] })).entries
+  await call('tools', { op: 'retire', id: item.id, revision: 0 })
+  const v = (await call('start', { mode: 'daily', limit: 10 })).body
+  assert.equal(v.total, 1)
+  const act = (view, step, uci, token) =>
+    call('practice', { session: view.session, revision: view.revision, number: 1, step, uci, elapsed: 700 }, token)
+  const hint = (await act(v, 'hint')).body
+  const miss = (await act(hint, 'move', 'b8c6')).body
+  await act(hint, 'move', 'b8c6')
+  const retry = (await act(miss, 'retry')).body
+  const pos = (await list({ failed: 'last' })).entries[0]
+  assert.equal(pos.scheduleRevision, 1)
+  const file = await exportFile(call)
+  assert.equal(file.counts.attempts, 1)
+  const input = await upload(call, file)
+  const backup = (op, extra = {}, token = 'two') => call('backup', { op, ...input, ...extra }, token)
+  assert.equal((await backup('preview', {}, 'one')).status, 400)
+  const preview = await backup('preview')
+  assert.equal(preview.status, 200, JSON.stringify(preview.body))
+  const commit = await backup('commit', { ticket: preview.body.ticket })
+  assert.equal(commit.status, 200, JSON.stringify(commit.body))
+  assert.deepEqual((await exportFile(call, 'two')).data, file.data)
+  const solved = (await act(retry, 'move', 'd8h4', 'two')).body
+  assert.equal(solved.detail.due, pos.due)
+  assert.equal(solved.detail.scheduleRevision, 1)
+  assert.equal((await act(solved, 'next', undefined, 'two')).body.breakdown.retries, 1)
+  assert.equal((await exportFile(call)).counts.attempts, 1)
+  await call('edit', { ...pos, notes: '♞ café' }, 'two')
+  Object.assign(input, await upload(call, file))
+  const merge = (await backup('preview')).body
+  assert.ok(merge.conflicts)
+  assert.equal((await backup('commit', { ticket: merge.ticket })).status, 200)
+  const newer = await exportFile(call, 'two')
+  assert.equal(newer.counts.attempts, 2)
+  assert.equal((await list({}, 'two')).entries[0].notes, '♞ café')
+  Object.assign(input, await upload(call, file))
+  const replace = { replace: true, ack: true, confirm: 'REPLACE' }
+  const p = (await backup('preview', replace)).body
+  assert.equal((await backup('commit', { ...replace, ticket: p.ticket })).status, 400)
+  replace.safety = (await backup('export', { ticket: p.ticket })).body.safety
+  sqlite.exec("CREATE TRIGGER interrupt BEFORE INSERT ON library_events BEGIN SELECT RAISE(ABORT,'fail'); END;")
+  assert.equal((await backup('commit', { ...replace, ticket: p.ticket })).status, 400)
+  assert.deepEqual((await exportFile(call, 'two')).data, newer.data)
+  sqlite.exec('DROP TRIGGER interrupt')
+  const safety = (await backup('export', { ticket: p.ticket })).body
+  replace.safety = safety.safety
+  assert.equal((await backup('commit', { ...replace, ticket: p.ticket })).status, 200)
+  assert.deepEqual((await exportFile(call, 'two')).data, file.data)
+  Object.assign(input, await upload(call, safety.file))
+  const undo = (await backup('preview', replace)).body
+  replace.safety = (await backup('export', { ticket: undo.ticket })).body.safety
+  assert.equal((await backup('commit', { ...replace, ticket: undo.ticket })).status, 200)
+  assert.deepEqual((await exportFile(call, 'two')).data, newer.data)
+  assert.deepEqual((await exportFile(call)).data, file.data)
+})
+
+test('large portable library includes relative sets, later pages, zero-position games and all attempts', async (t) => {
+  const { call, sqlite, list } = database(t)
+  t.mock.method(Date, 'now', () => Date.parse('2026-12-03T16:00Z'))
+  await call('tools', { op: 'today', value: 'America/Denver' })
+  const filters = { ...emptyFilters, color: ['b'], thinking: ['T2'], period: 'last', failed: 'ever' }
+  const turns = Array.from({ length: 24 }, (_, i) => i + 1 + '. ' + (i % 2 ? 'Ng1 Ng8' : 'Nf3 Nf6')).join(' ')
+  const rows = Array.from({ length: 24 }, (_, i) => ({ ...selected(2 * i + 2), answer: i % 2 ? 'f6g8' : 'g8f6' }))
+  const pgn = '[White "Across pages"]\n[Date "2026.11.21"]\n\n' + turns + ' *'
+  assert.equal(
+    (await call('import', { files: [{ name: 'p.pgn', pgn }], selection: [choice(0, 'b', ...rows)] })).body
+      .positionsSaved,
+    24,
+  )
+  const item = (await list({}, 'one', 2)).entries[0]
+  await call('edit', { ...item, notes: '♞ 🧩 café' })
+  await call('tools', { op: 'set', name: 'Black T2', value: { filters, limit: 5, review: false } })
+  for (let i = 0; i < 8; i++) {
+    const padded =
+      '[White "Game ' + i + '"]\n[GRVersion "1"]\n[GRSide "White"]\n\n1. e4 {' + 'x'.repeat(210000) + '} *'
+    const r = await call('import', { files: [{ name: 'empty.pgn', pgn: padded }], selection: [choice(0, 'w')] })
+    assert.equal(r.body.gamesSaved, 1, JSON.stringify(r.body))
+  }
+  const v = (await call('start', { filters: { ...emptyFilters, search: 'café' }, limit: 1 })).body
+  assert.equal(v.total, 1)
+  const encounter = sqlite.prepare('SELECT id FROM library_encounters').get().id
+  const stmt = sqlite.prepare("INSERT INTO library_events VALUES('one',?,?,?,?,?,?)")
+  for (let i = 1; i <= 1001; i++) {
+    const uci = 'e7e5'
+    stmt.run(
+      crypto.randomUUID(),
+      encounter,
+      2 * i - 1,
+      Date.now(),
+      'move',
+      JSON.stringify({ uci, san: 'e5', correct: false, elapsed: 2 }),
+    )
+    stmt.run(crypto.randomUUID(), encounter, 2 * i, Date.now(), 'retry', '{"elapsed":0}')
+  }
+  sqlite.exec(
+    "UPDATE library_encounters SET wrong=1001,elapsed=2002; UPDATE mistake_practice_sessions SET revision=2002,state_json=json_set(state_json,'$.current.tried',json('true'),'$.current.wrong',1001,'$.wrong',1001,'$.elapsed',2002)",
+  )
+  assert.equal((await list(filters)).entries[0].id, item.id)
+  const file = await exportFile(call)
+  assert.ok(Buffer.byteLength(JSON.stringify(file)) > 1600000)
+  if (process.env.CB_SCALE_FIXTURE) writeFileSync(process.env.CB_SCALE_FIXTURE, JSON.stringify(file))
+  assert.equal(file.counts.attempts, 1001)
+  assert.equal(file.counts.mistake_games, 9)
+  for (let n = 0; n < 2; n++) {
+    const parts = await upload(call, file)
+    const p = await call('backup', { op: 'preview', ...parts }, 'two')
+    assert.equal(p.status, 200, JSON.stringify(p.body))
+    assert.equal((await call('backup', { op: 'commit', ...parts, ticket: p.body.ticket }, 'two')).status, 200)
+    assert.deepEqual((await exportFile(call, 'two')).data, file.data)
+  }
+  assert.equal((await list(filters, 'two')).total, 1)
+  t.mock.method(Date, 'now', () => Date.parse('2027-01-01T16:00Z'))
+  assert.equal((await list(filters, 'two')).total, 0)
+  assert.equal((await call('practice', { step: 'resume' }, 'two')).status, 404)
+  assert.equal((await exportFile(call, 'two')).counts.attempts, 1001)
+})
+
+test('validation rejects corruption, broken references, expired staging and stale confirmations', async (t) => {
+  const { call, sqlite } = database(t)
+  await call('import', { files, selection: normalChoices })
+  const original = await exportFile(call)
+  const corrupt = structuredClone(original)
+  corrupt.data.player_mistakes[0].game_id = crypto.randomUUID()
+  for (const file of [{ ...original, version: 4 }, { ...original, checksum: 'bad' }, corrupt]) {
+    if (file === corrupt) {
+      const { checksum, ...payload } = file
+      file.checksum = createHash('sha256').update(JSON.stringify(payload)).digest('hex')
+    }
+    const parts = await upload(call, file)
+    assert.equal((await call('backup', { op: 'preview', ...parts }, 'two')).status, 400)
+    await call('backup', { op: 'cancel', ...parts }, 'two')
+    assert.equal((await call('backup', { op: 'preview', ...parts }, 'two')).status, 400)
+  }
+  const stage = await upload(call, original)
+  const preview = await call('backup', { op: 'preview', ...stage }, 'two')
+  await call('tools', { op: 'zone', value: 'UTC' }, 'two')
+  assert.equal((await call('backup', { op: 'commit', ...stage, ticket: preview.body.ticket }, 'two')).status, 400)
+  sqlite.exec('UPDATE library_uploads SET expires=0')
+  assert.equal((await call('backup', { op: 'preview', ...stage }, 'two')).status, 400)
+  assert.equal((await exportFile(call, 'two')).counts.mistake_games, 0)
+  assert.deepEqual((await exportFile(call)).data, original.data)
+})
+
+test('queue priority, manual override, hint-only end, practice only, retirement and stale revisions', async (t) => {
+  const { call, list, sqlite } = database(t)
+  t.mock.method(Date, 'now', () => Date.parse('2026-12-31T16:00Z'))
+  await call('import', { files, selection: [choice(0, 'b', selected(2), selected(4)), normalChoices[1]] })
+  sqlite.exec(
+    "UPDATE player_mistakes SET rule=1,due=CASE ply WHEN 2 THEN '2026-12-30' ELSE '2026-12-31' END WHERE ply<>5",
+  )
+  const q = (await call('tools', { op: 'today', value: 'UTC' })).body
+  assert.deepEqual([q.overdue, q.today, q.fresh], [1, 1, 1])
+  let v = (await call('start', { mode: 'daily', limit: 1 })).body
+  assert.ok(v.fen.endsWith(' 1'))
+  const action = (v, step, uci) =>
+    call('practice', { session: v.session, number: v.number, revision: v.revision, step, uci, elapsed: 321 })
+  assert.equal((await action(v, 'move', 'a1a8')).status, 400)
+  v = (await action(v, 'hint')).body
+  await action(v, 'end')
+  const m = (await list({ status: ['Overdue'] })).entries[0]
+  assert.equal(m.scheduleRevision, 0)
+  const history = (await call('tools', { op: 'history', id: m.id })).body
+  assert.equal(history.rows[0].elapsed, 642)
+  assert.equal(history.scored, 0)
+  await call('tools', { op: 'date', value: '2027-02-01', id: m.id, revision: 0 })
+  assert.equal((await list({ status: ['Due now'] })).total, 2)
+  const filters = { ...emptyFilters, status: ['Scheduled later'] }
+  v = (await call('start', { filters, limit: null })).body
+  v = (await action(v, 'reveal')).body
+  assert.equal(v.detail.due, '2027-02-01')
+  await action(v, 'next')
+  v = (await call('start', { mode: 'review', filters, limit: null })).body
+  const results = await Promise.all([action(v, 'move', 'd7d5'), action(v, 'reveal')])
+  assert.equal(new Set(results.filter((r) => r.status === 200).map((r) => r.body.outcome)).size, 1)
+  assert.equal(
+    sqlite
+      .prepare(
+        'SELECT count(*) n FROM library_events a JOIN library_encounters e ON e.id=a.encounter_id WHERE session_id=?',
+      )
+      .get(v.session).n,
+    1,
+  )
+  assert.equal((await list({ status: ['Scheduled later'] })).entries[0].scheduleRevision, 2)
+  await call('tools', { op: 'retire', id: m.id, revision: 2 })
+  assert.equal((await list()).total, 2)
+  await call('tools', { op: 'activate', id: m.id, revision: 3 })
+  assert.equal((await list({ status: ['Due now'] })).total, 3)
+})
+
+test('portable example, two independent continuations and repeat merge', async (t) => {
+  const { call } = database(t)
+  const load = async (file, owner) => {
+    const stage = await upload(call, file, owner)
+    const plan = await call('backup', { op: 'preview', ...stage }, owner)
+    assert.equal(plan.status, 200, JSON.stringify(plan.body))
+    const result = await call('backup', { op: 'commit', ...stage, ticket: plan.body.ticket }, owner)
+    assert.equal(result.status, 200, JSON.stringify(result.body))
+  }
+  await call('import', { files, selection: normalChoices })
+  const start = (await call('start', { mode: 'review', filters: { ...emptyFilters, color: ['b'] }, limit: 1 }))
+    .body
+  const site = await exportFile(call)
+  await load(site, 'two')
+  for (const [token, uci] of [
+    ['one', 'b8c6'],
+    ['two', 'd8h4'],
+  ]) {
+    const progress = await call(
+      'practice',
+      { step: 'move', session: start.session, revision: 0, number: 1, uci },
+      token,
+    )
+    await call('practice', { step: 'end', session: start.session, revision: progress.body.revision }, token)
+  }
+  const example = await exportFile(call)
+  const fixture = JSON.parse(readFileSync(new URL('./fixtures/library-v3.json', import.meta.url), 'utf8'))
+  const preview = await call('backup', { op: 'preview', ...(await upload(call, fixture)) }, 'two')
+  assert.equal(preview.status, 200)
+  await load(example, 'two')
+  await load(example, 'two')
+  const merged = await exportFile(call, 'two')
+  assert.equal(merged.counts.attempts, 2)
+  assert.equal(merged.counts.library_encounters, 2)
+  assert.equal(merged.data.player_mistakes.find((m) => m.rule).streak, 1)
 })

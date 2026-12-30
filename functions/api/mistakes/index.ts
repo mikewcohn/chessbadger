@@ -1,13 +1,23 @@
+import { backupAction } from '../../lib/libraryBackup.ts'
 import { analysisAction } from '../../lib/gameAnalysis.ts'
 import { currentPlayer } from '../../lib/players.ts'
 import type { FunctionContext } from '../../lib/practice.ts'
 import { commitImport, LibraryError, previewImport, readFiles } from '../../lib/mistakeImport.ts'
-import { deleteEntry, editEntry, getEntry, listEntries, practiceAction, startPractice } from '../../lib/mistakeLibrary.ts'
+import {
+  practiceTools,
+  deleteEntry,
+  editEntry,
+  getEntry,
+  listEntries,
+  practiceAction,
+  startPractice,
+} from '../../lib/mistakeLibrary.ts'
 
-const privateJson = (value: unknown, status = 200) => Response.json(value, {
-  status,
-  headers: { 'cache-control': 'private, no-store', vary: 'Cookie', 'x-content-type-options': 'nosniff' },
-})
+const privateJson = (value: unknown, status = 200) =>
+  Response.json(value, {
+    status,
+    headers: { 'cache-control': 'private, no-store', vary: 'Cookie', 'x-content-type-options': 'nosniff' },
+  })
 
 async function boundedJson(request: Request) {
   const limit = 1_600_000
@@ -32,7 +42,9 @@ async function boundedJson(request: Request) {
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed as Record<string, unknown>
   } catch (error) {
     if (error instanceof LibraryError) throw error
-  } finally { reader.releaseLock() }
+  } finally {
+    reader.releaseLock()
+  }
   throw new LibraryError('Invalid JSON request.')
 }
 
@@ -45,8 +57,12 @@ export const onRequestGet = () => {
 export const onRequestPost = async ({ request, env }: FunctionContext) => {
   const origin = request.headers.get('origin')
   const mediaType = request.headers.get('content-type')?.split(';')[0].trim().toLowerCase()
-  if (origin && origin !== new URL(request.url).origin || request.headers.get('sec-fetch-site') === 'cross-site'
-    || mediaType !== 'application/json') return privateJson({ error: 'Use a same-origin JSON request.' }, 403)
+  if (
+    (origin && origin !== new URL(request.url).origin) ||
+    request.headers.get('sec-fetch-site') === 'cross-site' ||
+    mediaType !== 'application/json'
+  )
+    return privateJson({ error: 'Use a same-origin JSON request.' }, 403)
   const player = await currentPlayer(env, request)
   if (!player) return privateJson({ error: 'Sign in to use your Mistake Library.' }, 401)
   const account = request.headers.get('x-chessbadger-account')
@@ -54,11 +70,25 @@ export const onRequestPost = async ({ request, env }: FunctionContext) => {
   const db = env.DB
   try {
     const input = await boundedJson(request)
+    if (input.generation !== undefined) {
+      const current = await db
+        .prepare('SELECT generation FROM library_versions WHERE player_id=?')
+        .bind(player.id)
+        .first<{ generation: number }>()
+      if (input.generation !== (current?.generation ?? 0))
+        return privateJson({ error: 'Library restored. Reload this page before continuing.' }, 409)
+    }
     switch (input.action) {
-      case 'analysis': return privateJson(await analysisAction(db, player.id, input))
-      case 'preview': return privateJson({ games: await previewImport(db, player.id, readFiles(input.files)) })
-      case 'import': return privateJson(await commitImport(db, player.id, readFiles(input.files), input.selection))
-      case 'list': return privateJson(await listEntries(db, player.id, input.filters, input.page))
+      case 'backup':
+        return privateJson(await backupAction(db, player.id, input))
+      case 'analysis':
+        return privateJson(await analysisAction(db, player.id, input))
+      case 'preview':
+        return privateJson({ games: await previewImport(db, player.id, readFiles(input.files)) })
+      case 'import':
+        return privateJson(await commitImport(db, player.id, readFiles(input.files), input.selection))
+      case 'list':
+        return privateJson(await listEntries(db, player.id, input.filters, input.page))
       case 'detail': {
         const detail = await getEntry(db, player.id, input.id)
         return detail ? privateJson({ detail }) : privateJson({ error: 'Mistake not found.' }, 404)
@@ -66,17 +96,24 @@ export const onRequestPost = async ({ request, env }: FunctionContext) => {
       case 'edit': {
         const result = await editEntry(db, player.id, input)
         if (result === 'missing') return privateJson({ error: 'Mistake not found.' }, 404)
-        if (result === 'changed') return privateJson({ error: 'The mistake changed. Reopen it before saving.' }, 409)
+        if (result === 'changed')
+          return privateJson({ error: 'The mistake changed. Reopen it before saving.' }, 409)
         return privateJson(result)
       }
-      case 'delete': return await deleteEntry(db, player.id, input.id)
-        ? privateJson({ deleted: true }) : privateJson({ error: 'Mistake not found.' }, 404)
-      case 'start': return privateJson(await startPractice(db, player.id, input.filters, input.limit))
+      case 'delete':
+        return (await deleteEntry(db, player.id, input.id, input.confirm === true))
+          ? privateJson({ deleted: true })
+          : privateJson({ error: 'Mistake not found.' }, 404)
+      case 'tools':
+        return privateJson(await practiceTools(db, player.id, input))
+      case 'start':
+        return privateJson(await startPractice(db, player.id, input.filters, input.limit, input))
       case 'practice': {
         const view = await practiceAction(db, player.id, input)
         return view ? privateJson(view) : privateJson({ error: 'Practice session expired or was replaced.' }, 404)
       }
-      default: return privateJson({ error: 'Unknown library action.' }, 400)
+      default:
+        return privateJson({ error: 'Unknown library action.' }, 400)
     }
   } catch (error) {
     if (error instanceof LibraryError) return privateJson({ error: error.message }, 400)

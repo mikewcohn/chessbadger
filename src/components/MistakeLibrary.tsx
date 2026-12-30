@@ -1,18 +1,43 @@
 import GameAnalysis from './GameAnalysis'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { accountChangeKey, errorMessage, type ImportReport, type LibraryRequest, type PracticeResult } from '../lib/mistakeClient'
 import {
-  emptyFilters, mistakeTypes, moveLabel, pageSize, thinkingErrors, type Detail, type Entry, type Filters,
+  accountChangeKey,
+  errorMessage,
+  type ImportReport,
+  type LibraryRequest,
+  type PracticeResult,
+} from '../lib/mistakeClient'
+import {
+  emptyFilters,
+  mistakeTypes,
+  moveLabel,
+  pageSize,
+  thinkingErrors,
+  type Detail,
+  type Entry,
+  type Filters,
 } from '../lib/mistakeLibrary'
 import { caption, field, LabelSelect, LibraryButton, LibraryFilters, panel } from './MistakeControls'
 import MistakeImport from './MistakeImport'
-import MistakePractice, { MistakeAnalysis, SessionSummary, SolutionDetails, SourceGame } from './MistakePractice'
+import PracticeHistory, { seconds } from './PracticeHistory'
+import { DailyPractice, Sets, TimedPractice, type Today } from './DailyPractice'
+import { MistakeAnalysis, SessionSummary, SolutionDetails, SourceGame } from './MistakePractice'
 
 type Player = { handle: string; slug: string }
 type List = { entries: Entry[]; total: number; page: number; activePractice: boolean }
 
-function MistakeDetail({ detail, close, request, changed }: {
-  detail: Detail; close: () => void; request: LibraryRequest; changed: () => void
+function MistakeDetail({
+  day,
+  detail,
+  close,
+  request,
+  changed,
+}: {
+  day: string
+  detail: Detail
+  close: () => void
+  request: LibraryRequest
+  changed: () => void
 }) {
   const [type, setType] = useState(detail.type)
   const [thinking, setThinking] = useState(detail.thinking)
@@ -24,52 +49,118 @@ function MistakeDetail({ detail, close, request, changed }: {
     setWorking(true)
     setError('')
     try {
-      await request({ action, id: detail.id, type, thinking, notes, revision: detail.revision })
+      await request({
+        action,
+        confirm: confirmDelete,
+        id: detail.id,
+        type,
+        thinking,
+        notes,
+        revision: detail.revision,
+      })
       changed()
-    } catch (caught) { setError(errorMessage(caught)); setWorking(false) }
+    } catch (caught) {
+      setError(errorMessage(caught))
+      setWorking(false)
+    }
   }
-  return <section className={`${panel} space-y-4`}>
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <h2 className="text-xl font-bold">{moveLabel(detail)} · {detail.opponent || 'Unknown opponent'}</h2>
-      <LibraryButton onClick={close}>Back to library</LibraryButton>
-    </div>
-    <p className="text-sm">{detail.date ?? 'Unknown date'}</p>
-    <div className="grid min-w-0 items-start gap-5 lg:grid-cols-2">
-      <MistakeAnalysis detail={detail} />
-      <SolutionDetails detail={detail} />
-    </div>
-    <SourceGame detail={detail} />
-    <form className="space-y-3" onSubmit={(event) => { event.preventDefault(); void mutate('edit') }}>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <LabelSelect name="Mistake type" value={type} onChange={setType} options={mistakeTypes} />
-        <LabelSelect name="Thinking error" value={thinking} onChange={setThinking} options={thinkingErrors} />
+  return (
+    <section className={`${panel} space-y-4`}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-xl font-bold">
+          {moveLabel(detail)} · {detail.opponent || 'Unknown opponent'}
+        </h2>
+        <LibraryButton onClick={close}>Back to library</LibraryButton>
       </div>
-      <label className={caption}>Notes<textarea className={field} rows={4} maxLength={4000} value={notes} onChange={(event) => setNotes(event.target.value)} /></label>
-      <div className="flex flex-wrap gap-2">
-        <LibraryButton primary type="submit" disabled={working}>Save changes</LibraryButton>
-        {!confirmDelete && <LibraryButton disabled={working} onClick={() => setConfirmDelete(true)}>Delete mistake</LibraryButton>}
+      <p className="text-sm">{detail.date ?? 'Unknown date'}</p>
+      <div className="grid min-w-0 items-start gap-5 lg:grid-cols-2">
+        <MistakeAnalysis detail={detail} />
+        <SolutionDetails detail={detail} />
       </div>
-    </form>
-    {confirmDelete && <div className="flex flex-wrap items-center gap-2 rounded-lg bg-rose-50 p-3">
-      <p className="text-sm font-bold">Delete this mistake from your library?</p>
-      <LibraryButton onClick={() => void mutate('delete')} disabled={working}>Confirm delete</LibraryButton>
-      <LibraryButton onClick={() => setConfirmDelete(false)} disabled={working}>Keep mistake</LibraryButton>
-    </div>}
-    {error && <p role="alert" className="text-rose-800">{error}</p>}
-  </section>
+      <SourceGame detail={detail} />
+      <PracticeHistory day={day} detail={detail} request={request} changed={changed} />
+      <form
+        className="space-y-3"
+        onSubmit={(event) => {
+          event.preventDefault()
+          void mutate('edit')
+        }}
+      >
+        <div className="grid gap-3 sm:grid-cols-2">
+          <LabelSelect name="Mistake type" value={type} onChange={setType} options={mistakeTypes} />
+          <LabelSelect name="Thinking error" value={thinking} onChange={setThinking} options={thinkingErrors} />
+        </div>
+        <label className={caption}>
+          Notes
+          <textarea
+            className={field}
+            rows={4}
+            maxLength={4000}
+            value={notes}
+            onChange={(event) => setNotes(event.target.value)}
+          />
+        </label>
+        <div className="flex flex-wrap gap-2">
+          <LibraryButton primary type="submit" disabled={working}>
+            Save changes
+          </LibraryButton>
+          {!confirmDelete && (
+            <LibraryButton disabled={working} onClick={() => setConfirmDelete(true)}>
+              Delete mistake
+            </LibraryButton>
+          )}
+        </div>
+      </form>
+      {confirmDelete && (
+        <div className="flex flex-wrap items-center gap-2 rounded-lg bg-rose-50 p-3">
+          <p className="text-sm font-bold">
+            Retire to keep history. Permanently deleting removes this mistake, notes, schedule, encounters and
+            attempts. Its game stays. Any session containing it will end.
+          </p>
+          <LibraryButton onClick={() => void mutate('delete')} disabled={working}>
+            Confirm delete
+          </LibraryButton>
+          <LibraryButton onClick={() => setConfirmDelete(false)} disabled={working}>
+            Keep mistake
+          </LibraryButton>
+        </div>
+      )}
+      {error && (
+        <p role="alert" className="text-rose-800">
+          {error}
+        </p>
+      )}
+    </section>
+  )
 }
 
 function ImportResult({ report }: { report: ImportReport }) {
-  return <div role="status" className={`${panel} space-y-1`}>
-    <p><strong>Games</strong> · {report.gamesSaved} saved, {report.gamesSkipped} skipped, {report.gamesFailed} failed</p>
-    <p><strong>Positions</strong> · {report.positionsSaved} saved, {report.positionsSkipped} skipped, {report.positionsFailed} failed</p>
-    {report.failures.length > 0 && <ul className="list-disc pl-5 text-rose-800">
-      {report.failures.map((failure, index) => <li key={index}>{failure.file} · Game {failure.number} · {failure.error}</li>)}
-    </ul>}
-  </div>
+  return (
+    <div role="status" className={`${panel} space-y-1`}>
+      <p>
+        <strong>Games</strong> · {report.gamesSaved} saved, {report.gamesSkipped} skipped, {report.gamesFailed}{' '}
+        failed
+      </p>
+      <p>
+        <strong>Positions</strong> · {report.positionsSaved} saved, {report.positionsSkipped} skipped,{' '}
+        {report.positionsFailed} failed
+      </p>
+      {report.failures.length > 0 && (
+        <ul className="list-disc pl-5 text-rose-800">
+          {report.failures.map((failure, index) => (
+            <li key={index}>
+              {failure.file} · Game {failure.number} · {failure.error}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
 }
 
-function SignedInLibrary({ request }: { request: LibraryRequest }) {
+function SignedInLibrary({ request, handle }: { request: LibraryRequest; handle: string }) {
+  const [today, setToday] = useState<Today>()
+  const [review, setReview] = useState(false)
   const [filters, setFilters] = useState<Filters>(emptyFilters)
   const [page, setPage] = useState(1)
   const [list, setList] = useState<List | null>(null)
@@ -87,81 +178,285 @@ function SignedInLibrary({ request }: { request: LibraryRequest }) {
 
   useEffect(() => {
     if (!browsing) return
+    const c = new AbortController()
+    const refresh = () =>
+      request<Today>(
+        { action: 'tools', op: 'today', value: Intl.DateTimeFormat().resolvedOptions().timeZone },
+        c.signal,
+      )
+        .then(setToday)
+        .catch((e) => {
+          if (!c.signal.aborted) setError(errorMessage(e))
+        })
+    void refresh()
+    const timer = setInterval(refresh, 60000)
+    return () => {
+      clearInterval(timer)
+      c.abort()
+    }
+  }, [browsing, revision, request])
+  useEffect(() => {
+    if (!browsing) return
     const controller = new AbortController()
     setLoading(true)
     setListError('')
     const timeout = setTimeout(() => {
-      void request<List>({ action: 'list', filters, page }, controller.signal).then(setList)
-        .catch((caught) => { if (!controller.signal.aborted) setListError(errorMessage(caught)) })
-        .finally(() => { if (!controller.signal.aborted) setLoading(false) })
+      void request<List>({ action: 'list', filters, page }, controller.signal)
+        .then(setList)
+        .catch((caught) => {
+          if (!controller.signal.aborted) setListError(errorMessage(caught))
+        })
+        .finally(() => {
+          if (!controller.signal.aborted) setLoading(false)
+        })
     }, 180)
-    return () => { clearTimeout(timeout); controller.abort() }
+    return () => {
+      clearTimeout(timeout)
+      controller.abort()
+    }
   }, [browsing, filters, page, request, revision])
 
   const run = async <Result,>(input: Record<string, unknown>, apply: (result: Result) => void) => {
     setBusy(true)
     setError('')
-    try { apply(await request<Result>(input)) }
-    catch (caught) { setError(errorMessage(caught)) }
-    finally { setBusy(false) }
+    try {
+      apply(await request<Result>(input))
+    } catch (caught) {
+      setError(errorMessage(caught))
+    } finally {
+      setBusy(false)
+    }
   }
 
-  const update = (patch: Partial<Filters>) => { setLoading(true); setPage(1); setFilters((previous) => ({ ...previous, ...patch })) }
-  const clear = () => { setPage(1); setFilters(emptyFilters) }
-  const close = () => { setPractice(null); setDetail(null); setImporting(false); setError('') }
-  const changed = () => { close(); setRevision((value) => value + 1) }
+  const update = (patch: Partial<Filters>) => {
+    setLoading(true)
+    setPage(1)
+    setFilters((previous) => ({ ...previous, ...patch }))
+  }
+  const clear = () => {
+    setPage(1)
+    setFilters(emptyFilters)
+  }
+  const close = () => {
+    setPractice(null)
+    setDetail(null)
+    setImporting(false)
+    setError('')
+  }
+  const changed = () => {
+    close()
+    setRevision((value) => value + 1)
+  }
 
-  return <div className="space-y-4">
-    {error && <p role="alert" className="rounded-lg bg-rose-50 p-3 text-rose-800">{error}</p>}
-    {report && browsing && <ImportResult report={report} />}
-    {browsing && <GameAnalysis request={request} />}
-    {importing && <MistakeImport request={request} onClose={close} onSaved={(result) => { setReport(result); changed(); window.dispatchEvent(new Event('analysis-wake')) }} />}
-    {detail && <MistakeDetail detail={detail} request={request} close={close} changed={changed} />}
-    {practice && ('summary' in practice ? <SessionSummary summary={practice.summary} close={close} />
-      : <MistakePractice key={`${practice.session}:${practice.number}`} view={practice} busy={busy} step={(step, uci) =>
-        void run<PracticeResult>({ action: 'practice', step, uci, session: practice.session, revision: practice.revision, number: practice.number }, setPractice)} />)}
-    {browsing && <>
-      <section className={`${panel} space-y-4`}>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-xl font-bold">Your mistakes</h2>
-          <LibraryButton primary onClick={() => { setReport(null); setImporting(true) }} disabled={busy}>Import PGN</LibraryButton>
-        </div>
-        <LibraryFilters filters={filters} update={update} clear={clear} />
-      </section>
-      <section className={`${panel} space-y-4`} aria-label="Matching mistakes">
-        {listError && <p role="alert" className="text-rose-800">{listError}</p>}
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <p role="status" className="font-bold">{loading ? 'Counting matches…' : listError ? 'Matches unavailable' : `${list?.total ?? 0} matching mistake${list?.total === 1 ? '' : 's'}`}</p>
-          <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => {
-            event.preventDefault()
-            void run<PracticeResult>({ action: 'start', filters, limit: practiceLimit ? Number(practiceLimit) : null }, setPractice)
-          }}>
-            <label className={caption}>Practice count <input className={`${field} max-w-28`} type="number" min="1" max={list?.total || 1}
-              placeholder="All" value={practiceLimit} onChange={(event) => setPracticeLimit(event.target.value)} /></label>
-            <LibraryButton primary type="submit" disabled={busy || loading || Boolean(listError) || !list?.total}>Start practice</LibraryButton>
-            {list?.activePractice && <LibraryButton disabled={busy} onClick={() =>
-              void run<PracticeResult>({ action: 'practice', step: 'resume' }, setPractice)}>Resume practice</LibraryButton>}
-          </form>
-        </div>
-        {!loading && !listError && list?.total === 0 && <p>No mistakes match. Clear the filters or import a reviewed game.</p>}
-        <ul className="divide-y divide-stone-200">
-          {!listError && list?.entries.map((item) => <li key={item.id}>
-            <button type="button" disabled={busy || loading} onClick={() => void run<{ detail: Detail }>({ action: 'detail', id: item.id }, (result) => setDetail(result.detail))}
-              className="grid w-full cursor-pointer gap-1 rounded-lg px-2 py-3 text-left hover:bg-amber-50 disabled:cursor-default sm:grid-cols-[minmax(10rem,1fr)_minmax(8rem,1fr)_minmax(12rem,1.6fr)] sm:gap-3">
-              <span className="break-words font-bold">{item.opponent || 'Unknown opponent'} <span className="font-normal text-stone-600">· {moveLabel(item)}</span></span>
-              <span className="text-sm text-stone-700">{item.date ?? 'Unknown date'}</span>
-              <span className="text-sm">{item.type || 'Unclassified'} · {item.thinking || 'Unclassified'}</span>
-            </button>
-          </li>)}
-        </ul>
-        {!listError && list && list.total > pageSize && <div className="flex flex-wrap items-center gap-3">
-          <LibraryButton disabled={loading || list.page === 1} onClick={() => setPage(list.page - 1)}>Previous page</LibraryButton>
-          <span className="text-sm">Page {list.page} of {Math.ceil(list.total / pageSize)}</span>
-          <LibraryButton disabled={loading || list.page >= Math.ceil(list.total / pageSize)} onClick={() => setPage(list.page + 1)}>Next page</LibraryButton>
-        </div>}
-      </section>
-    </>}
-  </div>
+  const options = (input: Record<string, unknown>) => {
+    if (input.action === 'practice') void run<PracticeResult>(input, setPractice)
+    else void run(input, changed)
+  }
+  const start = (mode: string, limit: number | null) => {
+    const active = today?.active
+    if (
+      active &&
+      !window.confirm('End the unfinished session and start a new one? Saved attempts will stay in history.')
+    )
+      return
+    void run<PracticeResult>(
+      { action: 'start', mode, filters, limit, replace: active?.id, replaceRevision: active?.revision },
+      setPractice,
+    )
+  }
+  const settings = { filters, review, limit: practiceLimit ? Number(practiceLimit) : null }
+  return (
+    <div className="space-y-4">
+      {error && (
+        <p role="alert" className="rounded-lg bg-rose-50 p-3 text-rose-800">
+          {error}
+        </p>
+      )}
+      {browsing && today && (
+        <DailyPractice
+          key={today.zone}
+          data={today}
+          request={request}
+          handle={handle}
+          run={options}
+          start={start}
+          busy={busy}
+        />
+      )}
+      {report && browsing && <ImportResult report={report} />}
+      {browsing && <GameAnalysis request={request} />}
+      {importing && (
+        <MistakeImport
+          request={request}
+          onClose={close}
+          onSaved={(result) => {
+            setReport(result)
+            changed()
+            window.dispatchEvent(new Event('analysis-wake'))
+          }}
+        />
+      )}
+      {detail && (
+        <MistakeDetail day={today?.day ?? ''} detail={detail} request={request} close={close} changed={changed} />
+      )}
+      {practice &&
+        ('summary' in practice ? (
+          <>
+            <SessionSummary summary={practice.summary} close={close} />
+            {practice.breakdown && (
+              <p>
+                {practice.summary.firstTry} unaided · {practice.breakdown.assisted} first try with hints ·{' '}
+                {practice.breakdown.retries} solved after a miss · {practice.summary.reveals} revealed ·{' '}
+                {practice.breakdown.unfinished} unfinished · {practice.breakdown.wrong} wrong tries ·{' '}
+                {seconds(practice.breakdown.elapsed)} active
+              </p>
+            )}
+          </>
+        ) : (
+          <TimedPractice
+            key={practice.session + practice.number}
+            view={practice}
+            request={request}
+            apply={setPractice}
+            close={close}
+          />
+        ))}
+      {browsing && (
+        <>
+          <section className={`${panel} space-y-4`}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-xl font-bold" id="custom-practice">
+                Your mistakes · Custom Practice
+              </h2>
+              <LibraryButton
+                primary
+                onClick={() => {
+                  setReport(null)
+                  setImporting(true)
+                }}
+                disabled={busy}
+              >
+                Import PGN
+              </LibraryButton>
+            </div>
+            {today && (
+              <Sets
+                data={today}
+                settings={settings}
+                run={options}
+                load={(v) => {
+                  setPage(1)
+                  setFilters(v.filters)
+                  setPracticeLimit(String(v.limit ?? ''))
+                  setReview(v.review)
+                }}
+              />
+            )}
+            <LibraryFilters filters={filters} update={update} clear={clear} />
+          </section>
+          <section className={`${panel} space-y-4`} aria-label="Matching mistakes">
+            {listError && (
+              <p role="alert" className="text-rose-800">
+                {listError}
+              </p>
+            )}
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <p role="status" className="font-bold">
+                {loading
+                  ? 'Counting matches…'
+                  : listError
+                    ? 'Matches unavailable'
+                    : `${list?.total ?? 0} matching mistake${list?.total === 1 ? '' : 's'}`}
+              </p>
+              <form
+                className="flex flex-wrap items-end gap-2"
+                onSubmit={(event) => {
+                  event.preventDefault()
+                  start(review ? 'review' : 'custom', settings.limit)
+                }}
+              >
+                <label className={caption}>
+                  Mode
+                  <select
+                    className={field}
+                    value={review ? 'review' : 'custom'}
+                    onChange={(e) => setReview(e.target.value === 'review')}
+                  >
+                    <option value="custom">Practice only</option>
+                    <option value="review">Update review schedule</option>
+                  </select>
+                </label>
+                <label className={caption}>
+                  Practice count{' '}
+                  <input
+                    className={`${field} max-w-28`}
+                    type="number"
+                    min="1"
+                    max={1000000}
+                    placeholder="All"
+                    value={practiceLimit}
+                    onChange={(event) => setPracticeLimit(event.target.value)}
+                  />
+                </label>
+                <LibraryButton
+                  primary
+                  type="submit"
+                  disabled={busy || loading || Boolean(listError) || !list?.total}
+                >
+                  Start practice
+                </LibraryButton>
+              </form>
+            </div>
+            {!loading && !listError && list?.total === 0 && (
+              <p>No mistakes match. Clear the filters or import a reviewed game.</p>
+            )}
+            <ul className="divide-y divide-stone-200">
+              {!listError &&
+                list?.entries.map((item) => (
+                  <li key={item.id}>
+                    <button
+                      type="button"
+                      disabled={busy || loading}
+                      onClick={() =>
+                        void run<{ detail: Detail }>({ action: 'detail', id: item.id }, (result) =>
+                          setDetail(result.detail),
+                        )
+                      }
+                      className="grid w-full cursor-pointer gap-1 rounded-lg px-2 py-3 text-left hover:bg-amber-50 disabled:cursor-default sm:grid-cols-[minmax(10rem,1fr)_minmax(8rem,1fr)_minmax(12rem,1.6fr)] sm:gap-3"
+                    >
+                      <span className="break-words font-bold">
+                        {item.opponent || 'Unknown opponent'}{' '}
+                        <span className="font-normal text-stone-600">· {moveLabel(item)}</span>
+                      </span>
+                      <span className="text-sm text-stone-700">{item.date ?? 'Unknown date'}</span>
+                      <span className="text-sm">
+                        {item.type || 'Unclassified'} · {item.thinking || 'Unclassified'}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+            </ul>
+            {!listError && list && list.total > pageSize && (
+              <div className="flex flex-wrap items-center gap-3">
+                <LibraryButton disabled={loading || list.page === 1} onClick={() => setPage(list.page - 1)}>
+                  Previous page
+                </LibraryButton>
+                <span className="text-sm">
+                  Page {list.page} of {Math.ceil(list.total / pageSize)}
+                </span>
+                <LibraryButton
+                  disabled={loading || list.page >= Math.ceil(list.total / pageSize)}
+                  onClick={() => setPage(list.page + 1)}
+                >
+                  Next page
+                </LibraryButton>
+              </div>
+            )}
+          </section>
+        </>
+      )}
+    </div>
+  )
 }
 
 export default function MistakeLibrary() {
@@ -171,11 +466,14 @@ export default function MistakeLibrary() {
   const active = useRef('')
   const check = useCallback(async (invalidate = false) => {
     const version = ++generation.current
-    if (invalidate) { active.current = ''; setPlayer(undefined) }
+    if (invalidate) {
+      active.current = ''
+      setPlayer(undefined)
+    }
     try {
       const response = await fetch('/api/players/me', { cache: 'no-store' })
       if (!response.ok) throw new Error('Could not check your sign-in.')
-      const data = await response.json() as { player: Player | null }
+      const data = (await response.json()) as { player: Player | null }
       if (version !== generation.current) return
       active.current = data.player?.slug ?? ''
       setPlayer(data.player)
@@ -189,10 +487,18 @@ export default function MistakeLibrary() {
   }, [])
   useEffect(() => {
     void check()
-    const refresh = () => { if (document.visibilityState === 'visible') void check() }
-    const changed = () => { void check(true) }
-    const storage = (event: StorageEvent) => { if (event.key === accountChangeKey) changed() }
-    const restore = (event: PageTransitionEvent) => { if (event.persisted) changed() }
+    const refresh = () => {
+      if (document.visibilityState === 'visible') void check()
+    }
+    const changed = () => {
+      void check(true)
+    }
+    const storage = (event: StorageEvent) => {
+      if (event.key === accountChangeKey) changed()
+    }
+    const restore = (event: PageTransitionEvent) => {
+      if (event.persisted) changed()
+    }
     window.addEventListener('focus', refresh)
     window.addEventListener('pageshow', restore)
     document.addEventListener('visibilitychange', refresh)
@@ -211,24 +517,68 @@ export default function MistakeLibrary() {
   }, [check])
 
   const slug = player?.slug
-  const request: LibraryRequest = useCallback(async (input, signal) => {
-    if (!slug || active.current !== slug) throw new Error('Your signed-in account changed.')
-    const response = await fetch('/api/mistakes', {
-      method: 'POST', cache: 'no-store', signal,
-      headers: { 'content-type': 'application/json', 'x-chessbadger-account': slug },
-      body: JSON.stringify(input),
-    })
-    if (response.status === 401) { void check(true); throw new Error('Sign in again to use your library.') }
-    if (active.current !== slug) throw new Error('Your signed-in account changed.')
-    const result = await response.json()
-    if (!response.ok) throw new Error(result.error ?? 'The request failed.')
-    return result
-  }, [check, slug])
+  const epoch = useRef<number | undefined>(undefined)
+  const [version, bump] = useState(0)
+  const [message, notify] = useState('')
+  useEffect(() => {
+    epoch.current = undefined
+    notify('')
+    const restore = (e: Event) => {
+      epoch.current = undefined
+      bump((n) => n + 1)
+      notify((e as CustomEvent).detail)
+    }
+    window.addEventListener('library-restored', restore)
+    return () => window.removeEventListener('library-restored', restore)
+  }, [slug])
+  const request: LibraryRequest = useCallback(
+    async (input, signal) => {
+      if (!slug || active.current !== slug) throw new Error('Your signed-in account changed.')
+      const response = await fetch('/api/mistakes', {
+        method: 'POST',
+        cache: 'no-store',
+        signal,
+        headers: { 'content-type': 'application/json', 'x-chessbadger-account': slug },
+        body: JSON.stringify({ ...input, generation: epoch.current }),
+      })
+      if (response.status === 401) {
+        void check(true)
+        throw new Error('Sign in again to use your library.')
+      }
+      if (active.current !== slug) throw new Error('Your signed-in account changed.')
+      const result = await response.json()
+      if (!response.ok) throw new Error(result.error ?? 'The request failed.')
+      if (active.current !== slug) throw Error('Account changed.')
+      if (input.action === 'tools' && input.op === 'today') epoch.current = result.backup?.generation ?? 0
+      return result
+    },
+    [check, slug],
+  )
 
   if (player === undefined) return <p>Checking your sign-in…</p>
-  if (!player) return <div className={`${panel} space-y-3`}>
-    <p>{sessionError || 'Sign in with your ChessBadger player name to import and practice mistakes from your games.'}</p>
-    <a className="inline-block rounded-lg bg-amber-800 px-4 py-2 font-bold text-white" href="/players?return=%2Fmistake-library%2F">Sign in or claim a name</a>
-  </div>
-  return <SignedInLibrary key={player.slug} request={request} />
+  if (!player)
+    return (
+      <div className={`${panel} space-y-3`}>
+        <p>
+          {sessionError ||
+            'Sign in with your ChessBadger player name to import and practice mistakes from your games.'}
+        </p>
+        <a
+          className="inline-block rounded-lg bg-amber-800 px-4 py-2 font-bold text-white"
+          href="/players?return=%2Fmistake-library%2F"
+        >
+          Sign in or claim a name
+        </a>
+      </div>
+    )
+  return (
+    <>
+      {message && (
+        <p role="status" className={panel}>
+          Restored to {player.handle} · {message}
+        </p>
+      )}
+      <SignedInLibrary key={player.slug + version} handle={player.handle} request={request} />
+    </>
+  )
 }
