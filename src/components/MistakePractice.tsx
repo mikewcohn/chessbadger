@@ -79,7 +79,7 @@ export default function MistakePractice({ view, busy, step }: {
         <div role="status" aria-live="polite">
           {view.outcome === 'solved' && <p className="font-bold text-emerald-800">Correct.</p>}
           {view.outcome === 'revealed' && <p className="font-bold">Solution revealed.</p>}
-          {view.feedback && <p className="break-words">{view.feedback}</p>}
+          {view.outcome !== 'revealed' && view.feedback && <p className="break-words">{view.feedback}</p>}
         </div>
         <div className="flex flex-wrap gap-2">
           {!view.outcome && view.nextHint !== null && <LibraryButton disabled={busy} onClick={() => step('hint')}>Hint {view.nextHint}</LibraryButton>}
