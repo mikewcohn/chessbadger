@@ -1,0 +1,155 @@
+#training-home {
+  max-width: 72rem;
+  margin: auto;
+  padding: 2rem 1.5rem 3rem;
+}
+.home-intro {
+  display: flex;
+  gap: 1.5rem;
+  align-items: center;
+  margin: 0 0 1.75rem;
+}
+.home-intro img { width: 9.75rem; height: auto; }
+.home-intro h1 {
+  font-size: clamp(2rem, 4.2vw, 3.5rem);
+  line-height: 1.1;
+  letter-spacing: -.045em;
+  font-weight: 900;
+  overflow-wrap: anywhere;
+}
+.home-intro p { color: #414d5e; font-size: 1.3rem; margin-top: .35rem; }
+.home-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.25rem;
+}
+.home-grid > * {
+  box-shadow: 0 4px 12px #263c5810;
+  border: 1px solid #dfe6ee;
+  border-radius: 1.375rem;
+  padding: 1.85rem;
+}
+.home-grid h2 { font-size: 2.125rem; font-weight: 900; line-height: 1.12; letter-spacing: -.035em; }
+.home-main {
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+.home-main img { position: absolute; z-index: -1; width: 54%; bottom: 0; right: 0; }
+.home-puzzles {
+  color: #52250b;
+  --action: #843809;
+  background: linear-gradient(125deg, #fff7e6, #ffedbf);
+  border-color: #ecd6ac;
+}
+.home-library {
+  color: #103f2c;
+  --action: #12603c;
+  background: linear-gradient(125deg, #edfaee, #d0f2d9);
+  border-color: #bfe4c9;
+}
+.home-library img { width: 41%; right: 2%; bottom: 7%; }
+.home-stat {
+  flex: 1;
+  width: 59%;
+  margin: 1rem 0 1.45rem;
+  font-size: 1.375rem;
+  font-weight: 800;
+  line-height: 1.2;
+}
+.home-stat strong { display: block; font-size: 3.75rem; line-height: 1; letter-spacing: -.04em; }
+.home-stat small { display: block; font-weight: 500; font-size: 1rem; margin-top: .55rem; opacity: .85; }
+.home-stat p { font-size: 1.18rem; line-height: 1.45; font-weight: 500; max-width: 23ch; }
+.home-action, .home-report span {
+  display: inline-flex;
+  align-items: center;
+  gap: .55rem;
+  font-weight: 800;
+  line-height: 1.3;
+}
+.home-action {
+  width: fit-content;
+  color: white;
+  background: var(--action);
+  border-radius: .8rem;
+  padding: .9rem 1.2rem;
+  font-size: 1.08rem;
+}
+.home-action:hover { filter: brightness(1.16); }
+.home-grid a:focus-visible { outline: 3px solid #1260ae; outline-offset: 3px; }
+.home-report {
+  display: flex;
+  align-items: center;
+  gap: 1.35rem;
+  background: white;
+  transition: border-color .15s;
+}
+.home-report:hover { border-color: var(--ink); }
+.playing-report { --ink: #59369b; --tint: #f0ebff; }
+.training-report { --ink: #a43a10; --tint: #ffede4; }
+.home-report > svg {
+  background: var(--tint);
+  border-radius: 1.15rem;
+  width: 5.75rem;
+  padding: 1.3rem;
+  flex: none;
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 3;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.home-report h2 { font-size: 1.48rem; }
+.home-report p { margin: .45rem 0; color: #474643; font-size: 1.05rem; line-height: 1.35; }
+.home-report strong { color: #191917; font-weight: 900; }
+.home-report span { color: var(--ink); }
+@media (max-width: 64rem) {
+  .home-grid > * { padding: 1.35rem; }
+  .home-report { gap: 1rem; }
+  .home-report > svg { width: 4rem; padding: .85rem; }
+  .home-stat { font-size: 1.125rem; }
+  .home-stat small { font-size: .93rem; }
+  .home-intro p { font-size: 1.1rem; }
+  .home-main img { bottom: 0; width: 51%; }
+  .home-library img { width: 39%; bottom: 19%; }
+  .home-main h2 { font-size: 1.875rem; }
+  .home-report h2 { font-size: 1.25rem; }
+}
+@media (max-width: 48rem) {
+  #training-home { padding: 1.4rem 1rem 2rem; max-width: 36rem; }
+  .home-grid { grid-template-columns: minmax(0,1fr); gap: .95rem; }
+  .home-intro { gap: .8rem; margin-bottom: 1.4rem; }
+  .home-intro img { width: 24%; }
+  .home-intro h1 { font-size: clamp(1.55rem, 6.8vw, 2.2rem); }
+  .home-intro p { font-size: .98rem; line-height: 1.3; }
+  .home-main h2 { font-size: 1.75rem; }
+  .home-stat { margin: .85rem 0 1.15rem; }
+  .home-stat strong { font-size: 2.8rem; }
+  .home-stat p { font-size: 1rem; }
+  .home-action { font-size: 1rem; padding: .8rem 1rem; }
+  .home-main img { bottom: 0; width: 51%; }
+  .home-library img { bottom: 19%; width: 39%; }
+  .home-report > svg { width: 3.35rem; padding: .65rem; border-radius: .85rem; }
+  .home-report h2 { font-size: 1.2rem; }
+  .home-report p, .home-report span { font-size: .96rem; }
+}
+@media (max-width: 23rem) {
+  .home-grid > * { padding: 1rem; }
+  .home-main img { width: 40%; }
+  .home-library img { bottom: 25%; }
+  .home-report { gap: .6rem; }
+  .home-report > svg { width: 2.6rem; }
+}
+@media (prefers-color-scheme: dark) {
+  body:has(#training-home) { background: #1b1a18; }
+  .home-intro, .home-report, .home-report strong { color: #faf6ed; }
+  .home-intro p, .home-report p { color: #d5cfc6; }
+  .home-report { background: #282522; border-color: #554e44; }
+  .home-puzzles { color: #ffe5bc; background: #3a291b; border-color: #715233; --action: #934310; }
+  .home-library { color: #defae9; background: #15382c; border-color: #356249; --action: #137047; }
+  .playing-report { --ink: #d4bdff; --tint: #413154; }
+  .training-report { --ink: #ffbd93; --tint: #532f21; }
+  .home-grid a:focus-visible { outline-color: #9dcfff; }
+}

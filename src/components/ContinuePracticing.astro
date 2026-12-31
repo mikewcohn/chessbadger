@@ -1,8 +1,13 @@
 ---
-type Props = { class?: string }
-const { class: spacing = 'mb-5' } = Astro.props
+type Props = { class?: string; home?: boolean }
+const { class: spacing = 'mb-5', home } = Astro.props
 ---
 
+{home ? (
+  <div id="continue-practicing" data-home>
+    <a data-resume-link href="/puzzles" class="home-action"><span data-resume-collection>Browse puzzles</span><slot /></a>
+  </div>
+) : (
 <section hidden id="continue-practicing" aria-labelledby="continue-practicing-heading" class={spacing}>
   <div class="flex flex-col gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
     <div class="min-w-0">
@@ -18,6 +23,7 @@ const { class: spacing = 'mb-5' } = Astro.props
     </a>
   </div>
 </section>
+)}
 
 <script>
   import {
@@ -28,12 +34,22 @@ const { class: spacing = 'mb-5' } = Astro.props
   } from '../lib/continuePracticing'
   import { getCachedPracticeAttempts } from '../lib/practiceClient'
 
+  import { accountChangeKey } from '../lib/mistakeClient'
+
   const banner = document.querySelector<HTMLElement>('#continue-practicing')
   const collectionLabel = banner?.querySelector('[data-resume-collection]')
   const puzzleLabel = banner?.querySelector('[data-resume-puzzle]')
   const link = banner?.querySelector<HTMLAnchorElement>('[data-resume-link]')
 
-  if (banner && collectionLabel && puzzleLabel && link) {
+  if (banner && collectionLabel && link) {
+    const home = banner.hasAttribute('data-home')
+    const reset = () => {
+      if (home) {
+        link.href = '/puzzles'
+        collectionLabel.textContent = 'Browse puzzles'
+        link.removeAttribute('title')
+      } else banner.hidden = true
+    }
     let request: AbortController | undefined
     let summaries = new Map<string, CollectionPracticeProgress>()
     const formatter = new Intl.NumberFormat('en-US')
@@ -81,7 +97,7 @@ const { class: spacing = 'mb-5' } = Astro.props
 
       const cachedAttempts = getCachedPracticeAttempts()
       if (!progress?.latestAttempt && cachedAttempts.length === 0) {
-        banner.hidden = true
+        reset()
         renderCards(new Map(), Boolean(progress))
         return
       }
@@ -89,21 +105,29 @@ const { class: spacing = 'mb-5' } = Astro.props
       const catalog = await loadResumeCatalog()
       if (controller.signal.aborted) return
       if (!catalog) {
-        banner.hidden = true
+        reset()
         renderCards(new Map(), false)
         return
       }
 
       const { next, summaries } = summarizePractice(catalog, progress ?? { latestAttempt: null, solvedPuzzleIds: [] }, cachedAttempts)
       renderCards(summaries)
-      banner.hidden = !next
-      if (!next) return
+      if (!next) return reset()
+      banner.hidden = false
 
       link.href = next.href
-      collectionLabel.textContent = next.collectionTitle
-      puzzleLabel.textContent = `${next.sectionTitle} · ${next.puzzleTitle}`
+      collectionLabel.textContent = home ? 'Resume puzzles' : next.collectionTitle
+      if (home) link.title = next.collectionTitle + ' · ' + next.puzzleTitle
+      if (puzzleLabel) puzzleLabel.textContent = `${next.sectionTitle} · ${next.puzzleTitle}`
     }
 
+    const accountChanged = () => {
+      reset()
+      renderCards(new Map())
+      void refresh()
+    }
+    window.addEventListener(accountChangeKey, accountChanged)
+    window.addEventListener('storage', (e) => { if (e.key === accountChangeKey) accountChanged() })
     void refresh()
     window.addEventListener('pageshow', (event) => {
       if (event.persisted) void refresh()

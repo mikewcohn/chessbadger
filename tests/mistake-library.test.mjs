@@ -1,3 +1,4 @@
+import { onRequestGet as getHome, homeCounts } from '../functions/api/home.ts'
 import { exportAnalysis, planAnalysisRestore } from '../functions/lib/analysisBackup.ts'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
@@ -1163,7 +1164,7 @@ test('reimport and merge into a library with different position IDs preserve one
 })
 
 test('four standalone positions linked to one reviewed game count once across library reports', async (t) => {
-  const { call, list } = database(t)
+  const { call, list, env } = database(t)
   const name = 'counts-review.pgn'
   const pgn = readFileSync(new URL('./fixtures/' + name, import.meta.url), 'utf8')
   const selection = [3, 5, 7, 9].map((ply, index) => choice(index, 'w', selected(ply)))
@@ -1181,6 +1182,8 @@ test('four standalone positions linked to one reviewed game count once across li
   const status = (await analysis(call, 'status')).body
   assert.equal(status.games.length, 1)
   assert.equal(status.positions, 4)
+  const home = await homeCounts(env.DB, 'one')
+  assert.deepEqual([home.games, home.positions, home.due], [1, 4, 4])
   for (const dashboard of ['playing', 'training']) {
     const settings = { ...reportDefaults(dashboard === 'training'), period: 'all', compare: 'off' }
     const r = await call('performance', { dashboard, op: 'report', settings })
@@ -1192,4 +1195,47 @@ test('four standalone positions linked to one reviewed game count once across li
   assert.equal(plan.body.games, 1)
   assert.equal(plan.body.counts.mistake_games, 5)
   assert.equal(plan.body.counts.player_mistakes, 4)
+})
+
+
+test('home stats are private, account-specific and follow the review day and dashboard scoring', async (t) => {
+  const { call, env, sqlite } = database(t)
+  const get = (token) => getHome({ env, request: new Request('https://chessbadger.com/api/home', {
+    headers: { cookie: 'cb_session=' + token },
+  }) })
+  const guest = await get('')
+  assert.equal(await guest.json(), null)
+  assert.equal(guest.headers.get('cache-control'), 'private, no-store')
+  await call('import', { files, selection: normalChoices })
+  sqlite.exec(`
+    INSERT INTO library_preferences VALUES ('one','America/Denver',10);
+    UPDATE player_mistakes SET due='2026-12-31', rule=1, streak=4 WHERE ply=4;
+    INSERT INTO library_sessions VALUES ('one','s','daily',1,2,2);
+    INSERT INTO library_encounters(player_id,id,session_id,mistake_id,number,started,activity,day,context,outcome,hints,wrong)
+      SELECT 'one','e'||ply,'s',id,ply,1,2,'2026-12-30','{}','solved',ply-4,0 FROM player_mistakes;
+    INSERT INTO puzzle_collections VALUES ('a','a','',1);
+    INSERT INTO puzzle_sections VALUES ('a','b','b','','',1);
+    INSERT INTO puzzles VALUES ('p','a','b',1,1,'{"id":"p"}');
+    INSERT INTO practice_attempts(id,puzzle_id,puzzle_title,move,result,checked_at,player_id) VALUES
+      ('x','p','','','incorrect','2026-12-30','one'), ('y','p','','','correct','2026-12-30','one'),
+      ('z','p','','','correct','2026-12-30','one');
+  `)
+  const counts = await homeCounts(env.DB, 'one', Date.parse('2026-12-31T01:00Z'))
+  assert.deepEqual({ ...counts }, {
+    solved: 1, attempted: 3, correct: 2, games: 2, analyzed: 0, clean: 0,
+    positions: 2, due: 1, mastered: 1, scored: 2, unaided: 1,
+  })
+  sqlite.exec('UPDATE player_mistakes SET retired=1 WHERE ply=5')
+  assert.equal((await homeCounts(env.DB, 'one', Date.parse('2026-12-31T01:00Z'))).due, 0)
+  while (true) {
+    const job = await next(call)
+    if (!job) break
+    await submit(call, job)
+  }
+  const { handle, counts: updated } = await (await get('one')).json()
+  assert.equal(handle, 'one')
+  assert.equal(updated.analyzed, 2)
+  assert.equal(updated.clean, (await analysis(call, 'status')).body.summary.clean)
+  const other = await (await get('two')).json()
+  assert.ok(Object.values(other.counts).every((n) => n === 0))
 })

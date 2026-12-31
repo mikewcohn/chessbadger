@@ -2,15 +2,14 @@
 import {sanityClient} from 'sanity:client'
 import {PortableText} from 'astro-portabletext'
 import type {PortableTextBlock} from '@portabletext/types'
+import HomeArrow from '../components/HomeArrow.astro'
+import '../styles/home.css'
 import BaseLayout from '../layouts/BaseLayout.astro'
 import ContinuePracticing from '../components/ContinuePracticing.astro'
 import HomePuzzleCollections from '../components/HomePuzzleCollections.astro'
 import {puzzleCards} from '../lib/puzzleCards'
 
 type HomePage = {
-  eyebrow?: string
-  heroTitle?: string
-  intro?: string
   heroImage?: {
     asset?: {
       url?: string
@@ -22,9 +21,6 @@ type HomePage = {
 
 const homePage = await sanityClient.fetch<HomePage>(`
   *[_id == "homePage"][0] {
-    eyebrow,
-    heroTitle,
-    intro,
     heroImage {
       asset-> {
         url
@@ -35,72 +31,69 @@ const homePage = await sanityClient.fetch<HomePage>(`
   }
 `)
 
-const heroTitle = homePage?.heroTitle ?? 'Practical chess improvement for real games.'
-const punctuatedHeroTitle = heroTitle.endsWith('.') ? heroTitle : `${heroTitle}.`
 const totalPuzzles = puzzleCards.reduce((total, collection) => total + collection.puzzles.length, 0)
-const totalSections = puzzleCards.reduce((total, collection) => total + collection.sections.length, 0)
 const pageDescription = `Practice ${totalPuzzles.toLocaleString('en-US')} chess puzzles in structured collections, review your games, and track your progress.`
 ---
 
 <BaseLayout title="ChessBadger" description={pageDescription} image={homePage?.heroImage?.asset?.url}>
-  <section class="bg-[#eef6ff]">
-    <div class="mx-auto grid max-w-6xl gap-12 px-6 py-20 lg:grid-cols-[1.1fr_0.9fr] lg:items-center lg:py-28">
+  <section id="training-home" aria-labelledby="welcome">
+    <div class="home-intro">
+      <img src={homePage?.heroImage?.asset?.url ?? '/favicon-badger.png'} alt={homePage?.heroImage?.alt ?? ''} width="156" height="102" />
       <div>
-        <p class="mb-5 text-sm font-black uppercase tracking-[0.24em] text-amber-800">
-          {homePage?.eyebrow ?? 'Welcome to ChessBadger'}
-        </p>
-
-        <h1 class="max-w-4xl text-5xl font-bold leading-[0.98] tracking-tight text-stone-950 sm:text-6xl lg:text-7xl">
-          {punctuatedHeroTitle}
-        </h1>
-
-        <p class="mt-7 max-w-2xl text-xl leading-8 text-stone-700">
-          {homePage?.intro ?? 'Lessons, games, openings, and practical ideas for players who want to get better without drowning in theory.'}
-        </p>
-
-        <div class="mt-10 flex flex-wrap gap-4">
-          <a
-            href="/puzzles"
-            class="inline-flex items-center gap-2 rounded-full bg-amber-800 px-6 py-3 text-sm font-bold text-white shadow-lg shadow-amber-950/15 transition hover:bg-amber-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-800"
-          >
-            Do Puzzles
-            <svg viewBox="0 0 24 24" aria-hidden="true" class="size-4 fill-none stroke-current" stroke-width="2.5">
-              <path d="M5 12h14m-5-5 5 5-5 5" stroke-linecap="round" stroke-linejoin="round"></path>
-            </svg>
-          </a>
-        </div>
-
-        <ContinuePracticing class="mt-6" />
-
-        <p class="mt-6 text-sm font-semibold text-stone-600">
-          {totalPuzzles.toLocaleString('en-US')} puzzles across {totalSections} focused sections.
-        </p>
-      </div>
-
-      <div class="rounded-[2rem] border border-stone-300 bg-white p-4 shadow-2xl shadow-stone-900/10">
-        {homePage?.heroImage?.asset?.url ? (
-          <img
-            src={homePage.heroImage.asset.url}
-            alt={homePage.heroImage.alt ?? ''}
-            class="aspect-square w-full rounded-[1.4rem] object-cover"
-          />
-        ) : (
-          <div class="grid aspect-square grid-cols-8 overflow-hidden rounded-[1.4rem] border border-stone-200">
-            {Array.from({length: 64}).map((_, index) => {
-              const row = Math.floor(index / 8)
-              const col = index % 8
-              const dark = (row + col) % 2 === 1
-
-              return (
-                <div class={dark ? 'bg-amber-900' : 'bg-amber-100'}></div>
-              )
-            })}
-          </div>
-        )}
-
+        <h1 id="welcome">Improve your chess.</h1>
+        <p id="home-intro">Solve puzzles, revisit your mistakes and track your progress.</p>
       </div>
     </div>
+
+    <div class="home-grid">
+      <article class="home-main home-puzzles">
+        <img src="/images/puzzle-knight.svg" alt="" width="300" height="260" />
+        <h2>Puzzles</h2>
+        <div id="puzzle-stat" class="home-stat">
+          <strong>{totalPuzzles.toLocaleString('en-US')}</strong> puzzles to explore
+          <small>Find tactics and practice checkmates.</small>
+        </div>
+        <ContinuePracticing home><HomeArrow /></ContinuePracticing>
+      </article>
+
+      <article class="home-main home-library">
+        <img src="/images/review-cards.svg" alt="" width="230" height="250" />
+        <h2>Mistake Library</h2>
+        <div id="library-stat" class="home-stat">
+          <p>Turn mistakes from your own games into positions you can practice.</p>
+        </div>
+        <a class="home-action" href="/mistake-library"><span id="library-action">Explore library</span><HomeArrow /></a>
+      </article>
+
+      <a class="home-report playing-report" href="/performance">
+        <svg aria-hidden="true" viewBox="0 0 48 48">
+          <rect x="6" y="28" width="8" height="13" rx="1"/>
+          <rect x="20" y="18" width="8" height="23" rx="1"/>
+          <rect x="34" y="7" width="8" height="34" rx="1"/>
+        </svg>
+        <div>
+          <h2>Playing Performance</h2>
+          <p id="playing-stat">See where you lose ground in your games.</p>
+          <span>View dashboard <HomeArrow /></span>
+        </div>
+      </a>
+      <a class="home-report training-report" href="/performance/training">
+        <svg aria-hidden="true" viewBox="0 0 48 48">
+          <path d="M39 21a18 18 0 1 1-13-13M31 24a10 10 0 1 1-8-8M21 26l14-14m-4 4 1-7 7-6v6l6 1-7 6z"/>
+        </svg>
+        <div>
+          <h2>Training Performance</h2>
+          <p id="training-stat">Track accuracy and mastery as you practice.</p>
+          <span>View dashboard <HomeArrow /></span>
+        </div>
+      </a>
+    </div>
   </section>
+
+  <script>
+    import { personalizeHome } from '../lib/home'
+    personalizeHome()
+  </script>
 
   <HomePuzzleCollections />
 

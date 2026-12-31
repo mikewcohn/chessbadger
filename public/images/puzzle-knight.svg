@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 260" fill="none">
+  <defs>
+    <pattern id="board" width="124" height="124" patternUnits="userSpaceOnUse">
+      <path fill="#fff3d7" d="M0 0h124v124H0z"/>
+      <path fill="#ae7141" d="M0 0h62v62H0zM62 62h62v62H62z"/>
+    </pattern>
+    <linearGradient id="ivory" x2=".94" y2=".38">
+      <stop stop-color="#fff"/><stop offset=".65" stop-color="#fff6dc"/><stop offset="1" stop-color="#eab570"/>
+    </linearGradient>
+    <linearGradient id="fade"><stop stop-color="white" stop-opacity="0"/><stop offset=".45" stop-color="white"/></linearGradient>
+    <mask id="edge"><path fill="url(#fade)" d="M0 0h300v260H0z"/></mask>
+    <path id="star" fill="#efa316" d="M0 -18Q2 -2 15 0Q2 2 0 18Q-2 2 -15 0Q-2 -2 0 -18"/>
+  </defs>
+  <g mask="url(#edge)">
+    <path transform="matrix(1.12 .27 -1.15 .48 280 112)" fill="url(#board)" stroke="#e4b97d" stroke-width="3" d="M0 0h400v310H0z"/>
+  </g>
+  <ellipse cx="190" cy="204" rx="70" ry="13" fill="#783609" opacity=".26"/>
+  <g fill="url(#ivory)" stroke="#502b16" stroke-width="4" stroke-linejoin="round">
+    <path d="M148 50Q141 21 157 31L176 45"/>
+    <path d="M139 173C119 158 159 133 175 110Q153 94 139 111C124 126 94 104 109 86L147 48Q154 42 166 41Q156 9 187 38C242 55 242 126 220 172Z"/>
+    <path d="M206 72Q215 123 146 160Q186 165 205 145Q220 114 206 72" fill="#e9b473" stroke="none" opacity=".68"/>
+    <path d="M194 78Q184 121 150 143Q171 119 175 108Z" fill="#fff" stroke="none"/>
+    <path d="M142 168Q177 173 218 168L221 185Q236 191 234 203Q184 216 128 203Q126 191 141 185Z"/>
+    <rect x="136" y="163" width="89" height="17" rx="8"/>
+    <path d="M148 188Q169 192 209 188" stroke="#d19b5b" stroke-width="2"/>
+    <path d="M149 70Q155 75 164 65Q158 82 149 70" fill="#502b16" stroke-width="2"/>
+    <path d="M118 96l3-4" stroke-linecap="round"/>
+    <path d="M166 42l7 5" stroke-width="3" stroke-linecap="round"/>
+  </g>
+  <use href="#star" x="84" y="60"/><use href="#star" transform="translate(108 29) scale(.65)"/><use href="#star" transform="translate(255 93) scale(.75)"/>
+</svg>

@@ -23,7 +23,7 @@ const {
 } = Astro.props
 
 const navItems = [
-  { href: '/puzzles', label: 'Do Puzzles', primary: true },
+  { href: '/puzzles', label: 'Puzzles', primary: true },
   { href: '/mistake-library', label: 'Mistake Library' },
   { href: '/performance', label: 'Performance' },
   { href: '/leaderboard', label: 'Leaderboard' },
@@ -92,7 +92,7 @@ const isCurrent = (href: string) => Astro.url.pathname === href || Astro.url.pat
                 {item.label}
               </a>
             ))}
-            <a class="px-4 py-2.5 hover:bg-stone-50 hover:text-stone-950" href="/players">Player sign in</a>
+            <a class="px-4 py-2.5 hover:bg-stone-50 hover:text-stone-950" href="/players">Player account</a>
           </nav>
         </details>
       </div>
