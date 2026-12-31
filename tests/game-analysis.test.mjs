@@ -247,7 +247,9 @@ test('repetition history, automatic draw, setup, variant and incomplete sources'
 })
 
 
-import { importExplanation, reviewKind } from '../src/lib/importCriteria.ts'
+import { classifyTactic, importFinding, reviewKind } from '../src/lib/importCriteria.ts'
+
+const importExplanation = (...args) => importFinding(...args)?.explanation
 
 test('only immediate material with two agreeing lines earns a comment', () => {
   const board = new Chess()
@@ -287,4 +289,24 @@ test('verify actual mate in one, excluding slower wins and unavoidable mates', (
   assert.equal(importExplanation(board.fen(), missed, [missed]), 'Missed checkmate in one with 2...Qh4#.')
   assert.equal(importExplanation(board.fen(), missed, [{...missed,played:{...missed.played,value:10,unit:'mate'}}]), undefined)
   assert.equal(reviewKind({...missed,best:{...missed.best,value:3}}), undefined)
+})
+
+test('classify the verified tactic using the position before the move', () => {
+  const board = new Chess()
+  board.move('e4')
+  board.move('f5')
+  assert.deepEqual(classifyTactic(board.move('a3'), board.move('fxe4')), { type: 'HP', thinking: 'T1' })
+  board.reset()
+  board.move('e4')
+  board.move('d5')
+  assert.deepEqual(classifyTactic(board.move('Bc4'), board.move('dxc4')), { type: 'HP', thinking: 'T3' })
+  board.reset()
+  board.move('f3')
+  board.move('e5')
+  const played = board.move('g4')
+  const mate = board.move('Qh4#')
+  assert.deepEqual(classifyTactic(played, mate), { type: 'KS', thinking: 'T3' })
+  assert.deepEqual(classifyTactic(mate), { type: 'MT', thinking: 'T2' })
+  const checked = new Chess('8/pppk1p2/7Q/6p1/8/P2P1R1b/2Pq1KRP/8 w - - 7 36')
+  assert.deepEqual(classifyTactic(checked.move('Kg3'), checked.move('Qxg2#')), { type: 'KS', thinking: '' })
 })

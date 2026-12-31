@@ -230,6 +230,14 @@ there is a concrete immediate consequence. The practice answer and note
 identify a missed capture, an opponent's immediate winning capture, or
 checkmate in one. Performance keeps the full engine grades.
 
+New engine entries receive editable labels from the confirmed tactic.
+Missed wins are own opportunities. A profitable capture of the same target
+or the same mate already available if the player passed counts as an existing
+threat. Otherwise it counts as a missed reply. When already in check, leave
+that distinction unclassified. Captures without a legal recapture use the
+free capture or hanging piece labels, other exchanges use the tactic labels,
+and allowing mate uses king safety. Existing entries retain their labels.
+
 For a material mistake or blunder, compare the original lines with two
 deeper searches (310,000 nodes restricted to the original choices, then
 610,000 nodes with a fresh best move). Two comparisons must agree on the

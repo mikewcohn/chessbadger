@@ -1,4 +1,5 @@
 import { Chess, type Move } from 'chess.js'
+import type { mistakeTypes, thinkingErrors } from './mistakeLibrary.ts'
 import { grade, type Search } from './gameAnalysis.ts'
 import { legalUci } from './mistakePgn.ts'
 
@@ -48,6 +49,33 @@ function outcome(fen: string, search: Search) {
   return { move, reply, net, safeGain: Math.min(net, exchange(move)) }
 }
 
+type Classification = {
+  type: keyof typeof mistakeTypes | ''
+  thinking: keyof typeof thinkingErrors | ''
+}
+export type Finding = Classification & { explanation: string }
+
+// A single move is a missed opportunity. A pair is the played move and
+// the specific winning reply confirmed by the searches.
+export function classifyTactic(move: Move, reply?: Move): Classification {
+  const tactic = reply ?? move
+  const mate = tactic.san.endsWith('#')
+  const free = tactic.captured && !new Chess(tactic.after).moves({ verbose: true })
+    .some(m => m.captured && m.to === tactic.to)
+  if (!reply) return { type: mate ? 'MT' : free ? 'MC' : 'MT', thinking: 'T2' }
+
+  const type = mate ? 'KS' : free ? 'HP' : 'FT'
+  // Passing lets us test the identical reply before the player's move.
+  // A pass in check is illegal, so don't infer intent in that case.
+  const before = new Chess(move.before)
+  if (before.isCheck()) return { type, thinking: '' }
+  before.move(null)
+  const prior = legalUci(before.fen(), reply.lan)
+  const threatened = mate ? prior?.san.endsWith('#') :
+    prior?.captured && move.to !== reply.to && exchange(prior) > 0
+  return { type, thinking: threatened ? 'T1' : 'T3' }
+}
+
 function materialReason(fen: string, pair: Comparison, answer: string) {
   const { best, played } = pair
   if (best.unit !== 'cp' || played.unit !== 'cp' || best.value <= played.value ||
@@ -58,16 +86,16 @@ function materialReason(fen: string, pair: Comparison, answer: string) {
   const take = alternative.move
   if (take.lan === answer && take.captured && alternative.safeGain > 0 &&
       gain(take) > gain(alternative.reply)) {
-    return `Missed ${label(take)}, taking the ${names[take.captured]} on ${take.to}.`
+    return { ...classifyTactic(take), explanation: `Missed ${label(take)}, taking the ${names[take.captured]} on ${take.to}.` }
   }
   const { move, reply } = actual
   if (actual.net < 0 && alternative.safeGain >= 0 && reply.captured) {
-    return `${label(move)} allows ${label(reply)}, taking your ${names[reply.captured]} on ${reply.to}.`
+    return { ...classifyTactic(move, reply), explanation: `${label(move)} allows ${label(reply)}, taking your ${names[reply.captured]} on ${reply.to}.` }
   }
 }
 
 // Return the explanation itself so an unexplained position cannot be logged.
-export function importExplanation(fen: string, initial: Comparison, checks?: Comparison[]): string | undefined {
+export function importFinding(fen: string, initial: Comparison, checks?: Comparison[]): Finding | undefined {
   const kind = reviewKind(initial)
   if (!kind || !Array.isArray(checks) || checks.length !== (kind === 'mate' ? 1 : 2)) return
   for (const { best, played } of checks) {
@@ -85,11 +113,15 @@ export function importExplanation(fen: string, initial: Comparison, checks?: Com
     if (best.line[0] === played.line[0]) return
     const answer = legalUci(fen, initial.best.line[0])
     if (answer?.san.endsWith('#') && best.unit === 'mate' && best.value === 1 &&
-        !(played.unit === 'mate' && played.value > 0)) return `Missed checkmate in one with ${label(answer)}.`
+        !(played.unit === 'mate' && played.value > 0)) {
+      return { ...classifyTactic(answer), explanation: `Missed checkmate in one with ${label(answer)}.` }
+    }
     const move = legalUci(fen, played.line[0])
     const reply = move && legalUci(move.after, played.line[1])
     if (move && reply?.san.endsWith('#') && played.unit === 'mate' && played.value === -1 &&
-        !(best.unit === 'mate' && best.value < 0)) return `${label(move)} allows checkmate in one with ${label(reply)}.`
+        !(best.unit === 'mate' && best.value < 0)) {
+      return { ...classifyTactic(move, reply), explanation: `${label(move)} allows checkmate in one with ${label(reply)}.` }
+    }
     return
   }
   if (checks[0].best.line[0] !== initial.best.line[0]) return
@@ -97,7 +129,7 @@ export function importExplanation(fen: string, initial: Comparison, checks?: Com
   for (const pair of [initial, ...checks]) {
     const reason = materialReason(fen, pair, initial.best.line[0])
     if (!reason) continue
-    if (reasons.has(reason)) return reason
-    reasons.add(reason)
+    if (reasons.has(reason.explanation)) return reason
+    reasons.add(reason.explanation)
   }
 }

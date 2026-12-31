@@ -1366,6 +1366,7 @@ test('first completed analysis adds only new errors and preserves manual notes a
   assert.equal((await analysis(call,'importStatus',{ids},'two')).body.added, 0)
   const saved = sqlite.prepare('SELECT * FROM player_mistakes ORDER BY ply').all()
   assert.deepEqual(saved.map(r => [r.ply,r.identified_by,r.notes]), [[1,'self','My own note'],[3,'engine','Missed 2.exf5, taking the pawn on f5.'],[5,'engine','Missed 3.exf5, taking the pawn on f5.']])
+  assert.deepEqual(saved.map(r => [r.mistake_type, r.thinking_error]), [['MT','T2'],['MC','T2'],['MC','T2']])
   assert.equal(JSON.parse(saved[1].answers_json)[0].uci, 'e4f5')
   sqlite.exec("UPDATE player_mistakes SET thinking_error='T1' WHERE identified_by='engine'")
   const sheet = (await call('performance',{op:'coach',dashboard:'playing',from:'2026-11-01',to:'2026-11-02'})).body
