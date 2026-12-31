@@ -27,9 +27,7 @@ const navItems = [
   { href: '/mistake-library', label: 'Mistake Library' },
   { href: '/performance', label: 'Performance' },
   { href: '/leaderboard', label: 'Leaderboard' },
-  { href: '/games', label: 'Games' },
   { href: '/insights', label: 'Insights' },
-  { href: '/about', label: 'About' },
 ]
 
 const isCurrent = (href: string) => Astro.url.pathname === href || Astro.url.pathname.startsWith(`${href}/`)
@@ -103,8 +101,9 @@ const isCurrent = (href: string) => Astro.url.pathname === href || Astro.url.pat
     </main>
 
     <footer class="mt-20 border-t border-stone-200 bg-white">
-      <div class="mx-auto flex max-w-6xl items-center justify-between gap-4 px-6 py-8 text-sm text-stone-500">
+      <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-6 py-8 text-sm text-stone-500">
         <span>© {new Date().getFullYear()} ChessBadger</span>
+        <a href="/piece-credits" class="hover:text-stone-800">Chess piece credits</a>
         <a href="/admin" rel="nofollow" class="hover:text-stone-800">Admin</a>
       </div>
     </footer>

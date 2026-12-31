@@ -17,6 +17,11 @@ const manual = '[White "Guest"]\n[Black "Player"]\n[GRSide "Black"]\n\n1. f3 e5 
   const browser = await chromium.launch({ channel: 'chrome' })
   try {
     const p = await browser.newPage({ hasTouch: true })
+    await p.addInitScript(() => {
+      Object.defineProperty(navigator, 'clipboard', { value: {
+        writeText: async value => { window.copiedFen = value },
+      } })
+    })
     const errors = []
     p.on('pageerror', (e) => errors.push(e.message))
     p.on('console', (m) => {
@@ -154,6 +159,20 @@ const manual = '[White "Guest"]\n[Black "Player"]\n[GRSide "Black"]\n\n1. f3 e5 
     await p.getByText(/Engine-identified mistakes added · [1-9]/).waitFor({ timeout: 60000 })
     const materialLog = await p.request.post(base + '/api/mistakes', { data: { action: 'log', source: 'engine' } })
     assert((await materialLog.json()).entries.some(row => row.played === 'Qxe5+' && row.source === 'engine'))
+    await btn('Guest3').tap()
+    await p.getByText('Missed checkmate in one with 2...Qh4#.', { exact: true }).first().waitFor()
+    for (const width of [390, 1366]) {
+      await p.setViewportSize({ width, height: 900 })
+      await btn('Copy FEN').tap()
+      await btn('FEN copied').waitFor()
+      assert.equal(await p.evaluate(() => window.copiedFen), 'rnbqkbnr/pppp1ppp/8/4p3/6P1/5P2/PPPPP2P/RNBQKBNR b KQkq - 0 2')
+      await btn('Played Nc6').tap()
+      await btn('Copy FEN').tap()
+      await btn('FEN copied').waitFor()
+      assert.equal(await p.evaluate(() => window.copiedFen), 'r1bqkbnr/pppp1ppp/2n5/4p3/6P1/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3')
+      await btn('Reset board').tap()
+      assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+    }
     assert.deepEqual(errors, [])
     console.log('Import checks passed on desktop and mobile')
   } finally {

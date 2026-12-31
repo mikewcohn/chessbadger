@@ -205,7 +205,7 @@ export default function GameAnalysis({ slug, request, onLogged }: { slug: string
           {settings.paused ? 'Resume' : 'Pause'} analysis
         </Button>
       </div>
-      <p>For new PGNs, Stockfish logs lost material, missed material gains and missed or allowed checkmates as Engine-identified. Pawns count. Reanalyzing updates scores only.</p>
+      <p>Stockfish logs immediate material losses, missed captures and mate in one for either side. Pawns count. Reanalyzing updates scores only.</p>
       {error && <p role="alert">{error}</p>}
       <div className="space-y-3">
           <p>

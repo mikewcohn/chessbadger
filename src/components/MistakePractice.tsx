@@ -20,6 +20,7 @@ export function SolutionDetails({ detail }: { detail: Detail }) {
       <p>Mistake type <strong>{mistakeTypes[detail.type as keyof typeof mistakeTypes] ?? 'Unclassified'}</strong></p>
       <p>Thinking error <strong>{thinkingErrors[detail.thinking as keyof typeof thinkingErrors] ?? 'Unclassified'}</strong></p>
     </div>
+    {detail.notes && <p className="whitespace-pre-wrap break-words">{detail.notes}</p>}
     {detail.prompt && <p className="break-words">{detail.prompt}</p>}
     {detail.answers.length > 0 && <ul className="space-y-1 text-sm">
       {detail.answers.map((answer) => <li key={answer.uci} className="break-words">

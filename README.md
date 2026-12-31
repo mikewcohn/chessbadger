@@ -225,23 +225,22 @@ Use the updated app to restore new archives.
 
 Apply D1 migration 0100 after 0099 before deploying. Only new full games
 imported from PGN get a pending list of plies already handled at import.
-The first completed analysis adds **Engine-identified** positions only for
-material losses, missed material gains, and missed or allowed forced mates.
-The regular Performance grades still include positional errors.
+The first completed analysis adds **Engine-identified** entries only when
+there is a concrete immediate consequence. The practice answer and note
+identify a missed capture, an opponent's immediate winning capture, or
+checkmate in one. Performance keeps the full engine grades.
 
-For a material candidate graded Mistake or Blunder, compare the recorded
-lines and two deeper searches (310,000 nodes restricted to the original
-choices, then 610,000 nodes with a fresh best move). At least two comparisons
-must favor the alternative in both evaluation and net material by at least
-one pawn of material. Count three moves per side, extending through captures,
-promotions and check replies within the available lines. The maximum is six
-plies for the original lines and 24 for deeper checks. A separate 2,600,000
-node search verifies mate candidates. A slower win or an already unavoidable
-mate does not qualify. Results are estimates and can vary by engine version.
+For a material mistake or blunder, compare the original lines with two
+deeper searches (310,000 nodes restricted to the original choices, then
+610,000 nodes with a fresh best move). Two comparisons must agree on the
+same opportunity or loss of at least a pawn. Only the player's move and
+the opponent's reply count. Estimate direct recaptures on the same square
+to avoid treating an exchange as free material. Later tactics do not count.
+A separate 2,600,000 node search checks mate in one. A slower win or an
+already unavoidable mate does not qualify.
 
-Automatic logging leaves existing entries, manual comments, skipped moves and practice-only
-questions alone. Inaccuracies stay in Performance. Reanalysis and backfill
-update statistics only. Previously imported games are unaffected.
+Automatic logging preserves existing entries, manual comments, skipped moves
+and practice-only questions. Reanalysis and backfill update statistics only.
 
 The import summary reports self-identified entries immediately and updates
 as background checks finish. Use **Performance → Manage analysis** to check

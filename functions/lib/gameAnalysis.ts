@@ -1,4 +1,4 @@
-import { qualifiesForImport } from '../../src/lib/importCriteria.ts'
+import { importExplanation } from '../../src/lib/importCriteria.ts'
 import type { PracticeEnv } from './practice.ts'
 import { LibraryError } from './mistakeImport.ts'
 import { parseReviewGame } from '../../src/lib/mistakePgn.ts'
@@ -167,7 +167,7 @@ async function checkpoint(db: DB, owner: string, input: Record<string, unknown>)
     .first<Job>()
   if (!job) throw bad()
   const source: Source = JSON.parse(job.source!)
-  const draft: (Decision & { qualified?: boolean })[] = JSON.parse(job.draft)
+  const draft: (Decision & { explanation?: string })[] = JSON.parse(job.draft)
   const handled = new Set<number>(JSON.parse(job.import_skips ?? '[]'))
   let state = op === 'fail' ? 'failed' : 'pending'
   let run: Run | null = null
@@ -176,16 +176,16 @@ async function checkpoint(db: DB, owner: string, input: Record<string, unknown>)
     try {
       for (const row of results) {
         const move = validateResult(source.positions[draft.length], row)
-        const qualified = job.import_skips != null && !handled.has(move.ply) &&
-          qualifiesForImport(move.fen, move, row.checks)
-        draft.push(qualified ? { ...move, qualified } : move)
+        const explanation = job.import_skips != null && !handled.has(move.ply) &&
+          importExplanation(move.fen, move, row.checks)
+        draft.push(explanation ? { ...move, explanation } : move)
       }
     } catch {
       throw bad()
     }
     if (draft.length === source.positions.length) {
       state = 'complete'
-      run = { profile, policy, completed: Date.now(), moves: draft.map(({ qualified, ...move }) => move) }
+      run = { profile, policy, completed: Date.now(), moves: draft.map(({ explanation, ...move }) => move) }
     }
   }
   const finish = db
@@ -202,17 +202,17 @@ async function checkpoint(db: DB, owner: string, input: Record<string, unknown>)
       ...args,
     )
   if (run && job.import_skips != null) {
-    const records = draft.filter(m => m.qualified).map(m => ({
-        id: crypto.randomUUID(), ply: m.ply, fen: m.fen, played: m.playedUci, san: m.playedSan,
+    const records = draft.filter(m => m.explanation).map(m => ({
+        id: crypto.randomUUID(), notes: m.explanation, ply: m.ply, fen: m.fen, played: m.playedUci, san: m.playedSan,
         answers: [{ uci: m.best.line[0], san: m.bestSan, feedback: '', points: 10, line: [m.bestSan] }],
       }))
     // The final checkpoint and new positions commit together. A stale lease
     // cannot write either, and the unique game/ply key protects manual edits.
     const insert = db.prepare(`INSERT INTO player_mistakes
-      (player_id,id,game_id,source_game_id,ply,fen,played,played_san,prompt,hints_json,answers_json,identified_by)
+      (player_id,id,game_id,source_game_id,ply,fen,played,played_san,prompt,hints_json,answers_json,identified_by,notes)
       SELECT a.player_id, json_extract(r.value,'$.id'),a.id,a.id,json_extract(r.value,'$.ply'),
         json_extract(r.value,'$.fen'),json_extract(r.value,'$.played'),json_extract(r.value,'$.san'),
-        '','["",""]',json_extract(r.value,'$.answers'),'engine'
+        '','["",""]',json_extract(r.value,'$.answers'),'engine',json_extract(r.value,'$.notes')
       FROM (SELECT * FROM game_analysis WHERE ${where}) a
       JOIN mistake_games g USING(player_id,id), json_each(?) r
       WHERE a.side=g.side AND g.standalone=0 AND a.import_skips IS NOT NULL

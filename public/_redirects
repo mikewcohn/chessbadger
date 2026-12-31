@@ -1,3 +1,7 @@
+/about /piece-credits/ 301
+/about/ /piece-credits/ 301
+/games / 301
+/games/* / 301
 /players /player-shell/ 200
 /insights /insights-shell/ 200
 /puzzles/chess-steps-2/page-7 /puzzles/chess-steps-2/page-6/ 301

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { Move } from 'chess.js'
 import type { Arrow } from 'react-chessboard'
 import { colors, isColor, type Color } from '../lib/mistakeLibrary'
+import { copyTextToClipboard } from '../lib/clipboard'
 import { legalUci } from '../lib/mistakePgn'
 import { LibraryButton } from './MistakeControls'
 import MistakePositionBoard from './MistakePositionBoard'
@@ -10,6 +11,15 @@ import MistakePositionEvaluation from './MistakePositionEvaluation'
 const playedColor = '#b91c1c'
 const bestColor = '#047857'
 const moveArrow = (move: Move, color: string): Arrow => ({ startSquare: move.from, endSquare: move.to, color })
+
+function CopyFen({ position }: { position: string }) {
+  const [status, setStatus] = useState('Copy FEN')
+  const copy = async () => {
+    setStatus('Copying…')
+    setStatus(await copyTextToClipboard(position) ? 'FEN copied' : 'Copy failed')
+  }
+  return <LibraryButton onClick={copy} disabled={status === 'Copying…'} aria-live="polite">{status}</LibraryButton>
+}
 
 export default function MistakeReviewBoard({ fen, color, previousMove, played, best, wide, evaluate = false, showMoveArrows = false, answerLabel }: {
   fen: string; color: Color; previousMove?: string; played: Move | null; best: Move | null; wide: boolean; evaluate?: boolean; showMoveArrows?: boolean; answerLabel?: string
@@ -64,6 +74,7 @@ export default function MistakeReviewBoard({ fen, color, previousMove, played, b
         </LibraryButton>}
         <LibraryButton onClick={() => setMoves(moves.slice(0, -1))} disabled={!last}>Undo</LibraryButton>
         <LibraryButton onClick={() => setMoves([])} disabled={!last}>Reset board</LibraryButton>
+        {evaluate && <CopyFen key={position} position={position} />}
       </div>
     </div>}
   </div>

@@ -1335,7 +1335,7 @@ test('analyzed moves can be individually saved with a comment', async (t) => {
 test('first completed analysis adds only new errors and preserves manual notes and coaching totals', async (t) => {
   const { call, sqlite } = database(t)
   await analysis(call, 'default', { value: 'fully reviewed' })
-  const input = batch('[Date "2026.11.01"]\n' + ordinary)
+  const input = batch('[Date "2026.11.01"]\n' + ordinary.replace('e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 Nf6 5. O-O', 'e4 f5 2. a3 a6 3. b3 b6 4. h3 h6 5. d3'))
   input.selection[0].rows.push({ ...selected(1), answer: 'd2d4', notes: 'My own note' })
   input.selection[0].skippedPlies = [7]
   const { newGameIds: ids, selfIdentified } = (await call('import', input)).body
@@ -1348,8 +1348,11 @@ test('first completed analysis adds only new errors and preserves manual notes a
     for (const [i, row] of results.entries()) {
       row.best = { ...row.played, line: ['d2d4'], value: [300, 200, 350, 450][i] }
       if (i === 1 || i === 2) {
-        const best = { ...row.best, line: ['d2d4', 'a7a6', 'd4e5'] }
-        row.checks = [{ best, played: row.played }, { best, played: row.played }]
+        const reply = i === 1 ? 'a7a6' : 'b7b6'
+        row.best.line = ['e4f5', reply]
+        row.played.line.push(reply)
+        const pair = { best: row.best, played: row.played }
+        row.checks = [pair, pair]
       }
     }
     assert.equal((await analysis(call, 'save', { ...job, results })).body.state, 'pending')
@@ -1362,8 +1365,8 @@ test('first completed analysis adds only new errors and preserves manual notes a
   assert.equal((await status()).added, 2)
   assert.equal((await analysis(call,'importStatus',{ids},'two')).body.added, 0)
   const saved = sqlite.prepare('SELECT * FROM player_mistakes ORDER BY ply').all()
-  assert.deepEqual(saved.map(r => [r.ply,r.identified_by,r.notes]), [[1,'self','My own note'],[3,'engine',''],[5,'engine','']])
-  assert.equal(JSON.parse(saved[1].answers_json)[0].uci, 'd2d4')
+  assert.deepEqual(saved.map(r => [r.ply,r.identified_by,r.notes]), [[1,'self','My own note'],[3,'engine','Missed 2.exf5, taking the pawn on f5.'],[5,'engine','Missed 3.exf5, taking the pawn on f5.']])
+  assert.equal(JSON.parse(saved[1].answers_json)[0].uci, 'e4f5')
   sqlite.exec("UPDATE player_mistakes SET thinking_error='T1' WHERE identified_by='engine'")
   const sheet = (await call('performance',{op:'coach',dashboard:'playing',from:'2026-11-01',to:'2026-11-02'})).body
   assert.deepEqual(sheet.counts,[0,1,0])
