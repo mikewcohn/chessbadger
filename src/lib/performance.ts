@@ -13,6 +13,7 @@ export const periods: Record<string, string> = {
   custom: 'Custom dates',
   unknown: 'Unknown date',
   g10: 'Last 10 games',
+  g20rapid: 'Last 20 rapid games',
   g20: 'Last 20 games',
   g50: 'Last 50 games',
   g100: 'Last 100 games',
@@ -136,7 +137,7 @@ export function ranges(s: Settings, day: string) {
   } else if (s.period === 'custom') {
     from = s.from
     to = s.to
-  } else if (s.period.startsWith('g')) n = Number(s.period.slice(1))
+  } else if (s.period.startsWith('g')) n = s.period === 'g20rapid' ? 20 : Number(s.period.slice(1))
   else if (Number(s.period)) {
     from = addDays(day, 1 - Number(s.period))
     to = day
@@ -221,6 +222,8 @@ export type Line = { label: string; cells: Cell[] }
 export type Section = { title: string; note: string; columns: string[]; rows: Line[]; style: string }
 export type Point = { label: string; cell: Cell }
 export type Report = {
+  trainingSummary?: ReturnType<typeof import('../../functions/lib/trainingOverview').trainingOverview>
+  patterns: Line[]
   inventory: { games: number; positions: number }
   insights: import('../../functions/lib/performanceInsights').Insights
   queue: Cell[]

@@ -25,6 +25,7 @@ export type Game = {
   time: string
   color: string
   opponent: string
+  rapid: boolean
   control: string
   pool: string
   strength: string
@@ -122,7 +123,8 @@ export function sets(s: Settings, all: Rows, day: string, training: boolean) {
   const range = ranges(s, day)
   const match = (f: Fact, keys: string[]) =>
     keys.every((k) => !s.filters[k]?.length || s.filters[k].includes(get(f, k)))
-  const base = sorted(all.filter((f) => match(f, gameFields)))
+  const base = sorted(all.filter((f) => match(f, gameFields) &&
+    (s.period !== 'g20rapid' || f.g.rapid)))
   const unknown = base.filter((f) => !f.date)
   const excluded = training ? [] : base.filter((f) => !f.g.standalone && f.g.reason)
   const eligible = training ? base : base.filter((f) => !f.g.reason)
@@ -163,6 +165,7 @@ export function report(
       ? 'Choose a rating pool'
       : 'No dated PGN rating in a known pool'
   const insights: Insights = {}
+  const patterns: Line[] = []
   const queue: Cell[] = []
   const cards: Line[] = [],
     sections: Section[] = [],
@@ -267,6 +270,11 @@ export function report(
     }
     const a = cohort(now),
       b = cohort(prior)
+    for (const [code, label] of Object.entries(mistakeTypes)) {
+      const examples = subset(filtered(a.logged), 'type', code)
+      if (examples.length) patterns.push(lines(label, cell(examples)))
+    }
+    patterns.sort((x, y) => y.cells[0].n! - x.cells[0].n!)
     sample = a.complete.length
     priorSample = b.complete.length
     const gaps = (rows: Rows, state: string) => rows.filter((f) => !f.g.complete && f.g.state === state)
@@ -779,6 +787,7 @@ export function report(
   }
   return {
     insights,
+    patterns,
     inventory: { games: all.filter((f) => !f.g.standalone).length, positions: positions.length },
     queue,
     ratingNote,

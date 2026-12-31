@@ -1,9 +1,15 @@
+import { Overview } from './PerformanceOverview'
 import { gameCount, libraryCount } from '../lib/mistakeLibrary'
 import { reviewDate } from '../lib/reportDates'
 import { CoachFlag, Coaching } from './Coaching'
 import { Focus, Insights } from './PerformanceInsights'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { accountChangeKey, errorMessage, type LibraryRequest, type PracticeResult } from '../lib/mistakeClient'
+import {
+  accountChangeKey,
+  errorMessage,
+  type LibraryRequest,
+  type PracticeResult,
+} from '../lib/mistakeClient'
 import {
   defaults,
   fields,
@@ -31,7 +37,9 @@ function Filters({
   update,
   save,
   remove,
+  detailed,
 }: {
+  detailed: boolean
   data: Report
   training: boolean
   update: (p: Partial<Settings>) => void
@@ -92,43 +100,47 @@ function Filters({
                 </option>
               ))}
           </select>
-          <select
-            aria-label="Comparison"
-            value={s.compare}
-            onChange={(e) => {
-              const compare = e.target.value
-              if (compare === 'custom') {
-                edit({ ...s, compare })
-                toggle(true)
-              } else {
-                toggle(false)
-                update({ compare })
-              }
-            }}
-          >
-            <option value="off">Compare off</option>
-            {!['all', 'unknown'].includes(s.period) && <option value="previous">Previous period</option>}
-            <option value="custom">Compare dates</option>
-          </select>
+          {detailed && (
+            <select
+              aria-label="Comparison"
+              value={s.compare}
+              onChange={(e) => {
+                const compare = e.target.value
+                if (compare === 'custom') {
+                  edit({ ...s, compare })
+                  toggle(true)
+                } else {
+                  toggle(false)
+                  update({ compare })
+                }
+              }}
+            >
+              <option value="off">Compare off</option>
+              {!['all', 'unknown'].includes(s.period) && <option value="previous">Previous period</option>}
+              <option value="custom">Compare dates</option>
+            </select>
+          )}
           {(s.period === 'custom' || s.compare === 'custom') && (
             <button className="btn" onClick={() => toggle(!dates)}>
               Dates
             </button>
           )}
-          <button className="btn" aria-expanded={expanded} onClick={() => show(!expanded)}>
-            <svg
-              width="16"
-              height="16"
-              viewBox="0 0 20 20"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.7"
-              aria-hidden="true"
-            >
-              <path d="M2 3h16l-6 7v6l-4 2v-8z" />
-            </svg>{' '}
-            Filters{active.length ? ' · ' + active.length : ''}
-          </button>
+          {detailed && (
+            <button className="btn" aria-expanded={expanded} onClick={() => show(!expanded)}>
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 20 20"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.7"
+                aria-hidden="true"
+              >
+                <path d="M2 3h16l-6 7v6l-4 2v-8z" />
+              </svg>{' '}
+              Filters{active.length ? ' · ' + active.length : ''}
+            </button>
+          )}
         </div>
       </div>
       {dates && (
@@ -193,7 +205,10 @@ function Filters({
                       onChange={(e) => {
                         const a = s.filters[k] ?? []
                         update({
-                          filters: { ...s.filters, [k]: e.target.checked ? [...a, v] : a.filter((x) => x !== v) },
+                          filters: {
+                            ...s.filters,
+                            [k]: e.target.checked ? [...a, v] : a.filter((x) => x !== v),
+                          },
                         })
                       }}
                     />{' '}
@@ -247,10 +262,24 @@ function Filters({
   )
 }
 
-function Dashboard({ training, request, slug }: { training: boolean; request: LibraryRequest; slug: string }) {
+function Dashboard({
+  training,
+  request,
+  slug,
+}: {
+  training: boolean
+  request: LibraryRequest
+  slug: string
+}) {
   const [manage, setManage] = useState(() => !training && location.hash === '#analysis')
   const dashboard = training ? 'training' : 'playing'
-  const [data, set] = useState<Report>()
+  const [data, set] = useState<Report & { detailed: boolean }>()
+  const overview = useRef<Settings>({
+    ...defaults(training),
+    compare: 'off',
+    ...(training ? {} : { period: 'g20rapid', metric: 'Recorded rating' }),
+  })
+  const mode = useRef(manage)
   const [busy, wait] = useState(true)
   const [error, fail] = useState('')
   const [selected, pick] = useState<Picked>()
@@ -287,14 +316,20 @@ function Dashboard({ training, request, slug }: { training: boolean; request: Li
       if (serial.current === token) wait(false)
     }
   }
-  const load = (before?: Record<string, unknown>) =>
+  const load = (before?: Record<string, unknown>, detailed = mode.current) =>
     run(
       async () => {
         if (before) await request(before)
-        return request<Report>({ ...api, op: 'report' })
+        return request<Report>({
+          ...api,
+          op: 'report',
+          overview: !detailed,
+          settings: detailed ? undefined : overview.current,
+        })
       },
       (r) => {
-        set(r)
+        mode.current = detailed
+        set({ ...r, detailed })
         count(String(r.today.daily || ''))
       },
     )
@@ -305,7 +340,9 @@ function Dashboard({ training, request, slug }: { training: boolean; request: Li
         !document.hidden &&
         !dialog.current?.open &&
         !document.querySelector('.planner[open]') &&
-        !document.querySelector('.performance input:focus,.performance select:focus,.dashboard[aria-busy=true]')
+        !document.querySelector(
+          '.performance input:focus,.performance select:focus,.dashboard[aria-busy=true]',
+        )
       )
         load()
     }
@@ -321,6 +358,11 @@ function Dashboard({ training, request, slug }: { training: boolean; request: Li
   const update = (patch: Partial<Settings>) => {
     if (!data) return
     const settings = { ...data.settings, ...patch }
+    if (!data.detailed) {
+      overview.current = { ...settings, compare: 'off' }
+      load()
+      return
+    }
     set({ ...data, settings })
     load({ ...api, op: 'save', settings, name: '', generation: data.today.backup?.generation ?? 0 })
   }
@@ -426,6 +468,7 @@ function Dashboard({ training, request, slug }: { training: boolean; request: Li
     </p>
   )
   if (!data || !s || !today) return <>{notice || <p role="status">Loading private results…</p>}</>
+  const detailed = data.detailed
   const d = data,
     r = d.range,
     total = today.today + today.fresh + today.overdue
@@ -441,44 +484,70 @@ function Dashboard({ training, request, slug }: { training: boolean; request: Li
             <h1>Performance</h1>
             <p>Library · {libraryCount(d.inventory.games, d.inventory.positions)}</p>
           </div>
-          <Coaching request={request} changed={() => load()} />
+          <div className="group">
+            <button
+              disabled={busy}
+              aria-pressed={!detailed}
+              onClick={() => detailed && load(undefined, false)}
+            >
+              Overview
+            </button>
+            <button
+              disabled={busy}
+              aria-pressed={detailed}
+              onClick={() => !detailed && load(undefined, true)}
+            >
+              Detailed Analysis
+            </button>
+          </div>
+          {detailed && <Coaching request={request} changed={() => load()} />}
           <button className="refresh" onClick={() => load()}>
             {busy ? 'Updating…' : '↻ Refresh'}
           </button>
         </div>
         <Filters
+          key={String(detailed)}
+          detailed={detailed}
           data={d}
           training={training}
           update={update}
           remove={(id) => load({ ...api, op: 'remove', id })}
           save={(name) => load({ ...api, op: 'save', settings: s, name })}
         />
-        <div className="scope">
-          {r.label}
-          {groupSize}
-          {r.prior && (
-            <>
-              {' '}
-              vs {r.prior}
-              {!!r.n && priorN != null && priorN < r.n ? ' · incomplete set' : ''}
-            </>
-          )}{' '}
-          · {training ? 'Practice dates' : 'Played dates'} · {d.zone}
-          {!training && r.label !== 'All time' && r.label !== 'Unknown date' && !!d.undated.n && (
-            <> · {value(d.undated, 'Undated games')} undated omitted</>
-          )}
-        </div>
+        {!detailed && s.period === 'custom' && <p className="scope">{r.label}</p>}
+        {detailed && (
+          <div className="scope">
+            {r.label}
+            {groupSize}
+            {r.prior && (
+              <>
+                {' '}
+                vs {r.prior}
+                {!!r.n && priorN != null && priorN < r.n ? ' · incomplete set' : ''}
+              </>
+            )}{' '}
+            · {training ? 'Practice dates' : 'Played dates'} · {d.zone}
+            {!training && r.label !== 'All time' && r.label !== 'Unknown date' && !!d.undated.n && (
+              <> · {value(d.undated, 'Undated games')} undated omitted</>
+            )}
+          </div>
+        )}
         {!selected && !practice && notice}
-        {d.insights.play && <Focus d={d} open={open} />}
+        {detailed && d.insights.play && <Focus d={d} open={open} />}
         {training ? (
           <section className="box row spread queue">
             <div>
-              <h2>Today · {value(d.queue[0], 'Available today')} available</h2>
-              <p>
-                {value(d.queue[1], 'Overdue')} overdue · {value(d.queue[2], 'Due today')} due today ·{' '}
-                {value(d.queue[3], 'New positions')} new · Next review{' '}
-                {today.upcoming ? reviewDate(today.upcoming, today.day) : '—'}
-              </p>
+              <h2>
+                Today · {value(d.queue[0], 'Available today')} {total === 1 ? 'position' : 'positions'}{' '}
+                available
+              </h2>
+              {detailed && (
+                <p>
+                  {value(d.queue[1], 'Overdue')} overdue · {value(d.queue[2], 'Due today')} due today ·{' '}
+                  {value(d.queue[3], 'New positions')} new · Next review{' '}
+                  {today.upcoming ? reviewDate(today.upcoming, today.day) : '—'}
+                </p>
+              )}
             </div>
             <div className="row">
               {active && (
@@ -486,154 +555,163 @@ function Dashboard({ training, request, slug }: { training: boolean; request: Li
                   Resume {active.number}/{active.total}
                 </button>
               )}
-              <input
-                type="number"
-                aria-label="Daily count"
-                min={1}
-                placeholder="All"
-                value={daily}
-                onChange={(e) => count(e.target.value)}
-              />
+              {detailed && (
+                <input
+                  type="number"
+                  aria-label="Daily count"
+                  min={1}
+                  placeholder="All"
+                  value={daily}
+                  onChange={(e) => count(e.target.value)}
+                />
+              )}
               <button className="btn solid" disabled={!total || busy} onClick={() => start('daily')}>
                 Start Today's Practice
               </button>
             </div>
           </section>
         ) : (
-          <section className="box row coverage">
-            <strong>Coverage</strong>
-            <progress max={n || 1} value={k} aria-label="Engine analysis coverage" />
-            <span>
-              {value(d.coverage[1].cells[0], 'Analyzed games')} of{' '}
-              {value(d.coverage[0].cells[0], 'Eligible games')} eligible {n === 1 ? 'game' : 'games'} analyzed
-            </span>
-            {d.coverage.slice(2).map((l) => (
-              <span key={l.label}>
-                {value(l.cells[0], l.label)} {l.label}
+          detailed && (
+            <section className="box row coverage">
+              <strong>Coverage</strong>
+              <progress max={n || 1} value={k} aria-label="Engine analysis coverage" />
+              <span>
+                {value(d.coverage[1].cells[0], 'Analyzed games')} of{' '}
+                {value(d.coverage[0].cells[0], 'Eligible games')} eligible {n === 1 ? 'game' : 'games'}{' '}
+                analyzed
               </span>
-            ))}
-            <button className="link" aria-expanded={manage} onClick={() => setManage(!manage)}>
-              {manage ? 'Hide analysis' : 'Manage analysis'}
-            </button>
-          </section>
-        )}
-        {manage && <GameAnalysis slug={slug} request={request} onLogged={() => load()} />}
-        {!n && !training && (
-          <p>
-            No eligible games in this selection. Try All time or open Manage analysis above.
-          </p>
-        )}
-        <div className="cards">
-          {d.cards.map((l) => (
-            <div className="box card" key={l.label}>
-              <h3>{l.label}</h3>
-              <strong>{value(l.cells[0], l.label)}</strong>
-              {r.prior ? (
-                <small>
-                  <b>{l.cells[2].text}</b> vs {value(l.cells[1], 'Prior ' + l.label)}
-                </small>
-              ) : (
-                <small>{l.cells[0].n} records</small>
-              )}
-            </div>
-          ))}
-        </div>
-        <div className="row spread fine">
-          <span>
-            {training &&
-              d.coverage.map((l) => (
+              {d.coverage.slice(2).map((l) => (
                 <span key={l.label}>
-                  {value(l.cells[0], l.label)} {l.label} ·{' '}
+                  {value(l.cells[0], l.label)} {l.label}
                 </span>
               ))}
-            {d.sample}
-            {r.prior ? ' vs ' + d.priorSample : ''} {training ? 'scored encounters' : 'comparable games'}
-            {d.sample < 10 || (r.prior && d.priorSample < 10) ? ' · Small sample, directional only' : ''}
-          </span>
-          <details>
-            <summary>How to read these numbers</summary>
-            <p>
-              — means unavailable. Changes use percentage points for percentages and omit relative change for a
-              zero baseline. Select a value for the contributing records.{' '}
-              {training
-                ? 'Encounters use completion or last activity in your saved time zone. Scored means solved, revealed or ended with a wrong attempt. A session counts once if active in the period. Active time excludes missing readings. Median uses timed scored encounters. Session summaries also include unfinished slots.'
-                : 'Engine rates divide by comparable completed games or all scored player moves, including forced moves. Errors are Mistakes plus Blunders. Clean here means no blunders for blunder-free percentage. Rating is the latest dated PGN observation in a single site and speed pool. Choose one pool if mixed. Games reviewed requires full manual coverage. ' +
-                  profile.id +
-                  ' · policy ' +
-                  policy +
-                  '. Other profiles are omitted.'}
-            </p>
-            {d.coverage.map((l) => (
-              <p key={l.label}>
-                {l.label} · {value(l.cells[0], l.label)}
-                {l.cells[1] && <> vs {value(l.cells[1], 'Prior ' + l.label)}</>}
-              </p>
-            ))}
-          </details>
-        </div>
-        {!training && (
-          <div className="row rating">
-            <span>{d.ratingNote}</span>
-            {d.options.pool.filter((v) => v !== 'Unknown').length > 1 && (
-              <select
-                aria-label="Rating metric pool"
-                value={s.ratingPool ?? ''}
-                onChange={(e) => update({ ratingPool: e.target.value })}
-              >
-                <option value="">Choose rating pool</option>
-                {d.options.pool
-                  .filter((v) => v !== 'Unknown')
-                  .map((v) => (
-                    <option key={v}>{v}</option>
-                  ))}
-              </select>
+              <button className="link" aria-expanded={manage} onClick={() => setManage(!manage)}>
+                {manage ? 'Hide analysis' : 'Manage analysis'}
+              </button>
+            </section>
+          )
+        )}
+        {!detailed ? (
+          <Overview data={d} open={open} update={update} />
+        ) : (
+          <>
+            {manage && <GameAnalysis slug={slug} request={request} onLogged={() => load()} />}
+            {!n && !training && (
+              <p>No eligible games in this selection. Try All time or open Manage analysis above.</p>
             )}
-          </div>
-        )}
-        <Trend training={training} data={d} open={open} update={update} />
-        <Insights d={d} open={open} update={update} request={request} changed={() => load()} />
-        {!training && (
-          <div className="row settings">
-            <label>
-              Manual rates
-              <select value={s.manual} onChange={(e) => update({ manual: e.target.value })}>
-                <option value="full">Fully reviewed</option>
-                <option value="all">All eligible games</option>
-              </select>
-            </label>
-            <label>
-              Units
-              <select value={s.unit} onChange={(e) => update({ unit: e.target.value })}>
-                <option value="games">Per 10 games</option>
-                <option value="moves">Per 100 moves</option>
-              </select>
-            </label>
-            <label>
-              New game coverage
-              <select
-                value={d.defaultCoverage}
-                onChange={(e) => load({ action: 'analysis', op: 'default', value: e.target.value })}
-              >
-                {coverage.map((v) => (
-                  <option key={v}>{v}</option>
+            <div className="cards">
+              {d.cards.map((l) => (
+                <div className="box card" key={l.label}>
+                  <h3>{l.label}</h3>
+                  <strong>{value(l.cells[0], l.label)}</strong>
+                  {r.prior ? (
+                    <small>
+                      <b>{l.cells[2].text}</b> vs {value(l.cells[1], 'Prior ' + l.label)}
+                    </small>
+                  ) : (
+                    <small>{l.cells[0].n} records</small>
+                  )}
+                </div>
+              ))}
+            </div>
+            <div className="row spread fine">
+              <span>
+                {training &&
+                  d.coverage.map((l) => (
+                    <span key={l.label}>
+                      {value(l.cells[0], l.label)} {l.label} ·{' '}
+                    </span>
+                  ))}
+                {d.sample}
+                {r.prior ? ' vs ' + d.priorSample : ''} {training ? 'scored encounters' : 'comparable games'}
+                {d.sample < 10 || (r.prior && d.priorSample < 10) ? ' · Small sample, directional only' : ''}
+              </span>
+              <details>
+                <summary>How to read these numbers</summary>
+                <p>
+                  — means unavailable. Changes use percentage points for percentages and omit relative change
+                  for a zero baseline. Select a value for the contributing records.{' '}
+                  {training
+                    ? 'Encounters use completion or last activity in your saved time zone. Scored means solved, revealed or ended with a wrong attempt. A session counts once if active in the period. Active time excludes missing readings. Median uses timed scored encounters. Session summaries also include unfinished slots.'
+                    : 'Engine rates divide by comparable completed games or all scored player moves, including forced moves. Errors are Mistakes plus Blunders. Clean here means no blunders for blunder-free percentage. Rating is the latest dated PGN observation in a single site and speed pool. Choose one pool if mixed. Games reviewed requires full manual coverage. ' +
+                      profile.id +
+                      ' · policy ' +
+                      policy +
+                      '. Other profiles are omitted.'}
+                </p>
+                {d.coverage.map((l) => (
+                  <p key={l.label}>
+                    {l.label} · {value(l.cells[0], l.label)}
+                    {l.cells[1] && <> vs {value(l.cells[1], 'Prior ' + l.label)}</>}
+                  </p>
                 ))}
-              </select>
-            </label>
-            <label>
-              <input
-                type="checkbox"
-                checked={s.estimates}
-                onChange={(e) => update({ estimates: e.target.checked })}
-              />{' '}
-              Include clock estimates
-            </label>
-          </div>
+              </details>
+            </div>
+            {!training && (
+              <div className="row rating">
+                <span>{d.ratingNote}</span>
+                {d.options.pool.filter((v) => v !== 'Unknown').length > 1 && (
+                  <select
+                    aria-label="Rating metric pool"
+                    value={s.ratingPool ?? ''}
+                    onChange={(e) => update({ ratingPool: e.target.value })}
+                  >
+                    <option value="">Choose rating pool</option>
+                    {d.options.pool
+                      .filter((v) => v !== 'Unknown')
+                      .map((v) => (
+                        <option key={v}>{v}</option>
+                      ))}
+                  </select>
+                )}
+              </div>
+            )}
+            <Trend training={training} data={d} open={open} update={update} />
+            <Insights d={d} open={open} update={update} request={request} changed={() => load()} />
+            {!training && (
+              <div className="row settings">
+                <label>
+                  Manual rates
+                  <select value={s.manual} onChange={(e) => update({ manual: e.target.value })}>
+                    <option value="full">Fully reviewed</option>
+                    <option value="all">All eligible games</option>
+                  </select>
+                </label>
+                <label>
+                  Units
+                  <select value={s.unit} onChange={(e) => update({ unit: e.target.value })}>
+                    <option value="games">Per 10 games</option>
+                    <option value="moves">Per 100 moves</option>
+                  </select>
+                </label>
+                <label>
+                  New game coverage
+                  <select
+                    value={d.defaultCoverage}
+                    onChange={(e) => load({ action: 'analysis', op: 'default', value: e.target.value })}
+                  >
+                    {coverage.map((v) => (
+                      <option key={v}>{v}</option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={s.estimates}
+                    onChange={(e) => update({ estimates: e.target.checked })}
+                  />{' '}
+                  Include clock estimates
+                </label>
+              </div>
+            )}
+            <div className="panels">
+              {d.sections.map((a) => (
+                <Panel today={today.day} key={a.title + JSON.stringify(s)} section={a} open={open} />
+              ))}
+            </div>
+          </>
         )}
-        <div className="panels">
-          {d.sections.map((a) => (
-            <Panel today={today.day} key={a.title + JSON.stringify(s)} section={a} open={open} />
-          ))}
-        </div>
       </div>
       <dialog
         ref={dialog}
@@ -731,7 +809,14 @@ function Dashboard({ training, request, slug }: { training: boolean; request: Li
                       <div className="row">
                         <button
                           className="btn"
-                          onClick={() => choose([...new Set([...checked, ...evidence.rows.filter((f) => !f.standalone).map((f) => f.game)])])}
+                          onClick={() =>
+                            choose([
+                              ...new Set([
+                                ...checked,
+                                ...evidence.rows.filter((f) => !f.standalone).map((f) => f.game),
+                              ]),
+                            ])
+                          }
                         >
                           Select page
                         </button>
@@ -749,7 +834,8 @@ function Dashboard({ training, request, slug }: { training: boolean; request: Li
                           disabled={!checked.length}
                           onClick={() =>
                             run(
-                              () => request({ action: 'analysis', op: 'coverage', ids: checked, value: bulk }),
+                              () =>
+                                request({ action: 'analysis', op: 'coverage', ids: checked, value: bulk }),
                               close,
                             )
                           }
@@ -770,7 +856,9 @@ function Dashboard({ training, request, slug }: { training: boolean; request: Li
                               checked={checked.includes(f.game)}
                               onChange={(e) =>
                                 choose(
-                                  e.target.checked ? [...checked, f.game] : checked.filter((x) => x !== f.game),
+                                  e.target.checked
+                                    ? [...checked, f.game]
+                                    : checked.filter((x) => x !== f.game),
                                 )
                               }
                             />

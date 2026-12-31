@@ -1,3 +1,4 @@
+import { trainingOverview, type PuzzleAttemptRow } from './trainingOverview.ts'
 import { shortDate } from '../../src/lib/reportDates.ts'
 import { exposures } from './performanceInsights.ts'
 import { coachAction } from './coach.ts'
@@ -66,6 +67,7 @@ function game(row: Row): Game {
     color: white ? 'White' : 'Black',
     opponent: known(white ? m.black : m.white),
     control,
+    rapid: seconds >= 600 && seconds < 3600,
     pool,
     strength:
       diff === null ? unknown : diff > 100 ? 'Over 100 higher' : diff < -100 ? 'Over 100 lower' : 'Within 100',
@@ -191,13 +193,13 @@ export async function performanceAction(db: DB, owner: string, i: Row) {
     month: '2-digit',
     day: '2-digit',
   })
-  async function rows(sql: string, limit = 500, extra: string[] = []) {
-    const result: Row[] = []
+  async function rows<T = Row>(sql: string, limit = 500, extra: string[] = []) {
+    const result: T[] = []
     for (;;) {
       const page = await db
         .prepare(sql + ' LIMIT ? OFFSET ?')
         .bind(owner, ...extra, limit, result.length)
-        .all<Row>()
+        .all<T>()
       result.push(...page.results)
       if (page.results.length < limit) return result
       check(result.length < 100000, 'The selected collection is too large for a single report.')
@@ -290,6 +292,10 @@ export async function performanceAction(db: DB, owner: string, i: Row) {
   }
   if (!training) {
     const { now: curr, prior } = sets(s, all, day, false)
+    // Keep the overview trend in the latest rated game's pool, even across sites.
+    if (i.overview && i.op === 'report') {
+      s.ratingPool = curr.findLast((f) => f.date && f.g.rating !== null && f.g.pool !== unknown)?.g.pool ?? ''
+    }
     const ids = [...new Set([...curr, ...prior].filter((f) => f.g.complete).map((f) => f.g.id))]
     // Project the result grain in D1. Search lines and full PGNs stay in the database.
     if (ids.length)
@@ -324,6 +330,19 @@ export async function performanceAction(db: DB, owner: string, i: Row) {
       }
   }
   const { target, ...result } = report(s, training, day, all, positions, moves, encounters, history, i.key)
+  const trainingSummary =
+    training && i.overview && i.op === 'report'
+      ? trainingOverview(
+          await rows<PuzzleAttemptRow>(
+            'SELECT puzzle_id,checked_at,result,duration_ms FROM practice_attempts WHERE player_id=? ORDER BY checked_at,rowid',
+            2000,
+          ),
+          encounters,
+          day,
+          dateFormat,
+          result.range,
+        )
+      : undefined
   const today = await practiceTools(db, owner, { op: 'today' })
   const defaultCoverage =
     (
@@ -334,7 +353,7 @@ export async function performanceAction(db: DB, owner: string, i: Row) {
     )?.coverage ?? 'unknown'
   check((await revision(db, owner)) === version, 'Your library changed. Refresh to see the latest results.')
   if (i.op === 'report')
-    return { ...result, settings: s, today, defaultCoverage, zone, views: views.filter((v) => v.name), version }
+    return { ...result, trainingSummary, settings: s, today, defaultCoverage, zone, views: views.filter((v) => v.name), version }
   const candidates = new Set<string>()
   const gameIds = new Set(target.filter((f) => !f.position && !f.ply).map((f) => f.g.id))
   for (const f of target) if (f.position) candidates.add(f.position)

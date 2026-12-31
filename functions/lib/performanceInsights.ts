@@ -157,6 +157,7 @@ export function trainingInsights(
   })
   return {
     retention,
+    later: stats(a.filter((f) => f.gap && buckets.slice(2, -1).includes(f.gap))),
     selection: cell(list.map((x) => x.p)),
     stubborn: list.map(({ p, list, n, good, wrong, last }) => ({
       id: p.position!,

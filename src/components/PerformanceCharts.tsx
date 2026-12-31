@@ -1,10 +1,23 @@
 import { shortDate, mondayColumn } from '../lib/reportDates'
 import { useState, useEffect, useRef, useId } from 'react'
-import { fmt, trends, type Cell, type Report, type Settings, type Section, type Line } from '../lib/performance'
+import {
+  fmt,
+  trends,
+  type Cell,
+  type Report,
+  type Settings,
+  type Section,
+  type Line,
+} from '../lib/performance'
 export type Open = (key: number, title: string) => void
 export function Value({ c, name, open }: { c: Cell; name: string; open: Open }) {
   return c.key ? (
-    <button type="button" className="pv" aria-label={name + ' · ' + c.text} onClick={() => open(c.key!, name)}>
+    <button
+      type="button"
+      className="pv"
+      aria-label={name + ' · ' + c.text}
+      onClick={() => open(c.key!, name)}
+    >
       {c.text}
     </button>
   ) : (
@@ -16,7 +29,9 @@ export function Trend({
   training,
   open,
   update,
+  compact = false,
 }: {
+  compact?: boolean
   data: Report
   training: boolean
   open: Open
@@ -50,9 +65,11 @@ export function Trend({
   const label = (date: string) => shortDate(date.slice(0, s.by === 'month' ? 7 : 10), d.today.day)
   const pointName = (value: string) => label(value) + value.slice(10)
   return (
-    <section className="box trend">
+    <section className={compact ? 'trend compact' : 'box trend'}>
       <div className="row spread">
-        {training ? (
+        {compact ? (
+          <h3>{training ? 'First-try accuracy' : 'Rating'} over time</h3>
+        ) : training ? (
           <h2>Unaided first-try accuracy</h2>
         ) : (
           <select
@@ -66,13 +83,15 @@ export function Trend({
             ))}
           </select>
         )}
-        <div className="group">
-          {(training ? ['day', 'week', 'month'] : ['game', 'week', 'month', 'rolling']).map((k) => (
-            <button key={k} type="button" aria-pressed={s.by === k} onClick={() => update({ by: k })}>
-              {k === 'rolling' ? 'Rolling 20' : k[0].toUpperCase() + k.slice(1)}
-            </button>
-          ))}
-        </div>
+        {!compact && (
+          <div className="group">
+            {(training ? ['day', 'week', 'month'] : ['game', 'week', 'month', 'rolling']).map((k) => (
+              <button key={k} type="button" aria-pressed={s.by === k} onClick={() => update({ by: k })}>
+                {k === 'rolling' ? 'Rolling 20' : k[0].toUpperCase() + k.slice(1)}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
       <div ref={ref}>
         {all.length ? (
@@ -102,7 +121,10 @@ export function Trend({
               )
             })}
             {Array.from({ length: count }, (_, i) => {
-              const n = count === 1 ? Math.floor(ticks.length / 2) : Math.round((i * (ticks.length - 1)) / (count - 1))
+              const n =
+                count === 1
+                  ? Math.floor(ticks.length / 2)
+                  : Math.round((i * (ticks.length - 1)) / (count - 1))
               return (
                 <text
                   key={i}
@@ -194,11 +216,15 @@ export function Trend({
           </p>
         )}
       </div>
-      <div className="legend">
-        <span>Current period</span>
-        {d.range.prior && <span>Comparison</span>}
-      </div>
-      {s.by === 'rolling' && <p>Complete 20-game windows. Fewer than 20 games show individual observations.</p>}
+      {!compact && (
+        <div className="legend">
+          <span>Current period</span>
+          {d.range.prior && <span>Comparison</span>}
+        </div>
+      )}
+      {s.by === 'rolling' && (
+        <p>Complete 20-game windows. Fewer than 20 games show individual observations.</p>
+      )}
       <details>
         <summary>Trend data and sample sizes</summary>
         <div className="scroll">
@@ -272,7 +298,11 @@ function Table({ section: s, open }: { section: Section; open: Open }) {
             s.style === 'clock' && i === 3 && c.value != null
               ? {
                   background:
-                    'linear-gradient(to right,rgba(214,121,12,.32) ' + c.value + '%,transparent ' + c.value + '%)',
+                    'linear-gradient(to right,rgba(214,121,12,.32) ' +
+                    c.value +
+                    '%,transparent ' +
+                    c.value +
+                    '%)',
                 }
               : s.style === 'heat' && c.value
                 ? { background: 'rgba(212,125,31,' + (0.09 + 0.55 * Math.sqrt(c.value / max)) + ')' }
@@ -341,7 +371,11 @@ function ActivityCalendar({ rows, open, max }: { rows: Line[]; open: Open; max: 
                   disabled={!count.key}
                   onClick={() => open(count.key!, title)}
                   aria-label={
-                    title + ' · ' + count.text + ' encounters · ' + (time.value == null ? 'No timing' : minutes)
+                    title +
+                    ' · ' +
+                    count.text +
+                    ' encounters · ' +
+                    (time.value == null ? 'No timing' : minutes)
                   }
                   style={{
                     gridColumn: col,
@@ -393,7 +427,8 @@ export function Panel({ section: s, open, today }: { section: Section; open: Ope
                       {prior?.value != null && !!v?.value && (
                         <b
                           style={{
-                            left: Math.min(100, (((100 * (c.value ?? 0)) / max) * prior.value) / v.value) + '%',
+                            left:
+                              Math.min(100, (((100 * (c.value ?? 0)) / max) * prior.value) / v.value) + '%',
                           }}
                         />
                       )}
@@ -410,7 +445,9 @@ export function Panel({ section: s, open, today }: { section: Section; open: Ope
               <summary>View data table</summary>
               <Table
                 section={
-                  calendar ? { ...s, rows: s.rows.map((r) => ({ ...r, label: shortDate(r.label, today) })) } : s
+                  calendar
+                    ? { ...s, rows: s.rows.map((r) => ({ ...r, label: shortDate(r.label, today) })) }
+                    : s
                 }
                 open={open}
               />

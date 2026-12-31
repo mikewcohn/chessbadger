@@ -42,6 +42,7 @@ const { chromium } = require('playwright-core'),
     assert.equal(await btn('Game analysis').count(), 0)
     console.log('import ms', Date.now() - start)
     await p.goto(base + '/performance/')
+    await btn('Detailed Analysis').click()
     await btn('Manage analysis').press('Enter')
     await checkWidth()
     for (let i = 0; i < 50; i++) {
@@ -75,6 +76,7 @@ const { chromium } = require('playwright-core'),
     await p.getByText('Solution revealed').waitFor()
     console.log('practice passes')
     await p.goto(base + '/performance/')
+    await btn('Detailed Analysis').click()
     await btn('Manage analysis').click()
     assert.equal((await status()).summary.moves, 18)
     const testGame = (await status()).games.find((g) => g.opponent === 'Test')

@@ -92,7 +92,14 @@ test('historical practice counts a position once and separates unfinished work',
   assert.equal(outcome({ wrong: 1, hints: 0, outcome: '', expires: 101 }, 100), 6)
 })
 test('clocks use strict common comparison boundaries and explicit estimates', () => {
-  const t = { elapsed: 9900, before: 301000, uncertainty: 0, beforeSource: 'clk', flags: [], quality: 'recorded' }
+  const t = {
+    elapsed: 9900,
+    before: 301000,
+    uncertainty: 0,
+    beforeSource: 'clk',
+    flags: [],
+    quality: 'recorded',
+  }
   const check = (patch = {}, n = 11, forced = false, estimates = false) =>
     timing({ ...t, ...patch }, n, forced, estimates, true)
   assert.equal(check().rush, true)
@@ -188,7 +195,14 @@ test('historical labels and mastery stay in their own periods after retirement',
   assert.equal(d.queue[0].value, 0)
 })
 
-import { reviewDate, shortDate, dateRange, mondayColumn, localDate, localDateTime } from '../src/lib/reportDates.ts'
+import {
+  reviewDate,
+  shortDate,
+  dateRange,
+  mondayColumn,
+  localDate,
+  localDateTime,
+} from '../src/lib/reportDates.ts'
 test('scheduled reviews use weekdays through day six in the player calendar', () => {
   const today = '2026-12-30'
   assert.equal(reviewDate('2026-12-29', today), '29 December')
@@ -217,11 +231,62 @@ test('readable dashboard dates preserve calendar year, unequal comparisons and w
   assert.equal(r.label, '1–30 December')
   assert.equal(r.prior, '1–30 November')
   assert.equal(
-    ranges({ ...defaults(true), compare: 'custom', priorFrom: '2026-11-01', priorTo: '2026-11-14' }, now).prior,
+    ranges({ ...defaults(true), compare: 'custom', priorFrom: '2026-11-01', priorTo: '2026-11-14' }, now)
+      .prior,
     '1–14 November (14 days)',
   )
   assert.deepEqual(
     ['01', '06', '07'].map((d) => mondayColumn('2026-12-' + d)),
     [2, 7, 1],
   )
+})
+
+test('rapid overview selects the latest twenty eligible rapid games before counting classified mistakes', () => {
+  const games = Array.from({ length: 22 }, (_, i) => f(i + 10))
+  for (const row of games) row.g.rapid = true
+  games.at(-1).g.rapid = false
+  const s = { ...defaults(false), period: 'g20rapid', compare: 'off' }
+  const positions = games.map((g, i) => ({
+    ...g,
+    position: String(i),
+    kind: i === 2 ? 'practice' : 'engine',
+    type: 'HP',
+  }))
+  const run = (pick) => report(s, false, day, games, positions, [], [], [], pick)
+  const r = run()
+  assert.equal(r.sample, 20)
+  const cell = r.patterns[0].cells[0]
+  assert.equal(cell.n, 19)
+  assert.equal(run(cell.key).target[0].position, '1')
+  assert.equal(run(cell.key).target.at(-1).position, '20')
+})
+
+test('training combines local days, retains first-ever puzzle outcomes, and keeps the current streak across ranges', async () => {
+  const { trainingOverview } = await import('../functions/lib/trainingOverview.ts')
+  const dates = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Denver' })
+  const attempts = ['a', 'a', 'b', 'b', 'c'].map((puzzle_id, i) => ({
+    puzzle_id,
+    checked_at: i === 0 ? '2028-02-29T01:00:00Z' : '2028-03-01T03:00:00Z',
+    duration_ms: 1000,
+    result: i === 0 ? 'incorrect' : i === 2 ? 'answer-viewed' : 'correct',
+  }))
+  const result = trainingOverview(
+    attempts,
+    [
+      { date: '2028-02-29', ms: 2000, result: 0 },
+      { date: day, result: 8 },
+    ],
+    day,
+    dates,
+    { from: '2028-02-29', to: day },
+  )
+  assert.deepEqual(result, {
+    days: 1,
+    streak: 2,
+    totalMs: 6000,
+    puzzleMs: 4000,
+    first: 2,
+    accuracy: 50,
+    solved: 3,
+  })
 })
