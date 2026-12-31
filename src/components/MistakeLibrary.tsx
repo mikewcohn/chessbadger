@@ -1,5 +1,5 @@
 import { shortDate } from '../lib/reportDates'
-import MistakeLog from './MistakeLog'
+import MistakeLog, { type ReviewList } from './MistakeLog'
 import { CoachFlag, Coaching } from './Coaching'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
@@ -31,12 +31,20 @@ type List = { entries: Entry[]; total: number; page: number; activePractice: boo
 function MistakeDetail({
   day,
   detail,
+  index,
+  total,
+  navigate,
+  busy,
   close,
   request,
   changed,
 }: {
   day: string
   detail: Detail
+  index: number
+  total: number
+  navigate: (index: number) => void
+  busy: boolean
   close: () => void
   request: LibraryRequest
   changed: () => void
@@ -48,6 +56,12 @@ function MistakeDetail({
   const [deleteError, setDeleteError] = useState('')
   const [working, setWorking] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const dirty = type !== detail.type || thinking !== detail.thinking || notes !== detail.notes
+  const leave = (target?: number) => {
+    if (dirty && !window.confirm('Discard unsaved changes to this mistake?')) return
+    if (target === undefined) close()
+    else navigate(target)
+  }
   const mutate = async (action: string) => {
     setWorking(true)
     setError('')
@@ -75,7 +89,12 @@ function MistakeDetail({
         <h2 className="text-xl font-bold">
           {moveLabel(detail)} · {detail.opponent || 'Unknown opponent'}
         </h2>
-        <LibraryButton onClick={close}>Back to library</LibraryButton>
+        <nav aria-label="Review mistakes" className="flex flex-wrap items-center gap-2">
+          <LibraryButton disabled={busy || working || index === 0} onClick={() => leave(index - 1)}>Previous</LibraryButton>
+          <span className="text-sm tabular-nums" aria-live="polite">{index + 1} of {total}</span>
+          <LibraryButton disabled={busy || working || index + 1 >= total} onClick={() => leave(index + 1)}>Next</LibraryButton>
+          <LibraryButton disabled={busy || working} onClick={() => leave()}>Back to library</LibraryButton>
+        </nav>
       </div>
       <p className="text-sm">{detail.date ? shortDate(detail.date) : 'Unknown date'}</p>
       <div className="grid min-w-0 items-start gap-5 lg:grid-cols-2">
@@ -88,21 +107,22 @@ function MistakeDetail({
               void mutate('edit')
             }}
           >
-            <div className="grid gap-3">
+            <fieldset disabled={busy || working} className="grid min-w-0 gap-3">
               <LabelSelect name="Mistake type" value={type} onChange={setType} options={mistakeTypes} />
               <LabelSelect name="Thinking error" value={thinking} onChange={setThinking} options={thinkingErrors} />
-            </div>
+            </fieldset>
             <label className={caption}>
               Comment
               <textarea
                 className={`${field} font-normal`}
+                disabled={busy || working}
                 rows={4}
                 maxLength={Math.max(4000, detail.notes.length)}
                 value={notes}
                 onChange={(event) => setNotes(event.target.value)}
               />
             </label>
-            <LibraryButton primary type="submit" disabled={working}>
+            <LibraryButton primary type="submit" disabled={busy || working}>
               Save changes
             </LibraryButton>
             {error && <p role="alert" className="text-rose-800">{error}</p>}
@@ -114,7 +134,7 @@ function MistakeDetail({
       <SourceGame detail={detail} />
       <PracticeHistory day={day} detail={detail} request={request} changed={changed} />
       {!confirmDelete && (
-        <LibraryButton disabled={working} onClick={() => setConfirmDelete(true)}>
+        <LibraryButton disabled={busy || working} onClick={() => setConfirmDelete(true)}>
           Delete mistake
         </LibraryButton>
       )}
@@ -124,10 +144,10 @@ function MistakeDetail({
             Retire to keep history. Permanently deleting removes this mistake, its notes, schedule, encounters and
             attempts. Its game stays. Any session containing it will end.
           </p>
-          <LibraryButton onClick={() => void mutate('delete')} disabled={working}>
+          <LibraryButton onClick={() => void mutate('delete')} disabled={busy || working}>
             Confirm delete
           </LibraryButton>
-          <LibraryButton onClick={() => setConfirmDelete(false)} disabled={working}>
+          <LibraryButton onClick={() => setConfirmDelete(false)} disabled={busy || working}>
             Keep mistake
           </LibraryButton>
         </div>
@@ -221,11 +241,11 @@ function SignedInLibrary({ request, handle }: { request: LibraryRequest; handle:
   const [report, setReport] = useState<ImportReport | null>(null)
   const [practice, setPractice] = useState<PracticeResult | null>(null)
   const [practiceLimit, setPracticeLimit] = useState('')
-  const [detail, setDetail] = useState<Detail | null>(null)
+  const [reviewing, setReviewing] = useState<{ detail: Detail; index: number; list: ReviewList } | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [recovering, setRecovering] = useState(false)
-  const browsing = !practice && !detail && !importing
+  const browsing = !practice && !reviewing && !importing
 
   // A restore advances the generation. Cancel pending reads from the old library.
   const refreshing = browsing && !recovering
@@ -292,7 +312,7 @@ function SignedInLibrary({ request, handle }: { request: LibraryRequest; handle:
   }
   const close = () => {
     setPractice(null)
-    setDetail(null)
+    setReviewing(null)
     setImporting(false)
     setError('')
   }
@@ -324,10 +344,25 @@ function SignedInLibrary({ request, handle }: { request: LibraryRequest; handle:
     )
   }
   const due = today ? today.fresh + today.overdue + today.today : 0
-  const open = (id: string) => void run<{ detail: Detail }>({ action: 'detail', id }, result => {
-    setDetail(result.detail)
-    window.scrollTo(0, 0)
-  })
+  const open = async (index: number, list: ReviewList) => {
+    setBusy(true)
+    setError('')
+    try {
+      const page = Math.floor(index / pageSize) + 1
+      const data = page === list.data.page ? list.data :
+        await request<ReviewList['data']>({ ...list.query, page })
+      const item = data.entries[index % pageSize]
+      if (!item || data.page !== page) throw new Error('The list changed. Go back to the library to refresh it.')
+      const { detail } = await request<{ detail: Detail }>({ action: 'detail', id: item.id })
+      list.setPage(page)
+      setReviewing({ detail, index, list: { ...list, data } })
+      window.scrollTo(0, 0)
+    } catch (caught) {
+      setError(errorMessage(caught))
+    } finally {
+      setBusy(false)
+    }
+  }
   return (
     <div className="space-y-4">
       {error && (
@@ -371,8 +406,19 @@ function SignedInLibrary({ request, handle }: { request: LibraryRequest; handle:
           }}
         />
       )}
-      {detail && (
-        <MistakeDetail day={today?.day ?? ''} detail={detail} request={request} close={close} changed={changed} />
+      {reviewing && (
+        <MistakeDetail
+          key={reviewing.detail.id}
+          day={today?.day ?? ''}
+          detail={reviewing.detail}
+          index={reviewing.index}
+          total={reviewing.list.data.total}
+          navigate={(index) => void open(index, reviewing.list)}
+          busy={busy}
+          request={request}
+          close={close}
+          changed={changed}
+        />
       )}
       {practice &&
         ('summary' in practice ? (
@@ -464,12 +510,14 @@ function SignedInLibrary({ request, handle }: { request: LibraryRequest; handle:
             )}
             <ul className="divide-y divide-stone-200">
               {!listError &&
-                list?.entries.map((item) => (
+                list?.entries.map((item, index) => (
                   <li key={item.id}>
                     <button
                       type="button"
                       disabled={busy || loading}
-                      onClick={() => open(item.id)}
+                      onClick={() => void open((list.page - 1) * pageSize + index, {
+                        data: list, query: { action: 'list', filters }, setPage,
+                      })}
                       className="grid w-full cursor-pointer gap-1 rounded-lg px-2 py-3 text-left hover:bg-amber-50 disabled:cursor-default sm:grid-cols-[minmax(10rem,1fr)_minmax(8rem,1fr)_minmax(12rem,1.6fr)] sm:gap-3"
                     >
                       <span className="break-words font-bold">

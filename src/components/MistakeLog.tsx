@@ -13,6 +13,12 @@ import { errorMessage, type LibraryRequest } from '../lib/mistakeClient'
 import { shortDate } from '../lib/reportDates'
 import { LibraryButton as Button, caption, field, panel } from './MistakeControls'
 
+export type ReviewList = {
+  data: { entries: { id: string }[]; page: number; total: number }
+  query: Record<string, unknown>
+  setPage: (page: number) => void
+}
+
 const defaults = { search: '', source: '', thinking: '', type: '', color: '', from: '', to: '' }
 const options = (items: Record<string, string>) =>
   Object.entries(items).map(([key, text]) => (
@@ -130,7 +136,7 @@ export default function MistakeLog({
 }: {
   request: LibraryRequest
   version: number
-  open: (id: string) => void
+  open: (index: number, list: ReviewList) => void
   active: boolean
   busy: boolean
 }) {
@@ -313,11 +319,13 @@ export default function MistakeLog({
                   ))}
                 </tr>
               </thead>
-              {data.entries.map((row) => {
+              {data.entries.map((row, index) => {
                 const selected = editing === row.id
                 const category = categories[row.thinking as keyof typeof categories]
                 const type = mistakeTypes[row.type as keyof typeof mistakeTypes]
-                const show = () => open(row.id)
+                const show = () => open((data.page - 1) * pageSize + index, {
+                  data, query: { action: 'log', ...filters }, setPage,
+                })
                 return (
                   <tbody
                     key={row.id}
