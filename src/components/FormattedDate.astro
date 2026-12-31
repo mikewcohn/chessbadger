@@ -1,4 +1,6 @@
 ---
+import { localDate } from '../lib/reportDates';
+
 interface Props {
 	date: Date | string;
 }
@@ -33,13 +35,7 @@ const datetime = isValidDate
 
 {isValidDate ? (
 	<time datetime={datetime}>
-		{
-			parsedDate.toLocaleDateString('en-us', {
-				year: 'numeric',
-				month: 'short',
-				day: 'numeric',
-			})
-		}
+		{localDate(parsedDate)}
 	</time>
 ) : (
 	<span>{String(date)}</span>

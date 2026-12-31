@@ -1,3 +1,4 @@
+import { shortDate, localDateTime } from '../lib/reportDates'
 import { CoachFlag } from './Coaching'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { rushLimits, type Timing } from '../lib/gameClock'
@@ -42,7 +43,7 @@ function Moves({ data: d, request }: { data: AnalysisDetail; request: LibraryReq
   return (
     <div className="space-y-2">
       <p>
-        {d.completed ? 'Completed ' + new Date(d.completed).toLocaleString() : 'Partial analysis'} · {d.profile.id}{' '}
+        {d.completed ? 'Completed ' + localDateTime(d.completed) : 'Partial analysis'} · {d.profile.id}{' '}
         · {d.timing.control || 'Unknown control'} · {d.metadata.opening || d.metadata.eco || 'Unknown opening'}
       </p>
       <p>
@@ -89,6 +90,7 @@ function Moves({ data: d, request }: { data: AnalysisDetail; request: LibraryReq
                 wide
                 showMoveArrows
                 fen={m.fen}
+                previousMove={m.previousMove}
                 color={d.side}
                 played={legalUci(m.fen, m.playedUci)}
                 best={legalUci(m.fen, m.best.line[0])}
@@ -273,7 +275,7 @@ export default function GameAnalysis({ request }: { request: LibraryRequest }) {
                     setSelected(e.target.checked ? [...selected, g.id] : selected.filter((id) => id !== g.id))
                   }
                 />{' '}
-                {g.date || 'Undated'} · {g.opponent || 'Unknown opponent'} · {g.state} {g.reason}{' '}
+                {g.date ? shortDate(g.date) : 'Undated'} · {g.opponent || 'Unknown opponent'} · {g.state} {g.reason}{' '}
                 {g.state !== 'complete' && g.total > 0 && ' · ' + g.progress + '/' + g.total}{' '}
                 {g.active && g.state !== 'complete' && ' · previous run counted'}
               </label>

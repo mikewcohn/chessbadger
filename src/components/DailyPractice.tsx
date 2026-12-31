@@ -1,3 +1,4 @@
+import { reviewDate, shortDate } from '../lib/reportDates'
 import { useEffect, useRef, useState } from 'react'
 import { field, caption, panel, LibraryButton as Button } from './MistakeControls'
 import LibraryRecovery from './LibraryRecovery'
@@ -44,7 +45,7 @@ export function DailyPractice({
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="text-xl font-bold">Today's Practice · {count} available</h2>
         <span className="text-sm">
-          {d.day} · {d.zone}
+          {shortDate(d.day, d.day)} · {d.zone}
         </span>
       </div>
       {d.active && (
@@ -60,7 +61,7 @@ export function DailyPractice({
       </p>
       {!count && (
         <p>
-          Nothing due. {d.upcoming ? 'Next review ' + d.upcoming + '. ' : ''}Try Custom Practice or import a game.
+          Nothing due. {d.upcoming ? 'Next review ' + reviewDate(d.upcoming, d.day) + '. ' : ''}Try Custom Practice or import a game.
         </p>
       )}
       <form
@@ -199,11 +200,13 @@ export function Sets({
 }
 
 export function TimedPractice({
+  day,
   view,
   request,
   apply,
   close,
 }: {
+  day: string
   view: PracticeView
   request: LibraryRequest
   apply: (v: PracticeResult) => void
@@ -297,7 +300,7 @@ export function TimedPractice({
         )}
         {view.detail && (
           <>
-            <span>{view.mode === 'custom' ? 'Schedule unchanged' : 'Next review ' + view.detail.due}</span>
+            <span>{view.mode === 'custom' ? 'Schedule unchanged' : 'Next review ' + (view.detail.due ? reviewDate(view.detail.due, day) : 'now')}</span>
             {view.detail.retired || retired ? (
               <span>Retired</span>
             ) : (

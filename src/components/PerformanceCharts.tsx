@@ -46,7 +46,7 @@ export function Trend({
   const color = ['var(--line)', 'var(--sea)']
   const current = d.series[0],
     ticks = current.length ? current : (d.series[1] ?? [])
-  const count = Math.min(ticks.length, Math.max(2, Math.floor(span / 108)))
+  const count = Math.min(ticks.length, Math.max(1, Math.floor(span / 145)))
   const label = (date: string) => shortDate(date.slice(0, s.by === 'month' ? 7 : 10), d.today.day)
   const pointName = (value: string) => label(value) + value.slice(10)
   return (
@@ -102,11 +102,11 @@ export function Trend({
               )
             })}
             {Array.from({ length: count }, (_, i) => {
-              const n = count === 1 ? 0 : Math.round((i * (ticks.length - 1)) / (count - 1))
+              const n = count === 1 ? Math.floor(ticks.length / 2) : Math.round((i * (ticks.length - 1)) / (count - 1))
               return (
                 <text
                   key={i}
-                  x={x(n, ticks.length)}
+                  x={count === 1 ? left + span / 2 : x(n, ticks.length)}
                   y="232"
                   textAnchor={count === 1 ? 'middle' : i === 0 ? 'start' : i === count - 1 ? 'end' : 'middle'}
                 >

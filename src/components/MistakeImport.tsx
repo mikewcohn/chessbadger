@@ -1,3 +1,4 @@
+import { shortDate } from '../lib/reportDates'
 import { useEffect, useRef, useState } from 'react'
 import { caption, field, LabelSelect, LibraryButton, panel } from './MistakeControls'
 import { errorMessage, type ImportReport, type LibraryRequest, type PreviewGame } from '../lib/mistakeClient'
@@ -12,7 +13,7 @@ import type { StockfishEngine } from '../lib/stockfishEngine'
 type DraftRow = Question & { duplicate?: boolean; answer?: string; line?: string[]; continuation?: string; confirmedPlayed?: string }
 type GameDraft = { save: boolean; side: Color | ''; keepExisting: boolean; questions: DraftRow[] }
 
-function QuestionEditor({ row, side, wide, onChange }: { row: DraftRow; side: GameDraft['side']; wide: boolean; onChange: (patch: Partial<DraftRow>) => void }) {
+function QuestionEditor({ row, side, wide, previousMove, onChange }: { row: DraftRow; previousMove?: string; side: GameDraft['side']; wide: boolean; onChange: (patch: Partial<DraftRow>) => void }) {
   const best = row.answers.find((answer) => answer.points > 0)
   const manual = row.kind === 'manual'
   const proposed = manual && legalUci(row.fen, row.answer)
@@ -32,7 +33,7 @@ function QuestionEditor({ row, side, wide, onChange }: { row: DraftRow; side: Ga
       </span>
     </div>
     <div className="grid min-w-0 items-start gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1.45fr)] lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]">
-      <MistakeReviewBoard fen={row.fen} color={row.color} wide={wide} showMoveArrows played={played}
+      <MistakeReviewBoard fen={row.fen} color={row.color} previousMove={previousMove} wide={wide} showMoveArrows played={played}
         best={proposed || legalUci(row.fen, best?.uci)} />
       <div className="min-w-0 space-y-2">
         <p className="text-sm">Played <strong>{played?.san ?? row.playedSan ?? 'Unknown'}</strong> · Best answer <strong>{proposed ? proposed.san : best?.san ?? 'Unavailable'}</strong>
@@ -151,7 +152,7 @@ function GameReview({ item, game, draft, wide, update }: {
   return <article className="space-y-3 rounded-xl border border-stone-200 p-3 sm:p-4">
     <h3 className="break-words font-bold">{item.file} · {game.standalone ? 'Position' : 'Game'} {item.number} · {game.metadata.white || 'Unknown'} vs. {game.metadata.black || 'Unknown'}</h3>
     <p className="text-sm text-stone-600">
-      {game.metadata.date ?? 'Unknown date'} · {game.standalone ? 'Standalone position' : 'Full game'}
+      {game.metadata.date ? shortDate(game.metadata.date) : 'Unknown date'} · {game.standalone ? 'Standalone position' : 'Full game'}
       {item.existing && ' · Already in the library'}{item.inBatch && ` · Also appears as entry ${item.inBatch} in this batch`}
     </p>
     {item.conflict && <p className="font-bold text-rose-800">{item.conflict} This entry will be skipped.</p>}
@@ -176,7 +177,7 @@ function GameReview({ item, game, draft, wide, update }: {
       Keep saved positions and classifications if there is a conflict.
     </label>}
     {draft.questions.length > 0 && <ul className="grid gap-3">
-      {draft.questions.map((row) => <QuestionEditor key={row.ply} row={row} side={draft.side} wide={wide} onChange={(patch) => changeRow(row.ply, patch)} />)}
+      {draft.questions.map((row) => <QuestionEditor key={row.ply} previousMove={game.positions.find((p) => p.ply === row.ply - 1)?.played ?? undefined} row={row} side={draft.side} wide={wide} onChange={(patch) => changeRow(row.ply, patch)} />)}
     </ul>}
     {!draft.questions.length && <p className="text-sm">No training questions in this game.</p>}
     {!game.standalone && <div className="flex flex-wrap items-end gap-2">

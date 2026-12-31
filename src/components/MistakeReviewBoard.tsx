@@ -11,8 +11,8 @@ const playedColor = '#b91c1c'
 const bestColor = '#047857'
 const moveArrow = (move: Move, color: string): Arrow => ({ startSquare: move.from, endSquare: move.to, color })
 
-export default function MistakeReviewBoard({ fen, color, played, best, wide, evaluate = false, showMoveArrows = false }: {
-  fen: string; color: Color; played: Move | null; best: Move | null; wide: boolean; evaluate?: boolean; showMoveArrows?: boolean
+export default function MistakeReviewBoard({ fen, color, previousMove, played, best, wide, evaluate = false, showMoveArrows = false }: {
+  fen: string; color: Color; previousMove?: string; played: Move | null; best: Move | null; wide: boolean; evaluate?: boolean; showMoveArrows?: boolean
 }) {
   const [showOnPhone, setShowOnPhone] = useState(false)
   const [moves, setMoves] = useState<Move[]>([])
@@ -50,7 +50,7 @@ export default function MistakeReviewBoard({ fen, color, played, best, wide, eva
     </LibraryButton>}
     {show && <div className={`mt-2 w-full space-y-2 md:mt-0 ${evaluate ? 'max-w-[34rem]' : 'max-w-80'}`}>
       <div ref={container} className={nearViewport ? undefined : 'aspect-square rounded-xl bg-stone-200'}>
-        {nearViewport && <MistakePositionBoard key={position} fen={position} color={color} showInput={false} arrows={arrows} onMove={play} />}
+        {nearViewport && <MistakePositionBoard key={position} fen={position} color={color} showInput={false} lastMove={last?.lan ?? previousMove} arrows={arrows} onMove={play} />}
       </div>
       {evaluate && nearViewport && <MistakePositionEvaluation fen={position} color={color} />}
       <p className="text-sm text-stone-700" aria-live="polite">

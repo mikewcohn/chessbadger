@@ -1,3 +1,4 @@
+import { shortDate } from '../lib/reportDates'
 import {CoachFlag} from "./Coaching"
 import { useMemo, useState } from 'react'
 import { Chess, type Move } from 'chess.js'
@@ -42,7 +43,7 @@ export function SourceGame({ detail }: { detail: Detail }) {
 function SourceGameContents({ detail, title }: { detail: Detail; title: string }) {
   const { metadata } = detail
   return <div className="mt-3 min-w-0 space-y-3">
-    <p className="break-words">{title} · {detail.date ?? 'Unknown date'} · {metadata.result || 'Unknown result'}</p>
+    <p className="break-words">{title} · {detail.date ? shortDate(detail.date) : 'Unknown date'} · {metadata.result || 'Unknown result'}</p>
     {metadata.site && <p className="break-words text-sm text-stone-600">{metadata.site}</p>}
     <PgnViewer pgn={detail.raw} initialPly={detail.gameFocus} initialOrientation={detail.color === 'b' ? 'black' : 'white'} />
     <details><summary className="cursor-pointer text-sm font-bold">Source PGN</summary>
@@ -55,7 +56,7 @@ export function MistakeAnalysis({ detail }: { detail: Detail }) {
   const best = detail.answers.find((answer) => answer.points > 0)
   return <section className="min-w-0 space-y-2" aria-label="Analyze position">
     <h3 className="text-base font-bold">Analyze position</h3>
-    <MistakeReviewBoard fen={detail.fen} color={detail.color} wide evaluate
+    <MistakeReviewBoard fen={detail.fen} color={detail.color} previousMove={detail.previousMove} wide evaluate
       played={legalUci(detail.fen, detail.played)} best={legalUci(detail.fen, best?.uci)} />
   </section>
 }
@@ -134,6 +135,7 @@ export default function MistakePractice({ view, busy, step, request }: {
     <div className="grid min-w-0 items-start gap-5 md:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
       <div className="min-w-0 max-w-[34rem] space-y-3">
         <MistakePositionBoard fen={boardFen} color={view.color}
+          lastMove={moves.at(-1)?.uci ?? detail?.previousMove ?? view.previousMove}
           disabled={busy || Boolean(view.outcome && !detail) || Boolean(incorrect && view.move) || analysisComplete}
           showInput={!incorrect && !analysisComplete} onMove={play} />
         {detail && <MistakePositionEvaluation fen={boardFen} color={view.color} onBestReply={play} />}

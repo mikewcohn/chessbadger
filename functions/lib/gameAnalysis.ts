@@ -245,7 +245,7 @@ async function detail(db: DB, owner: string, id: string) {
     .prepare('SELECT id,ply,mistake_type,thinking_error FROM player_mistakes WHERE player_id=? AND game_id=?')
     .bind(owner, id)
     .all<{ id:string; ply: number; mistake_type: string; thinking_error: string }>()
-  const questions = parseReviewGame(job.pgn, 0).questions
+  const { questions, positions } = parseReviewGame(job.pgn, 0)
   const run: Run | null = job.current_run ? JSON.parse(job.current_run) : null
   const moves: Decision[] = run?.moves ?? JSON.parse(job.draft)
   return {
@@ -261,6 +261,7 @@ async function detail(db: DB, owner: string, id: string) {
       const original = questions.find((q) => q.ply === m.ply)?.kind
       return {
         ...m,
+        previousMove: positions.find((p) => p.ply === m.ply - 1)?.played ?? undefined,
         saved,
         original,
         link: original === 'practice' ? 'Practice only' : saved ? 'Logged mistake' : 'No linked entry',

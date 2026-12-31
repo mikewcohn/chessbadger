@@ -3,7 +3,7 @@ import { Chess, type Square } from 'chess.js'
 import { Chessboard, ChessboardProvider, type Arrow } from 'react-chessboard'
 import { BOARD_SQUARE_STYLES, BOARD_THEMES, BOARD_THEME_STORAGE_KEY, type BoardTheme } from '../lib/boardThemes'
 import { isPieceTheme, PIECE_THEMES, PIECE_THEME_STORAGE_KEY, type PieceTheme } from '../lib/pieceThemes'
-import { legalUci } from '../lib/mistakePgn'
+import { isUci, legalUci } from '../lib/mistakePgn'
 import type { Color } from '../lib/mistakeLibrary'
 import { caption, field, LibraryButton } from './MistakeControls'
 
@@ -36,8 +36,8 @@ function ParallelArrows({ id, arrows, color }: { id: string; arrows: Arrow[]; co
   </svg>
 }
 
-export default function MistakePositionBoard({ fen, color, disabled = false, showInput = true, arrows, onMove }: {
-  fen: string; color: Color; disabled?: boolean; showInput?: boolean; arrows?: Arrow[]; onMove: (uci: string) => void
+export default function MistakePositionBoard({ fen, color, disabled = false, showInput = true, arrows, lastMove, onMove }: {
+  fen: string; color: Color; disabled?: boolean; showInput?: boolean; arrows?: Arrow[]; lastMove?: string; onMove: (uci: string) => void
 }) {
   const id = useId()
   const [selected, setSelected] = useState('')
@@ -91,11 +91,17 @@ export default function MistakePositionBoard({ fen, color, disabled = false, sho
   const parallel = visibleArrows?.length === 2 && visibleArrows[0].startSquare === visibleArrows[1].startSquare
     && visibleArrows[0].endSquare === visibleArrows[1].endSquare ? visibleArrows : undefined
 
+  const moveArrow = isUci(lastMove) && lastMove.slice(0, 2) !== lastMove.slice(2, 4)
+    ? { startSquare: lastMove.slice(0, 2), endSquare: lastMove.slice(2, 4), color: '#e58b09' }
+    : undefined
+  const comparison = parallel ? undefined : visibleArrows
+  const boardArrows = moveArrow ? [moveArrow, ...(comparison ?? [])] : comparison
+
   return <div className="w-full max-w-[34rem] space-y-3">
-    <div role="group" aria-label="Interactive chessboard" className="relative overflow-hidden rounded-xl">
+    <div role="group" aria-label={moveArrow ? `Interactive chessboard, last move ${moveArrow.startSquare} to ${moveArrow.endSquare}` : 'Interactive chessboard'} className="relative overflow-hidden rounded-xl">
       <ChessboardProvider options={{
         id, position: fen, boardOrientation: color === 'b' ? 'black' : 'white',
-        allowDragging: canMove, allowDrawingArrows: false, arrows: parallel ? undefined : visibleArrows, animationDurationInMs: 0,
+        allowDragging: canMove, allowDrawingArrows: false, arrows: boardArrows, animationDurationInMs: 0,
         canDragPiece: ({ square }) => Boolean(canMove && square && game.get(square as Square)?.color === game.turn()),
         squareStyles: { ...BOARD_SQUARE_STYLES[board], ...(selected ? { [selected]: { boxShadow: 'inset 0 0 0 4px #b45309' } } : {}) },
         pieces: PIECE_THEMES[pieces].pieces, lightSquareStyle: theme.light, darkSquareStyle: theme.dark,

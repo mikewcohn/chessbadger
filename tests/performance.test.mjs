@@ -188,19 +188,37 @@ test('historical labels and mastery stay in their own periods after retirement',
   assert.equal(d.queue[0].value, 0)
 })
 
-import { shortDate, dateRange, mondayColumn } from '../src/lib/reportDates.ts'
-test('compact dashboard dates preserve calendar year, unequal comparisons and weekday alignment', () => {
+import { reviewDate, shortDate, dateRange, mondayColumn, localDate, localDateTime } from '../src/lib/reportDates.ts'
+test('scheduled reviews use weekdays through day six in the player calendar', () => {
+  const today = '2026-12-30'
+  assert.equal(reviewDate('2026-12-29', today), '29 December')
+  assert.equal(reviewDate(today, today), 'Today')
+  assert.equal(reviewDate('2026-12-31', today), 'Tomorrow')
+  assert.equal(reviewDate('2027-01-01', today), 'Friday')
+  assert.equal(reviewDate('2027-01-05', today), 'Tuesday')
+  assert.equal(reviewDate('2027-01-06', today), '6 January 2027')
+  assert.equal(reviewDate('2026-12-30', '2026-12-23'), '30 December')
+  assert.equal(reviewDate('2026-03-09', '2026-03-08'), 'Tomorrow')
+})
+
+test('readable dashboard dates preserve calendar year, unequal comparisons and weekday alignment', () => {
   const now = '2026-12-30'
-  assert.equal(shortDate('2026-12-07', now), '7 Dec')
-  assert.equal(shortDate('2025-12-07', now), '7 Dec 2025')
-  assert.equal(dateRange('2025-12-30', '2026-01-03', now), '30 Dec 2025 – 3 Jan 2026')
-  assert.equal(dateRange('2026-11-07', '2026-12-03', now), '7 Nov – 3 Dec')
+  const local = new Date(2026, 11, 30, 23, 45)
+  assert.equal(localDate(local, now), '30 December')
+  assert.equal(localDateTime(local.getTime()), '30 December 2026, ' + local.toLocaleTimeString())
+  assert.equal(shortDate(now, now), '30 December')
+  assert.equal(shortDate('2027-01-06', now), '6 January 2027')
+  assert.equal(shortDate('2026-09', now), 'September')
+  assert.equal(shortDate('2026-12-07', now), '7 December')
+  assert.equal(shortDate('2025-12-07', now), '7 December 2025')
+  assert.equal(dateRange('2025-12-30', '2026-01-03', now), '30 December 2025 – 3 January 2026')
+  assert.equal(dateRange('2026-11-07', '2026-12-03', now), '7 November – 3 December')
   const r = ranges(defaults(true), now)
-  assert.equal(r.label, '1–30 Dec')
-  assert.equal(r.prior, '1–30 Nov')
+  assert.equal(r.label, '1–30 December')
+  assert.equal(r.prior, '1–30 November')
   assert.equal(
     ranges({ ...defaults(true), compare: 'custom', priorFrom: '2026-11-01', priorTo: '2026-11-14' }, now).prior,
-    '1–14 Nov (14 days)',
+    '1–14 November (14 days)',
   )
   assert.deepEqual(
     ['01', '06', '07'].map((d) => mondayColumn('2026-12-' + d)),

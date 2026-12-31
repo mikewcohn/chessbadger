@@ -1,3 +1,4 @@
+import { localDateTime } from '../lib/reportDates'
 import { useEffect, useMemo, useState } from 'react'
 import type { Puzzle } from '../types/puzzles'
 import { formatDuration } from '../hooks/usePuzzleTimer'
@@ -182,7 +183,7 @@ export default function StudentPuzzleResults({
                 const failedCount = result.attempts.filter((attempt) => attempt.result !== 'correct').length
                 const answerWasViewed = result.attempts.some((attempt) => attempt.result === 'answer-viewed')
                 const detailParts = [
-                  showDateTime && result.latestAttempt.checkedAt ? new Date(result.latestAttempt.checkedAt).toLocaleString() : null,
+                  showDateTime && result.latestAttempt.checkedAt ? localDateTime(result.latestAttempt.checkedAt) : null,
                   showSolvingTime && result.latestAttempt.durationMs !== undefined ? formatDuration(result.latestAttempt.durationMs) : null,
                   showSolvingTime && result.latestAttempt.pauseCount ? `${result.latestAttempt.pauseCount} ${result.latestAttempt.pauseCount === 1 ? 'pause' : 'pauses'}` : null,
                   showSolvingTime && result.latestAttempt.restartCount ? `${result.latestAttempt.restartCount} ${result.latestAttempt.restartCount === 1 ? 'restart' : 'restarts'}` : null,

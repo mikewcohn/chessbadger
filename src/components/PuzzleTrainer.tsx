@@ -1,3 +1,4 @@
+import { localDateTime } from '../lib/reportDates'
 import { useEffect, useMemo, useRef, useState, type SubmitEvent } from 'react'
 import { Chess, type Square } from 'chess.js'
 import {
@@ -1561,7 +1562,7 @@ export default function PuzzleTrainer({
             ) : (
               <ol className="mt-3 grid gap-2">
                 {puzzleAttempts.map((attempt, index) => {
-                  const details = [attempt.checkedAt ? new Date(attempt.checkedAt).toLocaleString() : null, attempt.durationMs !== undefined ? formatDuration(attempt.durationMs) : null].filter(Boolean)
+                  const details = [attempt.checkedAt ? localDateTime(attempt.checkedAt) : null, attempt.durationMs !== undefined ? formatDuration(attempt.durationMs) : null].filter(Boolean)
                   return (
                     <li key={`${attempt.move}-${index}`} className="flex items-start justify-between gap-4 rounded-xl bg-stone-50 px-4 py-3 text-sm">
                       <span><span className="block font-bold text-stone-900">{index + 1}. {attempt.move}</span>{details.length > 0 ? <span className="mt-1 block text-stone-500">{details.join(' · ')}</span> : null}</span>

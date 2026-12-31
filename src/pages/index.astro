@@ -1,7 +1,5 @@
 ---
 import {sanityClient} from 'sanity:client'
-import {PortableText} from 'astro-portabletext'
-import type {PortableTextBlock} from '@portabletext/types'
 import HomeArrow from '../components/HomeArrow.astro'
 import '../styles/home.css'
 import BaseLayout from '../layouts/BaseLayout.astro'
@@ -16,7 +14,6 @@ type HomePage = {
     }
     alt?: string
   }
-  body?: PortableTextBlock[]
 }
 
 const homePage = await sanityClient.fetch<HomePage>(`
@@ -26,8 +23,7 @@ const homePage = await sanityClient.fetch<HomePage>(`
         url
       },
       alt
-    },
-    body
+    }
   }
 `)
 
@@ -96,14 +92,4 @@ const pageDescription = `Practice ${totalPuzzles.toLocaleString('en-US')} chess 
   </script>
 
   <HomePuzzleCollections />
-
-  {Array.isArray(homePage?.body) && homePage.body.length > 0 && (
-    <section class="bg-stone-100">
-      <div class="mx-auto max-w-4xl px-6 py-16">
-        <div class="rounded-3xl border border-stone-200 bg-stone-50 p-8 text-lg leading-8 text-stone-700 shadow-sm">
-          <PortableText value={homePage.body} />
-        </div>
-      </div>
-    </section>
-  )}
 </BaseLayout>

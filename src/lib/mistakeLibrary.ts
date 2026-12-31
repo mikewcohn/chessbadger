@@ -92,6 +92,7 @@ export type Entry = {
   type: string; thinking: string; notes: string; revision: number
 }
 export type Detail = Entry & {
+  previousMove?: string
   fen: string; played: string | null; playedSan: string | null; hints: Question['hints']
   answers: Answer[]; prompt: string; raw: string; gameFocus: number; standalone: boolean
   metadata: ReviewGame['metadata']

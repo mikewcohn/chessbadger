@@ -198,6 +198,8 @@ test('standalone fragments can share source ID and enrich to verified full conte
   const fragments = [{ name: '-mistakes.pgn', pgn: fragment(firstFen, 'e7e5', 'd7d5', '1...d5') + '\n' + fragment(secondFen, 'b8c6', 'd8h4', '2...Qh4#') }]
   const result = await call('import', { files: fragments, selection: [choice(0, 'b', selected(2)), choice(1, 'b', selected(4))] })
   assert.equal(result.body.positionsSaved, 2)
+  const fragmentDetail = (await call('detail', { id: (await list()).entries[0].id })).body.detail
+  assert.equal(fragmentDetail.previousMove, undefined)
   const saved=await exportFile(call)
   const stage=await upload(call,saved)
   const plan=await call('backup',{op:'preview',...stage},'two')
@@ -235,6 +237,8 @@ test('all matching mistakes are shuffled without replacement, with server-gated 
     assert.equal(view.detail, undefined)
     assert.equal(view.visibleHints.length, 0)
     assert.equal(view.fen.includes('MT'), false)
+    assert.equal(view.previousMove, view.fen.includes(' w ') ? 'g7g5' : view.fen.endsWith(' 1') ? 'f2f3' : 'g2g4')
+    assert.equal(view.pgn, undefined)
     positions.add(view.fen)
     const fen = view.fen
     if (fen.includes(' b ') && fen.endsWith(' 1')) {
@@ -258,11 +262,13 @@ test('all matching mistakes are shuffled without replacement, with server-gated 
       await step('retry')
       assert.equal(view.fen, fen)
       assert.equal(view.move, undefined)
+      assert.equal(view.previousMove, 'g2g4')
       await step('move', { uci: 'd8h4' })
       assert.equal(view.outcome, 'solved')
       assert.equal(view.move.san, 'Qh4#')
       assert.notEqual(view.fen, fen)
       assert.equal(view.detail.playedSan, 'Nc6')
+      assert.equal(view.detail.previousMove, 'g2g4')
     } else {
       await step('reveal')
       assert.equal(view.outcome, 'revealed')

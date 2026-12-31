@@ -1,3 +1,4 @@
+import { shortDate } from '../lib/reportDates'
 import GameAnalysis from './GameAnalysis'
 import { CoachFlag, Coaching } from './Coaching'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -73,7 +74,7 @@ function MistakeDetail({
         </h2>
         <LibraryButton onClick={close}>Back to library</LibraryButton>
       </div>
-      <p className="text-sm">{detail.date ?? 'Unknown date'}</p>
+      <p className="text-sm">{detail.date ? shortDate(detail.date) : 'Unknown date'}</p>
       <div className="grid min-w-0 items-start gap-5 lg:grid-cols-2">
         <MistakeAnalysis detail={detail} />
         <SolutionDetails detail={detail} />
@@ -321,6 +322,7 @@ function SignedInLibrary({ request, handle }: { request: LibraryRequest; handle:
           </>
         ) : (
           <TimedPractice
+            day={today?.day ?? ''}
             key={practice.session + practice.number}
             view={practice}
             request={request}
@@ -435,7 +437,7 @@ function SignedInLibrary({ request, handle }: { request: LibraryRequest; handle:
                         {item.opponent || 'Unknown opponent'}{' '}
                         <span className="font-normal text-stone-600">· {moveLabel(item)}</span>
                       </span>
-                      <span className="text-sm text-stone-700">{item.date ?? 'Unknown date'}</span>
+                      <span className="text-sm text-stone-700">{item.date ? shortDate(item.date) : 'Unknown date'}</span>
                       <span className="text-sm">
                         {item.type || 'Unclassified'} · {item.thinking || 'Unclassified'}
                       </span>

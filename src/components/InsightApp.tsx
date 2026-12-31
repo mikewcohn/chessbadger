@@ -1,3 +1,4 @@
+import { shortDate, localDate } from '../lib/reportDates'
 import { useEffect, useMemo, useState, type SyntheticEvent } from 'react'
 import PgnViewer from './PgnViewer'
 import PuzzleAnalysis from './PuzzleAnalysis'
@@ -30,12 +31,8 @@ const readRoute = (): Route => {
   return { mode: 'view', id: decodeURIComponent(parts[1]) }
 }
 
-const formatUpdated = (value: string) => new Intl.DateTimeFormat(undefined, {
-  month: 'short', day: 'numeric', year: 'numeric',
-}).format(new Date(value))
-
 const formatPgnDate = (value?: string) => value && value !== '????.??.??'
-  ? value.replace(/\./g, '–')
+  ? shortDate(value.replace(/(\.\?\?)+$/, '').replaceAll('.', '-'))
   : undefined
 
 const sideLabel = (side: Insight['side']) => side === 'both'
@@ -93,7 +90,7 @@ function InsightList({ insights, activeId }: { insights: Insight[]; activeId?: s
             className={`rounded-lg border-l-4 px-3 py-3 transition ${activeId === insight.id ? 'border-amber-500 bg-amber-50' : 'border-transparent hover:bg-stone-50'}`}
           >
             <span className="block font-bold leading-5 text-stone-950">{insight.title}</span>
-            <span className="mt-1 block text-sm text-stone-500">Updated {formatUpdated(insight.updatedAt)}</span>
+            <span className="mt-1 block text-sm text-stone-500">Updated {localDate(new Date(insight.updatedAt))}</span>
           </a>
         ))}
         {filtered.length === 0 ? <p className="px-3 py-5 text-sm text-stone-500">No insights match that search.</p> : null}

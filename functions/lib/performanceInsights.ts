@@ -1,4 +1,4 @@
-import { shortDate } from '../../src/lib/reportDates.ts'
+import { reviewDate, shortDate } from '../../src/lib/reportDates.ts'
 import type { Fact } from './performanceReport.ts'
 import { fmt, ratio, outcomes, type Settings, type Cell, ranges } from '../../src/lib/performance.ts'
 import { mistakeTypes, thinkingErrors } from '../../src/lib/mistakeLibrary.ts'
@@ -166,7 +166,7 @@ export function trainingInsights(
       good,
       wrong,
       last: shortDate(last, day),
-      due: p.status === 'Retired' ? 'Retired' : p.due ? shortDate(p.due, day) : 'New',
+      due: p.status === 'Retired' ? 'Retired' : p.due ? reviewDate(p.due, day) : 'New',
       history: cell(list, ratio(good, n), '%'),
       game: cell([p]),
     })),

@@ -1,3 +1,4 @@
+import { localDate } from '../lib/reportDates'
 import { announceAccountChange } from '../lib/mistakeClient'
 import { useEffect, useMemo, useState, type SyntheticEvent } from 'react'
 import { playerProgressUrl } from '../lib/playerLinks'
@@ -38,7 +39,7 @@ function formatLastPractice(value: string | null) {
   const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1)
   const yesterdayKey = `${yesterday.getFullYear()}-${yesterday.getMonth()}-${yesterday.getDate()}`
   if (dateKey === yesterdayKey) return 'Yesterday'
-  return new Intl.DateTimeFormat(undefined, {month: 'short', day: 'numeric'}).format(date)
+  return localDate(date, todayKey)
 }
 
 function AccountForm() {

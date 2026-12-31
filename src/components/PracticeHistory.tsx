@@ -1,3 +1,4 @@
+import { reviewDate, shortDate, localDateTime } from '../lib/reportDates'
 import { useEffect, useState } from 'react'
 import { errorMessage, type LibraryRequest } from '../lib/mistakeClient'
 import type { Detail } from '../lib/mistakeLibrary'
@@ -45,7 +46,7 @@ function Events({ request, row }: { request: LibraryRequest; row: Encounter }) {
       </p>
       {audit && (
         <p>
-          Rule {audit.after.rule} · {audit.before.due ?? 'New'} → {audit.after.due} (+{audit.after.days} days)
+          Rule {audit.after.rule} · {audit.before.due ? shortDate(audit.before.due) : 'New'} → {shortDate(audit.after.due)} (+{audit.after.days} days)
         </p>
       )}
       {error && <p role="alert">{error}</p>}
@@ -109,7 +110,7 @@ export default function PracticeHistory({
     <fieldset disabled={busy} className="space-y-2 text-sm">
       <h3 className="text-lg font-bold">
         {d.retired ? 'Retired · ' : ''}
-        {mastery(d.rule, d.streak)} · Streak {d.streak} · Next review {d.due ?? 'now'}
+        {mastery(d.rule, d.streak)} · Streak {d.streak} · Next review {d.due ? reviewDate(d.due, day) : 'now'}
       </h3>
       <div className="flex flex-wrap items-end gap-2">
         <Button onClick={() => change(d.retired ? 'activate' : 'retire')}>
@@ -130,7 +131,7 @@ export default function PracticeHistory({
       {stats && (
         <>
           <p>
-            Last practiced {stats.last ? new Date(stats.last).toLocaleString() : 'never'} · {stats.total}{' '}
+            Last practiced {stats.last ? localDateTime(stats.last) : 'never'} · {stats.total}{' '}
             encounters · {stats.scored ? Math.round((100 * stats.unaided) / stats.scored) + '%' : '—'} unaided
             first try ({stats.unaided}/{stats.scored})
           </p>
@@ -143,7 +144,7 @@ export default function PracticeHistory({
                 aria-expanded={open === r.id}
                 onClick={() => setOpen(open === r.id ? '' : r.id)}
               >
-                {open === r.id ? '−' : '+'} {new Date(r.activity).toLocaleString()} · {modes[r.mode]} ·{' '}
+                {open === r.id ? '−' : '+'} {localDateTime(r.activity)} · {modes[r.mode]} ·{' '}
                 {r.outcome === 'solved' && r.wrong
                   ? 'Solved after miss'
                   : r.outcome || (r.ended || r.expires <= Date.now() ? 'Abandoned' : 'In progress')}{' '}

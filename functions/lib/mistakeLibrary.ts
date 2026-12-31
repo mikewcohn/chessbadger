@@ -2,6 +2,7 @@ import { addDays, localDay, masteryLevels, statuses, schedule, type Mode } from 
 import { emptyFilters } from '../../src/lib/mistakeLibrary.ts'
 import type { PracticeEnv } from './practice.ts'
 import { LibraryError } from './mistakeImport.ts'
+import { parsePgn } from '../../src/lib/pgn.ts'
 import { legalUci } from '../../src/lib/mistakePgn.ts'
 import {
   isColor,
@@ -76,10 +77,15 @@ const firstPly = (fen: string) => {
   const [, side, , , , move] = fen.split(' ')
   return Number(move) * 2 - (side === 'w' ? 1 : 0)
 }
+// The full FEN includes the side and move number, so repeated positions remain distinct.
+const previousMove = (pgn: string | null, fen: string) =>
+  pgn ? parsePgn(pgn).mainline.moves.find((move) => move.after === fen)?.lan : undefined
+
 const detail = (row: DetailRow): Detail => {
   const start = row.pgn.match(/^\s*\[FEN\s+"([^"]+)"/im)?.[1]
   return {
     ...entry(row),
+    previousMove: row.standalone ? undefined : previousMove(row.pgn, row.fen),
     fen: row.fen,
     played: row.played,
     playedSan: row.played_san,
@@ -310,6 +316,7 @@ export const deleteEntry = async (db: Database, owner: string, id: unknown, conf
 }
 
 type Current = {
+  previousMove?: string | null
   scheduled?: boolean
   wrong?: number
   number: number
@@ -335,6 +342,7 @@ type PracticeState = {
 }
 type Session = { id: string; revision: number; state_json: string }
 type PracticePosition = {
+  pgn: string | null
   due: string | null
   streak: number
   rule: number
@@ -358,7 +366,9 @@ const nextPosition = (db: Database, owner: string, session: string, number: numb
   db
     .prepare(
       `
-  SELECT m.due,m.streak,m.rule,m.schedule_revision,o.number, o.mistake_id, m.fen, g.side, m.hints_json, m.answers_json
+  SELECT m.due,m.streak,m.rule,m.schedule_revision,o.number, o.mistake_id, m.fen, g.side, m.hints_json, m.answers_json,
+    CASE WHEN NOT g.standalone AND (o.number <> json_extract(s.state_json, '$.current.number')
+      OR json_type(s.state_json, '$.current.previousMove') IS NULL) THEN g.pgn END AS pgn
   ${join} JOIN mistake_practice_order o ON o.player_id = m.player_id AND o.mistake_id = m.id
   JOIN mistake_practice_sessions s ON s.player_id = o.player_id
   WHERE o.player_id = ? AND s.id = ? AND o.number >= ? AND (m.retired=0 OR json_extract(s.state_json,'$.retired')=1 OR
@@ -420,6 +430,7 @@ const practiceView = async (
     number: pos.number,
     total,
     fen: current.shownFen ?? pos.fen,
+    previousMove: current.previousMove ?? previousMove(pos.pgn, pos.fen),
     color: pos.side,
     ...(move
       ? {
@@ -771,6 +782,8 @@ export const practiceAction = async (db: Database, owner: string, input: Record<
           ),
       )
   }
+  // Cache only the preceding move so timer ticks don't reload and replay the entire game.
+  if (state.current.previousMove === undefined) state.current.previousMove = previousMove(pos.pgn, pos.fen) ?? null
   statements.push(
     db
       .prepare('UPDATE mistake_practice_sessions SET state_json=?,revision=revision+1 WHERE player_id=? AND id=?')
