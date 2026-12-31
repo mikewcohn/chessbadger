@@ -1347,6 +1347,10 @@ test('first completed analysis adds only new errors and preserves manual notes a
     const results = resultsFor(job)
     for (const [i, row] of results.entries()) {
       row.best = { ...row.played, line: ['d2d4'], value: [300, 200, 350, 450][i] }
+      if (i === 1 || i === 2) {
+        const best = { ...row.best, line: ['d2d4', 'a7a6', 'd4e5'] }
+        row.checks = [{ best, played: row.played }, { best, played: row.played }]
+      }
     }
     assert.equal((await analysis(call, 'save', { ...job, results })).body.state, 'pending')
   }

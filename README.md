@@ -225,9 +225,21 @@ Use the updated app to restore new archives.
 
 Apply D1 migration 0100 after 0099 before deploying. Only new full games
 imported from PGN get a pending list of plies already handled at import.
-The first completed analysis adds remaining mistakes and blunders as
-**Engine-identified**, with Stockfish's preferred move as the practice answer.
-It leaves existing entries, manual comments, skipped moves and practice-only
+The first completed analysis adds **Engine-identified** positions only for
+material losses, missed material gains, and missed or allowed forced mates.
+The regular Performance grades still include positional errors.
+
+For a material candidate graded Mistake or Blunder, compare the recorded
+lines and two deeper searches (310,000 nodes restricted to the original
+choices, then 610,000 nodes with a fresh best move). At least two comparisons
+must favor the alternative in both evaluation and net material by at least
+one pawn of material. Count three moves per side, extending through captures,
+promotions and check replies within the available lines. The maximum is six
+plies for the original lines and 24 for deeper checks. A separate 2,600,000
+node search verifies mate candidates. A slower win or an already unavoidable
+mate does not qualify. Results are estimates and can vary by engine version.
+
+Automatic logging leaves existing entries, manual comments, skipped moves and practice-only
 questions alone. Inaccuracies stay in Performance. Reanalysis and backfill
 update statistics only. Previously imported games are unaffected.
 
@@ -252,7 +264,8 @@ out of rates. A verified full game can still absorb fragment practice entries.
 
 Signed-in pages process new games before backfill. Keep a page awake.
 Suspended or closed browsers cannot run Stockfish. One owner lease covers
-up to four reviewed moves for 90 seconds. After a crash allow that lease to
+up to four reviewed moves for 90 seconds, or five minutes during the first
+import analysis to allow for deeper checks. After a crash allow that lease to
 expire, then reopen the site. Check both pause switches and use **Retry
 failed** after checking browser worker and WASM support. Interactive engine
 work takes priority in the page. The previous valid run remains counted

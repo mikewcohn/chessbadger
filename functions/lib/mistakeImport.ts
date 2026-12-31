@@ -280,7 +280,7 @@ async function saveGame(db: Database, owner: string, game: ReviewGame, choice: G
     }
     // The trigger creates the analysis job in this same transaction. Never
     // reintroduce an omitted question, a practice-only move or a preview skip.
-    const handled = [...game.questions.map(q => q.ply), ...skipped]
+    const handled = [...new Set([...game.questions.map(q => q.ply), ...rows.map(row => row.ply), ...skipped])]
     statements.push(db.prepare('UPDATE game_analysis SET import_skips=? WHERE player_id=? AND id=?')
       .bind(JSON.stringify(handled), owner, gameId))
   }

@@ -69,7 +69,8 @@ const { chromium } = require('playwright-core'),
     await btn('Start practice').tap()
     await btn('Show solution').waitFor()
     assert.equal(await btn('View moves').count(), 0)
-    await btn('Hint 1').tap()
+    // The shuffled first position may be an engine finding with no PGN hints.
+    if (await btn('Hint 1').isVisible()) await btn('Hint 1').tap()
     await btn('Show solution').tap()
     await p.getByText('Solution revealed').waitFor()
     console.log('practice passes')

@@ -143,11 +143,17 @@ const manual = '[White "Guest"]\n[Black "Player"]\n[GRSide "Black"]\n\n1. f3 e5 
     // No annotations or manual positions. Black misses mate in one.
     await upload('[White "Guest3"]\n[Black "Player"]\n[GRSide "Black"]\n[Date "2026.11.04"]\n\n1. f3 e5 2. g4 Nc6 *')
     await btn('Save 1 reviewed game and 0 training positions').tap()
-    await p.getByText('Engine-identified mistakes added · 1', { exact: true }).waitFor()
+    await p.getByText('Engine-identified mistakes added · 1', { exact: true }).waitFor({ timeout: 60000 })
     const engineLog = await p.request.post(base + '/api/mistakes', { data: { action: 'log', source: 'engine' } })
     const engineEntries = (await engineLog.json()).entries
     assert(engineEntries.some(row => row.played === 'Nc6' && row.source === 'engine'))
     assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+    // A queen traded for a pawn should pass both deeper material checks.
+    await upload('[White "Player"]\n[Black "Guest4"]\n[GRSide "White"]\n[Date "2026.11.05"]\n\n1. e4 e5 2. Qh5 Nc6 3. Qxe5+ Nxe5 *')
+    await btn('Save 1 reviewed game and 0 training positions').tap()
+    await p.getByText(/Engine-identified mistakes added · [1-9]/).waitFor({ timeout: 60000 })
+    const materialLog = await p.request.post(base + '/api/mistakes', { data: { action: 'log', source: 'engine' } })
+    assert((await materialLog.json()).entries.some(row => row.played === 'Qxe5+' && row.source === 'engine'))
     assert.deepEqual(errors, [])
     console.log('Import checks passed on desktop and mobile')
   } finally {
