@@ -22,7 +22,7 @@ function mapQuestions(drafts: Drafts, change: (row: DraftRow) => DraftRow): Draf
 }
 
 function playedBest(row: DraftRow) {
-  return !!row.engineMove && row.engineMove === (row.confirmedPlayed || row.played)
+  return row.kind !== 'practice' && !!row.engineMove && row.engineMove === (row.confirmedPlayed || row.played)
 }
 
 function selectedMistakes(draft: GameDraft) {
@@ -86,6 +86,19 @@ function QuestionEditor({ row, side, wide, previousMove, onChange }: { row: Draf
   const proposed = manual && legalUci(row.fen, row.answer)
   const line = proposed && legalLine(row.fen, row.line ?? [proposed.lan], proposed.lan)
   const played = legalUci(row.fen, row.confirmedPlayed || row.played)
+  const confirmMove = row.kind === 'standalone' && !row.played && (
+    <label className={caption}>Confirm played move in UCI (optional)
+      <input className={field} placeholder="e7e5" maxLength={5} value={row.confirmedPlayed ?? ''} onChange={(event) =>
+        onChange({ confirmedPlayed: event.target.value.trim().toLowerCase() })} />
+      {row.confirmedPlayed && !played && <span className="text-rose-800">Enter a legal move from this position.</span>}
+    </label>
+  )
+  if (playedBest(row) && side === row.color) {
+    return <li className="space-y-2 rounded-lg bg-stone-50 p-3 text-sm text-stone-700">
+      <p><strong>{moveLabel(row)} · {played?.san}</strong> matches Stockfish’s first choice and will be skipped.</p>
+      {confirmMove}
+    </li>
+  }
   const valid = manual ? Boolean(line) : Boolean(best)
   const allowed = Boolean(side && row.color === side && valid && !row.duplicate)
   return <li className="min-w-0 space-y-2 rounded-lg border border-stone-200 bg-stone-50 p-3">
@@ -99,12 +112,6 @@ function QuestionEditor({ row, side, wide, previousMove, onChange }: { row: Draf
         {row.duplicate ? 'Already saved' : ({ log: 'Log', practice: 'Practice only', unlabelled: 'Review labels', standalone: 'Standalone', manual: 'Extra position' })[row.kind]}
       </span>
     </div>
-    {playedBest(row) && side === row.color && (
-      <p className="rounded-lg bg-amber-100 px-3 py-2 text-sm text-amber-950">
-        <strong>You played Stockfish’s first choice, {played?.san}.</strong>{' '}
-        {row.include ? 'Uncheck Include to skip this position.' : 'This position is excluded.'}
-      </p>
-    )}
     <div className="grid min-w-0 items-start gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1.45fr)] lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]">
       <MistakeReviewBoard fen={row.fen} color={row.color} previousMove={previousMove} wide={wide} showMoveArrows played={played} answerLabel={answerLabel}
         best={proposed || legalUci(row.fen, best?.uci)} />
@@ -114,13 +121,7 @@ function QuestionEditor({ row, side, wide, previousMove, onChange }: { row: Draf
         </p>
         {row.warnings.map((warning) => <p key={warning} className="text-sm text-amber-900">{warning}</p>)}
         {row.conflict && <p className="text-sm font-bold text-amber-900">{row.conflict}</p>}
-        {row.kind === 'standalone' && !row.played && (
-          <label className={caption}>Confirm played move in UCI (optional)
-            <input className={field} placeholder="e7e5" maxLength={5} value={row.confirmedPlayed ?? ''} onChange={(event) =>
-              onChange({ confirmedPlayed: event.target.value.trim().toLowerCase() })} />
-            {row.confirmedPlayed && !played && <span className="text-rose-800">Enter a legal move from this position.</span>}
-          </label>
-        )}
+        {confirmMove}
         {manual && <>
           <div className="grid gap-2 lg:grid-cols-2">
             <label className={caption}>Best move in UCI
@@ -190,10 +191,10 @@ function GameReview({ item, game, draft, wide, update }: {
     {item.conflict && <p className="font-bold text-rose-800">{item.conflict} This entry will be skipped.</p>}
     {game.warnings.map((warning, index) => <p key={index} className="text-sm text-amber-900">{warning}</p>)}
     <div className="flex flex-wrap items-end gap-3">
-      <label className="flex items-center gap-2 text-sm font-bold">
+      {!(game.standalone && draft.questions.some(playedBest)) && <label className="flex items-center gap-2 text-sm font-bold">
         <input type="checkbox" checked={draft.save} disabled={Boolean(item.conflict)}
           onChange={(event) => update((prev) => ({ ...prev, save: event.target.checked }))} /> {game.standalone ? 'Save training position' : 'Save reviewed game'}
-      </label>
+      </label>}
       <label className={caption}>My color
         <select className={field} aria-label="My color" value={draft.side} disabled={Boolean(game.side)} onChange={(event) => {
           const side = event.target.value as GameDraft['side']
@@ -272,17 +273,12 @@ export default function MistakeImport({ request, onClose, onSaved }: {
   const mistakes = Object.values(drafts).flatMap(selectedMistakes)
   const candidates = mistakes.filter(row => row.played || legalUci(row.fen, row.confirmedPlayed))
   const unchecked = candidates.filter(row => !row.engineMove)
-  const flagged = candidates.filter(playedBest)
+  const matches = candidates.filter(playedBest)
   const { checking, paused, pause } = useImportCheck(unchecked[0]?.fen, setDrafts)
-  const excludeFlagged = () => {
-    const matches = new Set(flagged)
-    setDrafts(previous => mapQuestions(previous, row => matches.has(row) ? { ...row, include: false } : row))
-  }
-
   const selection: GameChoice[] = Object.entries(drafts).flatMap(([index, draft]) => {
     if (!draft.save || !draft.side) return []
     const rows: Choice[] = draft.questions.flatMap((row) => {
-      if (!row.include || row.color !== draft.side || row.duplicate) return []
+      if (!row.include || row.color !== draft.side || row.duplicate || playedBest(row)) return []
       if (row.kind === 'manual' && (!row.answer || !legalLine(row.fen, row.line ?? [row.answer], row.answer))) return []
       if (row.kind !== 'manual' && !row.answers.some((answer) => answer.points > 0)) return []
       return [{
@@ -299,7 +295,13 @@ export default function MistakeImport({ request, onClose, onSaved }: {
     setBusy(true)
     try {
       const report = await request<ImportReport>({ action: 'import', files, selection })
-      onSaved(report)
+      // The importer already counts omitted PGN questions. Manually added moves
+      // are only in this preview, so include their skips once in the total.
+      onSaved({
+        ...report,
+        positionsSkipped: report.positionsSkipped + matches.filter(row => row.kind === 'manual').length,
+        stockfishSkipped: candidates.length > unchecked.length ? matches.length : undefined,
+      })
     } catch (caught) { setError(errorMessage(caught)); setBusy(false) }
   }
   const changeFiles = (list: FileList | null) => { if (list) void upload(Array.from(list)) }
@@ -339,17 +341,10 @@ export default function MistakeImport({ request, onClose, onSaved }: {
           <LibraryButton onClick={() => pause('')}>Retry check</LibraryButton>
         </div>}
         {mistakes.length > candidates.length && <p>Enter the original move to check standalone positions with unknown moves.</p>}
-        {candidates.length > 0 && !unchecked.length && !flagged.length && (
-          <p className="text-stone-600">Stockfish found no matches among the selected moves.</p>
-        )}
-        {flagged.length > 0 && <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-amber-100 p-3 text-amber-950">
-          <strong>You played Stockfish’s first choice in {flagged.length} selected {flagged.length === 1 ? 'position' : 'positions'}.</strong>
-          <LibraryButton onClick={excludeFlagged}>Exclude flagged moves</LibraryButton>
-        </div>}
       </div>
       {needsColor && <p className="text-sm text-amber-900">Choose your color for each game you want to save.</p>}
-      <LibraryButton primary disabled={busy || checking || needsColor || (!selectedGames && !selectedPositions)} onClick={() => void save()}>
-        {busy ? 'Saving…' : `Save ${selectedGames ? selectedGames + ' reviewed game' + (selectedGames === 1 ? '' : 's') + ' and ' : ''}${positionCount(selectedPositions)}`}
+      <LibraryButton primary disabled={busy || checking || needsColor || (!selectedGames && !selectedPositions && !matches.length)} onClick={() => void save()}>
+        {busy ? 'Saving…' : !selection.length ? 'Finish import' : `Save ${selectedGames ? selectedGames + ' reviewed game' + (selectedGames === 1 ? '' : 's') + ' and ' : ''}${positionCount(selectedPositions)}`}
       </LibraryButton>
     </div>}
   </section>

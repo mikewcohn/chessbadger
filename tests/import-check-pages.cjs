@@ -41,27 +41,37 @@ const manual = '[White "Guest"]\n[Black "Player"]\n[GRSide "Black"]\n\n1. f3 e5 
     const save = btn('Save 2 reviewed games and 2 training positions')
     await btn('Stop checking').waitFor()
     assert(await save.isDisabled())
-    const warning = p.getByText(/You played Stockfish’s first choice, Qh4#/)
+    const warning = p.getByText(/matches Stockfish’s first choice and will be skipped/)
+    const skipped = p.getByText('Skipped 1 move that matched Stockfish’s first choice.', { exact: true })
     await warning.waitFor()
-    await btn('Exclude flagged moves').click()
-    await btn('Save 2 reviewed games and 1 training position').waitFor()
-    const include = p.locator('li').filter({ has: warning }).getByRole('checkbox')
-    assert(!(await include.isChecked()))
-    await include.check()
-    await save.waitFor()
-    assert(await save.isEnabled())
+    const filteredSave = btn('Save 2 reviewed games and 1 training position')
+    await filteredSave.waitFor()
+    assert.equal(await p.locator('li').filter({ has: warning }).getByRole('checkbox').count(), 0)
+    assert.equal(await btn('Exclude flagged moves').count(), 0)
     assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
     await btn('Cancel import').click()
+
+    const worker = '**/stockfish-19-lite-single.js'
+    await p.route(worker, (route) =>
+      route.fulfill({ contentType: 'text/javascript', body: 'throw Error("Test engine failure")' }),
+    )
+    await upload(reviewed)
+    await p.getByText(/Stockfish is unavailable/).waitFor()
+    assert(await save.isEnabled())
+    await btn('Cancel import').click()
+    await p.unroute(worker)
+    assert.deepEqual(errors.splice(0), ['Test engine failure'])
+
     await p.setViewportSize({ width: 390, height: 880 })
     await upload(manual)
     await p.getByLabel('Add my move numbers').fill('2')
     await btn('Add and analyze').tap()
     await warning.waitFor()
-    assert.equal(await p.getByLabel('Best move in UCI').inputValue(), 'd8h4')
-    await p.getByLabel('Best move in UCI').fill('b8c6')
-    assert(await warning.isVisible())
+    assert.equal(await p.getByLabel('Best move in UCI').count(), 0)
     assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
-    await btn('Cancel import').tap()
+    await btn('Save 1 reviewed game and 0 training positions').tap()
+    await skipped.waitFor()
+    await p.getByText(/Training positions · 0 saved, 1 skipped/).waitFor()
     const standalone = `[Event "Example"]
 [SetUp "1"]
 [FEN "rnbqkbnr/pppp1ppp/8/4p3/6P1/5P2/PPPPP2P/RNBQKBNR b KQkq - 0 2"]
@@ -75,20 +85,12 @@ const manual = '[White "Guest"]\n[Black "Player"]\n[GRSide "Black"]\n\n1. f3 e5 
     await played.fill('d8h4')
     await warning.waitFor()
     await played.fill('b8c6')
-    await p.getByText(/Stockfish found no matches/).waitFor()
+    await btn('Save 1 training position').waitFor()
     assert.equal(await warning.count(), 0)
-    await btn('Cancel import').tap()
-
-    const worker = '**/stockfish-19-lite-single.js'
-    await p.route(worker, (route) =>
-      route.fulfill({ contentType: 'text/javascript', body: 'throw Error("Test engine failure")' }),
-    )
-    await upload(reviewed)
-    await p.getByText(/Stockfish is unavailable/).waitFor()
-    assert(await save.isEnabled())
-    await btn('Cancel import').tap()
-    await p.unroute(worker)
-    assert.deepEqual(errors.splice(0), ['Test engine failure'])
+    await played.fill('d8h4')
+    await btn('Finish import').tap()
+    await skipped.waitFor()
+    await p.getByText(/Training positions · 0 saved, 1 skipped/).waitFor()
 
     await upload(reviewed)
     await btn('Stop checking').tap()
@@ -96,8 +98,10 @@ const manual = '[White "Guest"]\n[Black "Player"]\n[GRSide "Black"]\n\n1. f3 e5 
     assert(await save.isEnabled())
     await btn('Retry check').tap()
     await warning.waitFor()
-    await btn('Exclude flagged moves').tap()
-    await btn('Save 2 reviewed games and 1 training position').tap()
+    await filteredSave.tap()
+    await skipped.waitFor()
+    // The PGN also contains one unselected practice question.
+    await p.getByText(/Training positions · 1 saved, 2 skipped/).waitFor()
     await p
       .getByRole('region', { name: 'Mistake log' })
       .getByText('Missed opportunity', { exact: true })

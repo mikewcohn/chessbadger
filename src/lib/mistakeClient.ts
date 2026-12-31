@@ -7,7 +7,7 @@ export type PreviewGame = {
 }
 export type ImportReport = {
   gameIds: string[]; gamesSaved: number; gamesSkipped: number; gamesFailed: number
-  positionsSaved: number; positionsSkipped: number; positionsFailed: number
+  positionsSaved: number; positionsSkipped: number; positionsFailed: number; stockfishSkipped?: number
   failures: { file: string; number: number; error: string }[]
 }
 export type PracticeMove = { uci: string; san: string; color: Color; moveNumber: number }

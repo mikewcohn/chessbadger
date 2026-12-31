@@ -150,6 +150,12 @@ function ImportResult({ report }: { report: ImportReport }) {
         <strong>Training positions</strong> · {report.positionsSaved} saved, {report.positionsSkipped} skipped,{' '}
         {report.positionsFailed} failed
       </p>
+      {report.stockfishSkipped !== undefined && (
+        <p>
+          Skipped {report.stockfishSkipped} {report.stockfishSkipped === 1 ? 'move' : 'moves'} that matched
+          Stockfish’s first choice.
+        </p>
+      )}
       {report.failures.length > 0 && (
         <ul className="list-disc pl-5 text-rose-800">
           {report.failures.map((failure, index) => (

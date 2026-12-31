@@ -201,10 +201,10 @@ category, keeping search, dates and other filters in place. Click the opponent o
 
 During PGN preview, Stockfish checks each selected mistake with a known played
 move against its first choice from the position before that move. This quick
-browser check can differ from deeper analysis. **Exclude flagged moves** unchecks
-the matches. You can reselect any of them before saving. PGN answers stay intact.
-Practice-only positions are skipped. If checking stops, retry or save without
-finishing the check.
+browser check can differ from deeper analysis. Matching moves are automatically
+excluded from the mistake log and practice. The import summary reports how many
+matched. PGN answers stay intact and practice-only questions are exempt.
+If checking stops, retry or continue with the remaining moves unchecked.
 
 Search matches opponents, comments and moves. Date filters include both
 endpoints. The coaching sheet
