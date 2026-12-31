@@ -32,10 +32,9 @@ export default function PromotionDialog({ move, theme, onChoose, onCancel }: {
         {choices.map(([piece, name]) => {
           const Piece = PIECE_THEMES[theme].pieces[color + piece.toUpperCase()]
           return (
-            <button key={piece} type="button" onClick={() => onChoose(piece)}
-              className="flex cursor-pointer flex-col items-center gap-1 rounded-xl border border-stone-300 bg-stone-50 py-2 text-sm font-bold hover:bg-amber-100 focus-visible:outline-2 focus-visible:outline-amber-700">
+            <button key={piece} type="button" aria-label={name} title={name} onClick={() => onChoose(piece)}
+              className="flex cursor-pointer items-center justify-center rounded-xl border border-stone-300 bg-stone-50 py-2 hover:bg-amber-100 focus-visible:outline-2 focus-visible:outline-amber-700">
               <span aria-hidden="true" className="block size-11"><Piece /></span>
-              {name}
             </button>
           )
         })}
