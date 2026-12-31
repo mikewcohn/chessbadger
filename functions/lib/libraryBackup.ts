@@ -7,14 +7,14 @@ import { LibraryError, gameIdentity } from './mistakeImport.ts'
 import { checkSet, guard, validZone } from './mistakeLibrary.ts'
 import { exportAnalysis, planAnalysisRestore } from './analysisBackup.ts'
 import { parseReviewGame, legalUci, positionKey } from '../../src/lib/mistakePgn.ts'
-import { validObservation, sources, isLabel, mistakeTypes, thinkingErrors, validDate, isColor } from '../../src/lib/mistakeLibrary.ts'
+import { validMistakeFields, sources, isLabel, mistakeTypes, thinkingErrors, validDate, isColor } from '../../src/lib/mistakeLibrary.ts'
 import { modes } from '../../src/lib/reviewSchedule.ts'
 type DB = PracticeEnv['DB']
 // Only the following named columns may cross the account boundary.
 const columns = {
   mistake_games: 'id identity fingerprint source_key context_key standalone side played_date metadata_json pgn',
   player_mistakes:
-    'id game_id source_game_id ply fen played played_san prompt hints_json answers_json mistake_type thinking_error notes revision due streak rule retired schedule_revision identified_by observations_json',
+    'id game_id source_game_id ply fen played played_san prompt hints_json answers_json mistake_type thinking_error notes revision due streak rule retired schedule_revision identified_by',
   library_preferences: 'zone daily',
   library_sets: 'id name settings',
   library_sessions: 'id mode started expires ended',
@@ -149,7 +149,12 @@ async function validate(data: Tables) {
       if (t === 'player_mistakes' && r && !Object.hasOwn(r, 'identified_by') && !Object.hasOwn(r, 'observations_json')) {
         legacyPositions.add(r)
         r.identified_by = 'self'
-        r.observations_json = '[]'
+      }
+      if (t === 'player_mistakes' && r && Object.hasOwn(r, 'observations_json')) {
+        const extra = JSON.parse(r.observations_json)
+        check(Array.isArray(extra) && extra.every(validMistakeFields) && typeof r.notes === 'string')
+        r.notes = [r.notes, ...extra.map((item) => item.notes)].filter(Boolean).join('\n\n')
+        delete r.observations_json
       }
       check(
         r &&
@@ -190,8 +195,6 @@ async function validate(data: Tables) {
   const positions = unique(data.player_mistakes, (r) => r.id)
   unique(data.player_mistakes, (r) => r.game_id + '/' + r.ply)
   for (const m of data.player_mistakes) {
-    const extra = JSON.parse(m.observations_json)
-    check(Array.isArray(extra) && extra.every(validObservation))
     check(m.identified_by === 'practice' || Object.hasOwn(sources, m.identified_by))
     if (legacyPositions.has(m) && games.get(m.game_id)?.questions.some((q) => q.ply === m.ply && q.kind === 'practice'))
       m.identified_by = 'practice'
@@ -203,7 +206,7 @@ async function validate(data: Tables) {
         p.color === sides.get(m.game_id) &&
         positionKey(p.fen) === positionKey(m.fen) &&
         positionKey(src.fen) === positionKey(m.fen) &&
-        str(m.notes) &&
+        str(m.notes, 1_600_000) &&
         str(m.prompt) &&
         isLabel(m.mistake_type, mistakeTypes) &&
         isLabel(m.thinking_error, thinkingErrors),

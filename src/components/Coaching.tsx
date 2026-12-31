@@ -1,4 +1,4 @@
-import { shortDate, dateRange } from '../lib/reportDates'
+import { dateRange } from '../lib/reportDates'
 import { useState, useRef, useEffect } from 'react'
 import PgnViewer from './PgnViewer'
 import { createPortal } from 'react-dom'
@@ -81,7 +81,7 @@ export function CoachFlag({ id, request, changed, notes = false }: Props & { id:
                 Private notes
                 <textarea
                   value={f.notes}
-                  maxLength={4000}
+                  maxLength={Math.max(4000, f.notes.length)}
                   onChange={(e) => set({ ...f, notes: e.target.value })}
                 />
               </label>
@@ -171,7 +171,6 @@ function Planner({ request, changed, close }: Props & { close: () => void }) {
     [answers, show] = useState(false),
     [scope, choose] = useState('all')
   const [layout, arrange] = useState<Layout>(initialLayout),
-    [lesson, saveDate] = useState(''),
     [from, start] = useState(''),
     [to, end] = useState('')
   const ids = d?.examples.map((p) => p.id)
@@ -202,7 +201,7 @@ function Planner({ request, changed, close }: Props & { close: () => void }) {
         return
       }
       if (op === 'preferences') {
-        await request({ ...api, op, lesson, layout, version: d!.version })
+        await request({ ...api, op, layout, version: d!.version })
         changed?.()
       }
       const r = await request<Lesson>({ ...api, op: 'coach', ...context, ...patch })
@@ -213,7 +212,6 @@ function Planner({ request, changed, close }: Props & { close: () => void }) {
       include(Boolean(patch.older ?? older))
       if (!d || op === 'preferences') {
         arrange(r.layout)
-        saveDate(r.lesson)
       }
     } catch (e) {
       if (token !== serial.current) return
@@ -271,7 +269,7 @@ function Planner({ request, changed, close }: Props & { close: () => void }) {
           <fieldset hidden={!!game} disabled={busy}>
             <div className="planGrid">
               <div>
-                <h3>Lesson window</h3>
+                <h3>Game dates</h3>
                 <p>
                   Inclusive game dates through today by default. All game contexts, independent of dashboard
                   filters.
@@ -295,22 +293,6 @@ function Planner({ request, changed, close }: Props & { close: () => void }) {
                 <button onClick={() => load({ from: undefined, to: undefined, ids: undefined, page: 1 })}>
                   Last 7 days
                 </button>
-                <button disabled={!d.lesson} onClick={() => load({ since: true, ids: undefined, page: 1 })}>
-                  Since last lesson {shortDate(d.lesson, d.day)}
-                </button>
-                <details>
-                  <summary>Last lesson date</summary>
-                  <input
-                    aria-label="Last lesson date"
-                    type="date"
-                    max={d.day}
-                    value={lesson}
-                    onChange={(e) => saveDate(e.target.value)}
-                  />
-                  <button disabled={lesson > d.day} onClick={() => load({}, 'preferences')}>
-                    Save date and layout
-                  </button>
-                </details>
                 <h3>Choose up to three examples</h3>
                 <label>
                   <input
@@ -450,7 +432,7 @@ function Planner({ request, changed, close }: Props & { close: () => void }) {
                     Include header row
                   </label>
                   <button disabled={!fields.length} onClick={() => load({}, 'preferences')}>
-                    Save layout and date
+                    Save layout
                   </button>
                   <button onClick={() => arrange(initialLayout)}>Default columns</button>
                 </details>

@@ -1,7 +1,7 @@
 import type { PracticeEnv } from './practice.ts'
 import { LibraryError } from './mistakeImport.ts'
 import { parseReviewGame } from '../../src/lib/mistakePgn.ts'
-import { isColor, validObservation, type Color } from '../../src/lib/mistakeLibrary.ts'
+import { isColor, validMistakeFields, type Color } from '../../src/lib/mistakeLibrary.ts'
 import {
   coverage,
   exclusions,
@@ -298,7 +298,7 @@ export async function analysisAction(db: DB, owner: string, input: Record<string
     return { job: await claim(db, owner), more }
   }
   if (op === 'logMove' && typeof id === 'string') {
-    if (!validObservation(value)) throw bad()
+    if (!validMistakeFields(value)) throw bad()
     const game = await detail(db, owner, id)
     const move = game.moves.find(m => m.ply === input.ply)
     if (!move || move.saved || move.original === 'practice') throw bad()

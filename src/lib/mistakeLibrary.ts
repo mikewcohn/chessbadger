@@ -92,7 +92,6 @@ export type Entry = {
   type: string; thinking: string; notes: string; revision: number
 }
 export type Detail = Entry & {
-  observations?: Observation[]
   previousMove?: string
   fen: string; played: string | null; playedSan: string | null; hints: Question['hints']
   answers: Answer[]; prompt: string; raw: string; gameFocus: number; standalone: boolean
@@ -101,27 +100,24 @@ export type Detail = Entry & {
 
 export const sources = { self: 'Self-identified', coach: 'Coach-identified', engine: 'Engine-identified' }
 export const categories = { T1: 'Missed threat', T2: 'Missed opportunity', T3: 'Missed reply' }
-export type Observation = {
+export type MistakeFields = {
   source: keyof typeof sources
   thinking: string
   type: string
   notes: string
 }
-export type LogEntry = Observation & Pick<Entry, 'id' | 'opponent' | 'date' | 'color' | 'moveNumber' | 'revision'> & {
-  observation: number
+export type LogEntry = MistakeFields & Pick<Entry, 'id' | 'opponent' | 'date' | 'color' | 'moveNumber' | 'revision'> & {
   played: string | null
 }
 export type LogPage = {
   entries: LogEntry[]
   page: number
   total: number
-  counts: Record<keyof typeof categories, number>
-  lesson: string
-  day: string
+  counts: Record<keyof typeof categories | 'total', number>
 }
-export function validObservation(value: unknown): value is Observation {
+export function validMistakeFields(value: unknown): value is MistakeFields {
   if (!value || typeof value !== 'object') return false
-  const row = value as Observation
+  const row = value as MistakeFields
   return Object.keys(row).length === 4 && typeof row.source === 'string' && Object.hasOwn(sources, row.source)
     && isLabel(row.type, mistakeTypes) && isLabel(row.thinking, thinkingErrors)
     && typeof row.notes === 'string' && row.notes.length <= 4000

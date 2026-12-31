@@ -95,18 +95,12 @@ function MistakeDetail({
           <LabelSelect name="Mistake type" value={type} onChange={setType} options={mistakeTypes} />
           <LabelSelect name="Thinking error" value={thinking} onChange={setThinking} options={thinkingErrors} />
         </div>
-        {detail.observations?.map((row, index) => (
-          <div key={index} className="rounded-lg bg-stone-50 p-3 text-sm wrap-anywhere">
-            <strong>Additional observation · {thinkingErrors[row.thinking as keyof typeof thinkingErrors] || 'Unclassified'}</strong>
-            <p className="whitespace-pre-wrap">{row.notes}</p>
-          </div>
-        ))}
         <label className={caption}>
-          {detail.observations?.length ? 'First observation comment' : 'Notes'}
+          Notes
           <textarea
             className={field}
             rows={4}
-            maxLength={4000}
+            maxLength={Math.max(4000, detail.notes.length)}
             value={notes}
             onChange={(event) => setNotes(event.target.value)}
           />
@@ -125,7 +119,7 @@ function MistakeDetail({
       {confirmDelete && (
         <div className="flex flex-wrap items-center gap-2 rounded-lg bg-rose-50 p-3">
           <p className="text-sm font-bold">
-            Retire to keep history. Permanently deleting removes all observations on this move, notes, schedule, encounters and
+            Retire to keep history. Permanently deleting removes this mistake, its notes, schedule, encounters and
             attempts. Its game stays. Any session containing it will end.
           </p>
           <LibraryButton onClick={() => void mutate('delete')} disabled={working}>

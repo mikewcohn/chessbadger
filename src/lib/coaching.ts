@@ -65,7 +65,6 @@ export type Lesson = {
   day: string
   from: string
   to: string
-  lesson: string
   layout: Layout
   coverage: string
   pattern: string

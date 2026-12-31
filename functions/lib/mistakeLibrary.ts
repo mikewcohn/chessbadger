@@ -7,6 +7,7 @@ import { legalUci } from '../../src/lib/mistakePgn.ts'
 import {
   isColor,
   isLabel,
+  sources,
   mistakeTypes,
   pageSize,
   thinkingErrors,
@@ -44,7 +45,6 @@ type ListRow = {
   revision: number
 }
 type DetailRow = ListRow & {
-  observations_json: string
   fen: string
   played: string | null
   played_san: string | null
@@ -86,7 +86,6 @@ const detail = (row: DetailRow): Detail => {
   const start = row.pgn.match(/^\s*\[FEN\s+"([^"]+)"/im)?.[1]
   return {
     ...entry(row),
-    observations: JSON.parse(row.observations_json),
     previousMove: row.standalone ? undefined : previousMove(row.pgn, row.fen),
     fen: row.fen,
     played: row.played,
@@ -262,7 +261,7 @@ const fetchEntry = (db: Database, owner: string, id: string) =>
   db
     .prepare(
       `
-  SELECT ${columns}, m.observations_json, m.fen, m.played, m.played_san, m.prompt, m.hints_json, m.answers_json,
+  SELECT ${columns}, m.fen, m.played, m.played_san, m.prompt, m.hints_json, m.answers_json,
     g.pgn, g.standalone, g.metadata_json ${join} WHERE m.player_id = ? AND m.id = ?
 `,
     )
@@ -276,26 +275,32 @@ export const getEntry = async (db: Database, owner: string, id: unknown) => {
 }
 
 export const editEntry = async (db: Database, owner: string, input: Record<string, unknown>) => {
-  const { id, type, thinking, notes, revision } = input
+  const { id, type, thinking, notes, revision, source } = input
   if (
     !safeId(id) ||
     !isLabel(type, mistakeTypes) ||
     !isLabel(thinking, thinkingErrors) ||
-    !safeText(notes, 4000) ||
+    (source !== undefined && (typeof source !== 'string' || !Object.hasOwn(sources, source))) ||
+    typeof notes !== 'string' ||
     typeof revision !== 'number' ||
     !Number.isSafeInteger(revision) ||
     revision < 0
   ) {
     throw new LibraryError('Invalid classification, note or revision.')
   }
+  // Earlier comments combined by migration 0099 can exceed the normal edit limit.
+  if (notes.length > 4000 && notes.length > ((await fetchEntry(db, owner, id))?.notes.length ?? 0))
+    throw new LibraryError('Comments can be up to 4,000 characters.')
   const result = await db
     .prepare(
       `
-    UPDATE player_mistakes SET mistake_type = ?, thinking_error = ?, notes = ?, revision = revision + 1
+    UPDATE player_mistakes SET mistake_type = ?, thinking_error = ?, notes = ?,
+      identified_by = CASE WHEN identified_by = 'practice' THEN identified_by ELSE coalesce(?, identified_by) END,
+      revision = revision + 1
     WHERE player_id = ? AND id = ? AND revision = ? RETURNING revision
   `,
     )
-    .bind(type, thinking, notes, owner, id, revision)
+    .bind(type, thinking, notes, source ?? null, owner, id, revision)
     .first<{ revision: number }>()
   if (!result) return (await fetchEntry(db, owner, id)) ? 'changed' : 'missing'
   return result

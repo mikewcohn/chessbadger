@@ -18,10 +18,10 @@ const choice = (index, side, ...rows) => ({ index, side, rows })
 const selected = (ply, type = 'MT', thinking = 'T2') => ({ ply, type, thinking })
 const normalChoices = [choice(0, 'b', selected(4)), choice(1, 'w', selected(5))]
 
-function database(t) {
+function database(t, migrate = true) {
   const sqlite = new DatabaseSync(':memory:')
   t.after(() => sqlite.close())
-  for (const name of ['0001_d1_schema', '0004_players', '0027_add_practice_sessions', '0093_add_private_mistake_library', '0094_game_analysis', '0095_daily_practice','0096_performance','0097_coaching','0098_mistake_log']) {
+  for (const name of ['0001_d1_schema', '0004_players', '0027_add_practice_sessions', '0093_add_private_mistake_library', '0094_game_analysis', '0095_daily_practice','0096_performance','0097_coaching','0098_mistake_log', ...(migrate ? ['0099_one_mistake_per_move'] : [])]) {
     sqlite.exec(readFileSync(new URL(`../migrations/${name}.sql`, import.meta.url), 'utf8'))
   }
   for (const token of ['one', 'two']) {
@@ -1099,7 +1099,7 @@ test('private coaching, two flags per game, resolved state, older flags, CSV and
   assert.equal((await read(pos.id)).state, 'open')
   await flag(pos.id, 'discussed')
   const layout = { fields: ['Opponent', 'FEN'], headers: false }
-  await coach('preferences', { layout, lesson: period.from, version: (await read(pos.id)).version })
+  await coach('preferences', { layout, version: (await read(pos.id)).version })
   await coach('save', {
     name: 'Recent',
     settings: { ...reportDefaults(true), minAttempts: 8, ceiling: 35 },
@@ -1122,7 +1122,7 @@ test('private coaching, two flags per game, resolved state, older flags, CSV and
   await restore()
   await restore()
   await restore(true)
-  const recovered = (await coach('coach', { since: true }, 'two')).body
+  const recovered = (await coach('coach', period, 'two')).body
   assert.equal(recovered.from, period.from)
   assert.deepEqual(recovered.layout, layout)
   await flag(pos.id, '')
@@ -1246,7 +1246,7 @@ test('home stats are private, account-specific and follow the review day and das
   assert.ok(Object.values(other.counts).every((n) => n === 0))
 })
 
-test('lesson log counts observations independently of drill positions, pages, and engine analysis', async (t) => {
+test('one mistake per move, stable category totals and filtered log rows', async (t) => {
   const { call, list, sqlite } = database(t)
   const log = async (filters = {}, who = 'one') => {
     const r = await call('log', filters, who)
@@ -1257,43 +1257,63 @@ test('lesson log counts observations independently of drill positions, pages, an
   assert.equal((await list()).total, 3)
   const first = await log()
   assert.equal(first.total, 2)
-  assert.deepEqual(first.counts, { T1: 0, T2: 2, T3: 0 })
+  assert.deepEqual(first.counts, { total: 2, T1: 0, T2: 2, T3: 0 })
   const row = first.entries.find(e => e.color === 'b')
   assert.equal(row.moveNumber, 2)
   assert.equal(row.played, 'Nc6')
   const value = { type: 'FT', thinking: 'T1', notes: 'Missed the fork', source: 'coach' }
-  const change = { id: row.id, observation: 0, revision: row.revision, op: 'add', value }
-  assert.equal((await call('observation', change, 'two')).status, 409)
-  assert.equal((await call('observation', change)).status, 200)
-  assert.equal((await call('observation', change)).status, 409)
+  const change = { id: row.id, revision: row.revision, ...value }
+  assert.equal((await call('edit', change, 'two')).status, 404)
+  assert.equal((await call('edit', change)).status, 200)
+  assert.equal((await call('edit', change)).status, 409)
   assert.equal((await list()).total, 3)
-  assert.deepEqual((await log()).counts, { T1: 1, T2: 2, T3: 0 })
+  const counts = { total: 2, T1: 1, T2: 1, T3: 0 }
+  assert.deepEqual((await log()).counts, counts)
+  const threats = await log({thinking:'T1', page:2})
+  assert.deepEqual(threats.counts, counts)
+  assert.equal(threats.total, 1)
+  assert.equal(threats.entries[0].id, row.id)
+  assert.equal(threats.page, 1)
+  assert.equal((await log({thinking:'T3'})).total, 0)
   assert.equal((await log({search:'fork',source:'coach',color:'b',thinking:'T1',type:'FT'})).total, 1)
-  assert.equal((await log({source:'self'})).total, 2)
+  assert.deepEqual((await log({source:'self',thinking:'T1'})).counts,{total:1,T1:0,T2:1,T3:0})
   assert.equal((await log({}, 'two')).total, 0)
-  assert.equal((await call('lesson', {lesson:'2026-11-02'})).status, 200)
-  assert.equal((await log({since:true})).total, 1)
+  assert.equal((await log({from:'2026-11-02',to:'2026-11-02'})).total, 1)
   sqlite.exec("UPDATE game_analysis SET coverage='fully reviewed'")
   const period = {dashboard:'playing',from:'2026-11-01',to:'2026-11-02'}
   const sheet = (await call('performance',{op:'coach',...period})).body
-  assert.deepEqual(sheet.counts,[1,2,0])
+  assert.deepEqual(sheet.counts,[1,1,0])
   const csv = (await call('performance',{op:'export',...period,version:sheet.version,ids:[],scope:'all',layout:initialLayout})).body
-  assert.equal(csv.count,3)
+  assert.equal(csv.count,2)
   assert.ok(!csv.csv.includes(value.notes))
   const file = await exportFile(call)
   const stage = await upload(call,file)
   const { ticket } = (await call('backup',{op:'preview',...stage},'two')).body
   assert.equal((await call('backup',{op:'commit',...stage,ticket},'two')).status,200)
   assert.deepEqual(await log({},'two'),await log())
-  const edit = {...change,op:'edit',revision:1,observation:1,value:{...value,thinking:'T3'}}
-  assert.equal((await call('observation',edit)).status,200)
-  assert.equal((await log()).counts.T3,1)
-  assert.equal((await call('observation',{...edit,op:'remove',revision:2})).status,200)
-  for (let revision=3;revision<24;revision++) assert.equal((await call('observation',{...change,revision})).status,200)
-  const second = await log({page:2})
-  assert.equal(second.entries.length,3)
-  assert.equal(second.counts.T1,21)
-  assert.equal((await list()).total,3)
+  assert.equal((await call('edit',{...change,revision:1,thinking:''})).status,200)
+  assert.equal((await log({thinking:'unknown'})).total,1)
+  assert.equal((await log()).total,2)
+})
+
+test('migration and older backups keep the primary category and combine comments', async (t) => {
+  const { call, sqlite } = database(t, false)
+  await call('import', { files, selection: normalChoices })
+  const extra = JSON.stringify([{type:'FT',thinking:'T1',source:'coach',notes:'Second comment'}])
+  sqlite.prepare("UPDATE player_mistakes SET notes='First comment', observations_json=?").run(extra)
+  const file = await exportFile(call)
+  for (const row of file.data.player_mistakes) row.observations_json = extra
+  const {checksum, ...payload} = file
+  file.checksum = createHash('sha256').update(JSON.stringify(payload)).digest('hex')
+  sqlite.exec(readFileSync(new URL('../migrations/0099_one_mistake_per_move.sql',import.meta.url),'utf8'))
+  const stage = await upload(call,file)
+  const { ticket } = (await call('backup',{op:'preview',...stage},'two')).body
+  assert.equal((await call('backup',{op:'commit',...stage,ticket},'two')).status,200)
+  for (const who of ['one','two']) {
+    const result = (await call('log',{},who)).body
+    assert.deepEqual(result.counts,{total:2,T1:0,T2:2,T3:0})
+    assert.equal(result.entries[0].notes,'First comment\n\nSecond comment')
+  }
 })
 
 test('analyzed games only enter the log when explicitly saved with a comment', async (t) => {

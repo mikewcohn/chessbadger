@@ -7,13 +7,13 @@ import {
   sources,
   type LogEntry,
   type LogPage,
-  type Observation,
+  type MistakeFields,
 } from '../lib/mistakeLibrary'
 import { errorMessage, type LibraryRequest } from '../lib/mistakeClient'
 import { shortDate } from '../lib/reportDates'
 import { LibraryButton as Button, caption, field, panel } from './MistakeControls'
 
-const defaults = { search: '', source: '', thinking: '', type: '', color: '', from: '', to: '', since: false }
+const defaults = { search: '', source: '', thinking: '', type: '', color: '', from: '', to: '' }
 const options = (items: Record<string, string>) =>
   Object.entries(items).map(([key, text]) => (
     <option key={key} value={key}>
@@ -24,29 +24,27 @@ const heading = 'px-2 py-3 text-left text-xs font-bold text-stone-600'
 const link =
   'cursor-pointer font-bold text-amber-900 underline decoration-amber-800/30 underline-offset-4 hover:decoration-amber-800'
 
-export function ObservationEditor({
+export function MistakeEditor({
   initial,
   adding,
   cancel,
   save,
-  remove,
 }: {
-  initial: Observation
-  adding: boolean
+  initial: MistakeFields
+  adding?: boolean
   cancel: () => void
-  save: (value: Observation) => Promise<void>
-  remove?: () => Promise<void>
+  save: (value: MistakeFields) => Promise<void>
 }) {
-  const [value, set] = useState<Observation>(() => {
+  const [value, set] = useState<MistakeFields>(() => {
     const { type, thinking, source, notes } = initial
     return { type, thinking, source, notes }
   })
   const [busy, wait] = useState(false)
   const [error, fail] = useState('')
-  const run = async (action: () => Promise<void>) => {
+  const submit = async () => {
     wait(true)
     try {
-      await action()
+      await save(value)
     } catch (e) {
       fail(errorMessage(e))
       wait(false)
@@ -57,10 +55,10 @@ export function ObservationEditor({
       className="space-y-3 rounded-xl border border-amber-200 bg-amber-50 p-3"
       onSubmit={(e) => {
         e.preventDefault()
-        void run(() => save(value))
+        void submit()
       }}
     >
-      <h3 className="font-bold">{adding ? 'Add an observation for this move' : 'Edit observation'}</h3>
+      <h3 className="font-bold">{adding ? 'Log mistake' : 'Edit mistake'}</h3>
       <div className="grid gap-3 md:grid-cols-3">
         <label className={caption}>
           Category
@@ -90,7 +88,7 @@ export function ObservationEditor({
           <select
             className={field}
             value={value.source}
-            onChange={(e) => set({ ...value, source: e.target.value as Observation['source'] })}
+            onChange={(e) => set({ ...value, source: e.target.value as MistakeFields['source'] })}
           >
             {options(sources)}
           </select>
@@ -101,7 +99,7 @@ export function ObservationEditor({
         <textarea
           className={field}
           rows={2}
-          maxLength={4000}
+          maxLength={Math.max(4000, initial.notes.length)}
           value={value.notes}
           onChange={(e) => set({ ...value, notes: e.target.value })}
         />
@@ -113,23 +111,11 @@ export function ObservationEditor({
       )}
       <div className="flex flex-wrap gap-2">
         <Button primary type="submit" disabled={busy}>
-          Save observation
+          Save mistake
         </Button>
         <Button onClick={cancel} disabled={busy}>
           Cancel
         </Button>
-        {remove && (
-          <Button
-            disabled={busy}
-            className="ml-auto text-rose-800"
-            onClick={() => {
-              if (window.confirm('Remove this observation and its comment? The practice position will stay.'))
-                void run(remove)
-            }}
-          >
-            Remove observation
-          </Button>
-        )}
       </div>
     </form>
   )
@@ -154,8 +140,7 @@ export default function MistakeLog({
   const [loading, load] = useState(true)
   const [error, fail] = useState('')
   const [revision, refresh] = useState(0)
-  const [lesson, setLesson] = useState<string | null>(null)
-  const [editing, edit] = useState<{ row: LogEntry; adding: boolean }>()
+  const [editing, edit] = useState<string>()
   const update = (patch: Partial<typeof defaults>) => {
     setFilters({ ...filters, ...patch })
     setPage(1)
@@ -183,31 +168,15 @@ export default function MistakeLog({
     }
   }, [request, filters, page, revision, active, version])
 
-  const saveLesson = async () => {
-    try {
-      await request({ action: 'lesson', lesson })
-      setLesson(null)
-      update({ since: true, from: '', to: '' })
-    } catch (e) {
-      fail(errorMessage(e))
-    }
-  }
-  const save = async (row: LogEntry, op: string, value?: Observation) => {
-    await request({
-      action: 'observation',
-      id: row.id,
-      revision: row.revision,
-      observation: row.observation,
-      op,
-      value,
-    })
+  const save = async (row: LogEntry, value: MistakeFields) => {
+    await request({ action: 'edit', id: row.id, revision: row.revision, ...value })
     edit(undefined)
     refresh((n) => n + 1)
   }
   const filtered = Object.values(filters).some(Boolean)
   const locked = busy || loading || !!editing
   const counts = data?.counts
-  const missing = counts && data ? data.total - counts.T1 - counts.T2 - counts.T3 : 0
+  const missing = counts ? counts.total - counts.T1 - counts.T2 - counts.T3 : 0
   return (
     <section aria-label="Mistake log" className={panel + ' space-y-4'} hidden={!active}>
       <fieldset disabled={!!editing} className="flex min-w-0 flex-wrap items-end gap-3">
@@ -233,46 +202,8 @@ export default function MistakeLog({
             {options(sources)}
           </select>
         </label>
-        <Button
-          primary={filters.since}
-          aria-pressed={filters.since}
-          onClick={() => {
-            if (!data?.lesson) setLesson('')
-            else update({ since: !filters.since, from: '', to: '' })
-          }}
-        >
-          Since last lesson
-        </Button>
-        <Button onClick={() => setLesson(data?.lesson ?? '')}>
-          {data?.lesson ? 'Lesson · ' + shortDate(data.lesson) : 'Set lesson date'}
-        </Button>
         {filtered && <Button onClick={() => update(defaults)}>Clear filters</Button>}
       </fieldset>
-      {lesson !== null && (
-        <form
-          className="flex flex-wrap items-end gap-2"
-          onSubmit={(e) => {
-            e.preventDefault()
-            void saveLesson()
-          }}
-        >
-          <label className={caption}>
-            Last lesson date
-            <input
-              required
-              type="date"
-              max={data?.day}
-              value={lesson}
-              className={field}
-              onChange={(e) => setLesson(e.target.value)}
-            />
-          </label>
-          <Button primary type="submit">
-            Save and show since lesson
-          </Button>
-          <Button onClick={() => setLesson(null)}>Cancel</Button>
-        </form>
-      )}
       <details>
         <summary className="cursor-pointer text-sm font-bold">
           Filters
@@ -284,10 +215,8 @@ export default function MistakeLog({
             <input
               className={field}
               type="date"
-              value={filters.since ? (data?.lesson ?? '') : filters.from}
-              onChange={(e) =>
-                update({ since: false, from: e.target.value, to: filters.since ? data?.day ?? '' : filters.to })
-              }
+              value={filters.from}
+              onChange={(e) => update({ from: e.target.value })}
             />
           </label>
           <label className={caption}>
@@ -295,14 +224,8 @@ export default function MistakeLog({
             <input
               className={field}
               type="date"
-              value={filters.since ? (data?.day ?? '') : filters.to}
-              onChange={(e) =>
-                update({
-                  since: false,
-                  to: e.target.value,
-                  from: filters.since ? data?.lesson ?? '' : filters.from,
-                })
-              }
+              value={filters.to}
+              onChange={(e) => update({ to: e.target.value })}
             />
           </label>
           <label className={caption}>
@@ -345,28 +268,29 @@ export default function MistakeLog({
       {loading && !data && <p>Loading mistakes…</p>}
       {data && counts && !error && (
         <div aria-busy={loading} className={loading ? 'opacity-50' : ''}>
-          <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4" aria-live="polite">
-            {Object.entries({ total: 'Total mistakes', ...categories }).map(([key, label]) => (
-              <div
-                key={key}
-                className={
-                  'flex flex-col-reverse rounded-xl px-3 py-3 sm:px-4 ' +
-                  (key === 'total' ? 'bg-stone-900 text-white' : 'bg-stone-100 text-stone-800')
-                }
-              >
-                <dt className="text-sm font-semibold">{label}</dt>
-                <dd className="text-3xl font-black tabular-nums">
-                  {key === 'total' ? data.total : counts[key as keyof typeof counts]}
-                </dd>
-              </div>
-            ))}
-          </dl>
-          <p className="mt-3 text-sm text-stone-600">
-            {filters.since &&
-              data.lesson &&
-              shortDate(data.lesson) + ' through ' + shortDate(data.day) + ' · '}
-            Each observation counts once. {missing > 0 && <strong>{missing} unclassified.</strong>}
-          </p>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" role="group" aria-label="Filter by category">
+            {Object.entries({ total: 'Total mistakes', ...categories }).map(([key, label]) => {
+              const category = key === 'total' ? '' : key
+              const selected = filters.thinking === category
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  aria-pressed={selected}
+                  disabled={busy || !!editing}
+                  onClick={() => update({ thinking: category })}
+                  className={
+                    'flex cursor-pointer flex-col-reverse items-start rounded-xl px-3 py-3 text-left focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-default sm:px-4 ' +
+                    (selected ? 'bg-stone-900 text-white' : 'bg-stone-100 text-stone-800 hover:bg-stone-200')
+                  }
+                >
+                  <span className="text-sm font-semibold">{label}</span>
+                  <span className="text-3xl font-black tabular-nums">{counts[key as keyof typeof counts]}</span>
+                </button>
+              )
+            })}
+          </div>
+          {missing > 0 && <p className="mt-3 text-sm text-stone-600">{missing} unclassified.</p>}
           {!data.total && (
             <p className="mt-6">
               {filtered
@@ -382,7 +306,7 @@ export default function MistakeLog({
                     <th
                       key={name}
                       className={heading}
-                      style={{ width: ['15%', '8%', '14%', '19%', '9%', '23%', '12%'][i] }}
+                      style={{ width: ['15%', '8%', '14%', '19%', '9%', '28%', '7%'][i] }}
                     >
                       {name}
                     </th>
@@ -390,13 +314,13 @@ export default function MistakeLog({
                 </tr>
               </thead>
               {data.entries.map((row) => {
-                const selected = editing?.row.id === row.id && editing.row.observation === row.observation
+                const selected = editing === row.id
                 const category = categories[row.thinking as keyof typeof categories]
                 const type = mistakeTypes[row.type as keyof typeof mistakeTypes]
                 const show = () => open(row.id)
                 return (
                   <tbody
-                    key={row.id + ':' + row.observation}
+                    key={row.id}
                     className="block border-t border-stone-200 lg:table-row-group"
                   >
                     <tr className="flex flex-wrap items-baseline gap-x-3 gap-y-1 py-3 align-top wrap-anywhere hover:bg-amber-50/50 lg:table-row [&>td]:lg:px-2 [&>td]:lg:py-3">
@@ -422,37 +346,18 @@ export default function MistakeLog({
                         {row.notes || <span className="text-stone-400">—</span>}
                       </td>
                       <td className="order-4">
-                        <div className="flex flex-wrap gap-x-4 gap-y-2">
-                          <button
-                            className={link}
-                            disabled={locked}
-                            onClick={() => edit({ row, adding: false })}
-                          >
-                            Edit
-                          </button>
-                          <button
-                            className={link + ' text-left'}
-                            disabled={locked}
-                            onClick={() => edit({ row, adding: true })}
-                          >
-                            + Observation
-                          </button>
-                        </div>
+                        <button className={link} disabled={locked} onClick={() => edit(row.id)}>
+                          Edit
+                        </button>
                       </td>
                     </tr>
                     {selected && (
                       <tr className="block lg:table-row">
                         <td colSpan={7} className="block py-2 lg:table-cell">
-                          <ObservationEditor
-                            adding={editing.adding}
-                            initial={
-                              editing.adding ? { type: '', thinking: '', source: 'self', notes: '' } : row
-                            }
+                          <MistakeEditor
+                            initial={row}
                             cancel={() => edit(undefined)}
-                            save={(v) => save(row, editing.adding ? 'add' : 'edit', v)}
-                            remove={
-                              !editing.adding && row.observation > 0 ? () => save(row, 'remove') : undefined
-                            }
+                            save={(v) => save(row, v)}
                           />
                         </td>
                       </tr>

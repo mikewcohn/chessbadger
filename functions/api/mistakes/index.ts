@@ -1,4 +1,4 @@
-import { readLog, saveLesson, writeObservation } from '../../lib/mistakeLog.ts'
+import { readLog } from '../../lib/mistakeLog.ts'
 import { performanceAction } from '../../lib/performance.ts'
 import { backupAction } from '../../lib/libraryBackup.ts'
 import { analysisAction } from '../../lib/gameAnalysis.ts'
@@ -93,12 +93,6 @@ export const onRequestPost = async ({ request, env }: FunctionContext) => {
         return privateJson(await commitImport(db, player.id, readFiles(input.files), input.selection))
       case 'log':
         return privateJson(await readLog(db, player.id, input))
-      case 'lesson':
-        return privateJson(await saveLesson(db, player.id, input.lesson))
-      case 'observation': {
-        const saved = await writeObservation(db, player.id, input)
-        return saved ? privateJson(saved) : privateJson({ error: 'This move changed. Reload the library before editing.' }, 409)
-      }
       case 'list':
         return privateJson(await listEntries(db, player.id, input.filters, input.page))
       case 'detail': {

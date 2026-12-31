@@ -192,18 +192,21 @@ and public progress includes only public puzzle attempts.
 ### Mistake log
 
 Apply D1 migration 0098 after 0097 before deploying the new library. The default
-**View Library** screen counts saved observations across all pages, including
+**View Library** screen counts one mistake per move across all pages, including
 retired positions. Games without logged mistakes, practice-only positions and
 automatic engine grades do not add rows. Existing logged entries default to
 self-identified. Use **Edit** to change the source, category or optional comment.
-**+ Observation** records another mistake on the same move without creating a
-second drill. Click the opponent or move to open the board.
+Select a category count to filter the list. **Total mistakes** clears just that
+category, keeping search, dates and other filters in place. Click the opponent or move to open the board.
 
-Search matches opponents, comments and moves. **Since last lesson** uses the
-same saved date as coaching and includes both endpoints. The coaching sheet
+Search matches opponents, comments and moves. Date filters include both
+endpoints. The coaching sheet
 still restricts its counts to fully reviewed eligible games. Coaching CSV
-exports include each observation, with private comments only when selected.
-Version 3 backups retain sources and extra observations and accept older files.
+exports include one row per mistake, with private comments only when selected.
+Version 3 backups retain sources. Older files with multiple entries per move
+keep the first classification and combine comments into a single note.
+After deploying this version, apply 0099 to merge existing notes and remove
+the obsolete view and column. Earlier Functions depend on both.
 Use the updated app to restore new archives.
 
 ### Release 3 game analysis
@@ -218,7 +221,7 @@ coverage change. Correcting the analysis side leaves saved exercises alone.
 Manual coverage starts unknown. Future manual rates should require explicit
 full review. Engine grades alone never create or edit exercises.
 To save a finding, open **View moves**, choose **Log mistake** and save the
-observation. This also makes the position available for practice.
+mistake. This also makes the position available for practice.
 
 New games and migration backfill use the same owner/game key. A D1 trigger
 registers every successful insert. Discovery examines up to three games per
@@ -498,8 +501,7 @@ a completed practice position or in the reports. Save a question of up
 to 300 characters separately from private notes. Mark discussed, reopen
 or clear the flag. Prepare for Coaching opens from either dashboard or
 position detail. Its own window covers all game contexts for the last seven
-calendar days by default. Apply custom inclusive dates or explicitly save a
-lesson date and use Since last lesson through today, including both days.
+calendar days by default. Use From and Through to choose an inclusive date range.
 Older unresolved flags are optional and do not affect statistics.
 Coverage and T1/T2/T3 counts use the selected period, with counts restricted
 to full reviews. Suggestions take one example per game, prioritizing open
@@ -511,7 +513,7 @@ save a PDF. Long questions continue on a separate page. CSV can include
 all matching dated manual entries (including partial reviews), open flags
 or selected examples. The same eligible human-game exclusions apply.
 Check the row count and ordered fields. Choose and reorder columns, toggle
-headers and save the layout and date. Private notes are opt-in. Missing
+headers and save the layout. Private notes are opt-in. Missing
 values are blank. Only explicit external HTTP(S) game links without
 credentials, fragments or query strings are included. CSV uses UTF-8,
 quoted fields and a protective apostrophe for formula-like text.

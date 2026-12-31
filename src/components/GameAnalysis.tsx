@@ -1,4 +1,4 @@
-import { ObservationEditor } from './MistakeLog'
+import { MistakeEditor } from './MistakeLog'
 import { shortDate, localDateTime } from '../lib/reportDates'
 import { CoachFlag } from './Coaching'
 import { useState, useEffect, useCallback, useRef } from 'react'
@@ -84,7 +84,7 @@ function Moves({ data: d, request, refresh }: { data: AnalysisDetail; request: L
                 [mistakeTypes[m.saved.mistake_type as keyof typeof mistakeTypes] || 'Unclassified', thinkingErrors[m.saved.thinking_error as keyof typeof thinkingErrors] || 'Unclassified'].join(' · ')}
             </p>
             {!m.saved && m.original !== 'practice' && (editing === m.ply ?
-              <ObservationEditor adding initial={{type:'',thinking:'',source:'engine',notes:''}}
+              <MistakeEditor adding initial={{type:'',thinking:'',source:'engine',notes:''}}
                 cancel={() => edit(0)} save={async value => {
                   await request({action:'analysis',op:'logMove',id:d.id,ply:m.ply,value})
                   edit(0)
