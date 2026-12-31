@@ -8,14 +8,81 @@ import {
 } from '../lib/mistakeLibrary'
 import { legalLine, legalUci, manualQuestion } from '../lib/mistakePgn'
 import MistakeReviewBoard from './MistakeReviewBoard'
-import type { StockfishEngine } from '../lib/stockfishEngine'
+import { StockfishEngine } from '../lib/stockfishEngine'
 
-type DraftRow = Question & { duplicate?: boolean; answer?: string; line?: string[]; continuation?: string; confirmedPlayed?: string }
+type DraftRow = Question & { engineMove?: string; duplicate?: boolean; answer?: string; line?: string[]; continuation?: string; confirmedPlayed?: string }
 type GameDraft = { save: boolean; side: Color | ''; keepExisting: boolean; questions: DraftRow[] }
+
+type Drafts = Record<number, GameDraft>
+
+function mapQuestions(drafts: Drafts, change: (row: DraftRow) => DraftRow): Drafts {
+  return Object.fromEntries(Object.entries(drafts).map(([index, draft]) => [
+    index, { ...draft, questions: draft.questions.map(change) },
+  ]))
+}
+
+function playedBest(row: DraftRow) {
+  return !!row.engineMove && row.engineMove === (row.confirmedPlayed || row.played)
+}
+
+function selectedMistakes(draft: GameDraft) {
+  if (!draft.save || !draft.side) return []
+  return draft.questions.filter(row => row.include && !row.duplicate && row.color === draft.side &&
+    row.kind !== 'practice' && (row.kind === 'manual' || row.answers.some(answer => answer.points > 0)))
+}
+
+// Share one foreground engine across the batch. Editing a label or a PGN answer
+// must not restart a search or change which move Stockfish actually preferred.
+function useImportCheck(fen: string | undefined, setDrafts: React.Dispatch<React.SetStateAction<Drafts>>) {
+  const engine = useRef<StockfishEngine | null>(null)
+  const [paused, pause] = useState('')
+  const active = !!fen && !paused
+  useEffect(() => {
+    if (!active) return
+    try {
+      engine.current = new StockfishEngine()
+    } catch {
+      pause('Stockfish is unavailable.')
+    }
+    return () => {
+      engine.current?.terminate()
+      engine.current = null
+    }
+  }, [active])
+
+  useEffect(() => {
+    const worker = engine.current
+    if (!active || !worker || !fen) return
+    let canceled = false
+    const timer = setTimeout(() => pause('Stockfish timed out.'), 12_000)
+    void worker.analyze(fen, 650).then(result => {
+      if (canceled) return
+      if (!result || !legalLine(fen, result.line, result.move)) {
+        pause('Stockfish could not verify this position.')
+        return
+      }
+      setDrafts(previous => mapQuestions(previous, row => {
+        if (row.fen !== fen || row.kind === 'practice' || row.duplicate || row.engineMove) return row
+        const checked = { ...row, engineMove: result.move }
+        if (row.kind !== 'manual' || row.answer !== undefined) return checked
+        return { ...checked, answer: result.move, line: result.line, continuation: result.line.slice(1).join(' ') }
+      }))
+    }).catch(() => {
+      if (!canceled) pause('Stockfish is unavailable.')
+    }).finally(() => clearTimeout(timer))
+    return () => {
+      canceled = true
+      clearTimeout(timer)
+      worker.stop()
+    }
+  }, [fen, active, setDrafts])
+  return { checking: active, paused, pause }
+}
 
 function QuestionEditor({ row, side, wide, previousMove, onChange }: { row: DraftRow; previousMove?: string; side: GameDraft['side']; wide: boolean; onChange: (patch: Partial<DraftRow>) => void }) {
   const best = row.answers.find((answer) => answer.points > 0)
   const manual = row.kind === 'manual'
+  const answerLabel = manual ? 'Answer' : 'PGN answer'
   const proposed = manual && legalUci(row.fen, row.answer)
   const line = proposed && legalLine(row.fen, row.line ?? [proposed.lan], proposed.lan)
   const played = legalUci(row.fen, row.confirmedPlayed || row.played)
@@ -32,11 +99,17 @@ function QuestionEditor({ row, side, wide, previousMove, onChange }: { row: Draf
         {row.duplicate ? 'Already saved' : ({ log: 'Log', practice: 'Practice only', unlabelled: 'Review labels', standalone: 'Standalone', manual: 'Extra position' })[row.kind]}
       </span>
     </div>
+    {playedBest(row) && side === row.color && (
+      <p className="rounded-lg bg-amber-100 px-3 py-2 text-sm text-amber-950">
+        <strong>You played Stockfish’s first choice, {played?.san}.</strong>{' '}
+        {row.include ? 'Uncheck Include to skip this position.' : 'This position is excluded.'}
+      </p>
+    )}
     <div className="grid min-w-0 items-start gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1.45fr)] lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]">
-      <MistakeReviewBoard fen={row.fen} color={row.color} previousMove={previousMove} wide={wide} showMoveArrows played={played}
+      <MistakeReviewBoard fen={row.fen} color={row.color} previousMove={previousMove} wide={wide} showMoveArrows played={played} answerLabel={answerLabel}
         best={proposed || legalUci(row.fen, best?.uci)} />
       <div className="min-w-0 space-y-2">
-        <p className="text-sm">Played <strong>{played?.san ?? row.playedSan ?? 'Unknown'}</strong> · Best answer <strong>{proposed ? proposed.san : best?.san ?? 'Unavailable'}</strong>
+        <p className="text-sm">Played <strong>{played?.san ?? row.playedSan ?? 'Unknown'}</strong> · {answerLabel} <strong>{proposed ? proposed.san : best?.san ?? 'Unavailable'}</strong>
           {row.answers.filter((answer) => answer.points > 0).length > 1 && ` · Also credited: ${row.answers.filter((answer) => answer.points > 0 && answer !== best).map((answer) => answer.san).join(', ')}`}
         </p>
         {row.warnings.map((warning) => <p key={warning} className="text-sm text-amber-900">{warning}</p>)}
@@ -86,14 +159,11 @@ function GameReview({ item, game, draft, wide, update }: {
 }) {
   const [moves, setMoves] = useState('')
   const [notice, setNotice] = useState('')
-  const [progress, setProgress] = useState('')
-  const job = useRef<AbortController | null>(null)
-  useEffect(() => () => job.current?.abort(), [])
   const changeRow = (ply: number, patch: Partial<DraftRow>) => update((prev) => ({
     ...prev, questions: prev.questions.map((row) => row.ply === ply ? { ...row, ...patch } : row),
   }))
 
-  const addMoves = async () => {
+  const addMoves = () => {
     setNotice('')
     const numbers = [...new Set(moves.trim().split(/[\s,]+/))]
     if (!draft.side || numbers.some((number) => !/^[1-9]\d{0,4}$/.test(number))) {
@@ -109,44 +179,6 @@ function GameReview({ item, game, draft, wide, update }: {
     if (draft.questions.length + rows.length > importLimits.positions) { setNotice('Select at most 80 positions per game.'); return }
     update((prev) => ({ ...prev, questions: [...prev.questions, ...rows] }))
     setMoves('')
-    const controller = new AbortController()
-    job.current = controller
-    let worker: StockfishEngine | undefined
-    let timeout: ReturnType<typeof setTimeout> | undefined
-    const stop = () => { worker?.terminate(); worker = undefined }
-    controller.signal.addEventListener('abort', stop, { once: true })
-    try {
-      setProgress(`Analyzing 1 of ${rows.length}…`)
-      const { StockfishEngine: Engine } = await import('../lib/stockfishEngine')
-      if (controller.signal.aborted) return
-      worker = new Engine()
-      for (const [index, row] of rows.entries()) {
-        setProgress(`Analyzing ${index + 1} of ${rows.length}…`)
-        const result = await Promise.race([
-          worker.analyze(row.fen, 650),
-          new Promise<never>((_, reject) => {
-            timeout = setTimeout(() => reject(new Error('Engine timed out.')), 12_000)
-          }),
-        ])
-        clearTimeout(timeout)
-        if (controller.signal.aborted) break
-        if (result && legalLine(row.fen, result.line, result.move)) {
-          update((prev) => ({
-            ...prev, questions: prev.questions.map((item) =>
-              item.ply === row.ply && !item.answer ? { ...item, answer: result.move, line: result.line, continuation: result.line.slice(1).join(' ') } : item),
-          }))
-        } else {
-          setNotice('Stockfish did not return a usable line for every position. Enter any missing answers manually.')
-        }
-      }
-    } catch {
-      if (!controller.signal.aborted) setNotice('Stockfish is unavailable. Enter legal answers manually.')
-    } finally {
-      clearTimeout(timeout)
-      stop()
-      if (!controller.signal.aborted) setProgress('')
-      if (job.current === controller) job.current = null
-    }
   }
 
   return <article className="space-y-3 rounded-xl border border-stone-200 p-3 sm:p-4">
@@ -182,15 +214,11 @@ function GameReview({ item, game, draft, wide, update }: {
     {!draft.questions.length && <p className="text-sm">No training questions in this game.</p>}
     {!game.standalone && <div className="flex flex-wrap items-end gap-2">
       <label className={caption}>Add my move numbers
-        <input className={field} placeholder="8, 11, 14, 15" maxLength={400} value={moves} disabled={Boolean(progress)}
+        <input className={field} placeholder="8, 11, 14, 15" maxLength={400} value={moves}
           onChange={(event) => setMoves(event.target.value)} />
       </label>
-      <LibraryButton onClick={() => void addMoves()} disabled={!moves.trim() || Boolean(progress)}>Add and analyze</LibraryButton>
-      {progress && <LibraryButton onClick={() => {
-        job.current?.abort(); setProgress(''); setNotice('Analysis canceled. Enter any remaining answers manually.')
-      }}>Cancel analysis</LibraryButton>}
+      <LibraryButton onClick={addMoves} disabled={!moves.trim() || !draft.save}>Add and analyze</LibraryButton>
     </div>}
-    {progress && <p role="status">{progress}</p>}
     {notice && <p role="status" className="text-sm text-amber-900">{notice}</p>}
   </article>
 }
@@ -200,7 +228,7 @@ export default function MistakeImport({ request, onClose, onSaved }: {
 }) {
   const [files, setFiles] = useState<ImportFile[]>([])
   const [items, setItems] = useState<PreviewGame[]>([])
-  const [drafts, setDrafts] = useState<Record<number, GameDraft>>({})
+  const [drafts, setDrafts] = useState<Drafts>({})
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [dragging, setDragging] = useState(false)
@@ -239,6 +267,16 @@ export default function MistakeImport({ request, onClose, onSaved }: {
       }]] : [])))
     } catch (caught) { if (!controller.signal.aborted) setError(errorMessage(caught)) }
     finally { if (!controller.signal.aborted) setBusy(false) }
+  }
+
+  const mistakes = Object.values(drafts).flatMap(selectedMistakes)
+  const candidates = mistakes.filter(row => row.played || legalUci(row.fen, row.confirmedPlayed))
+  const unchecked = candidates.filter(row => !row.engineMove)
+  const flagged = candidates.filter(playedBest)
+  const { checking, paused, pause } = useImportCheck(unchecked[0]?.fen, setDrafts)
+  const excludeFlagged = () => {
+    const matches = new Set(flagged)
+    setDrafts(previous => mapQuestions(previous, row => matches.has(row) ? { ...row, include: false } : row))
   }
 
   const selection: GameChoice[] = Object.entries(drafts).flatMap(([index, draft]) => {
@@ -291,8 +329,26 @@ export default function MistakeImport({ request, onClose, onSaved }: {
         ? <GameReview key={item.index} item={item} game={item.game} wide={wide} draft={drafts[item.index]} update={(fn) =>
           setDrafts((previous) => ({ ...previous, [item.index]: fn(previous[item.index]) }))} />
         : <p key={item.index} role="alert" className="break-words rounded-lg bg-rose-50 p-3 text-rose-900">{item.file} · PGN entry {item.number} · {item.error}</p>)}
+      <div aria-live="polite" className="space-y-2 text-sm">
+        {checking && <div className="flex flex-wrap items-center gap-2">
+          <span>Stockfish is checking move {candidates.length - unchecked.length + 1} of {candidates.length}…</span>
+          <LibraryButton onClick={() => pause('Check stopped.')}>Stop checking</LibraryButton>
+        </div>}
+        {paused && unchecked.length > 0 && <div className="space-y-2 text-amber-900">
+          <p>{paused} {unchecked.length} unchecked. You can save without checking or enter missing answers manually.</p>
+          <LibraryButton onClick={() => pause('')}>Retry check</LibraryButton>
+        </div>}
+        {mistakes.length > candidates.length && <p>Enter the original move to check standalone positions with unknown moves.</p>}
+        {candidates.length > 0 && !unchecked.length && !flagged.length && (
+          <p className="text-stone-600">Stockfish found no matches among the selected moves.</p>
+        )}
+        {flagged.length > 0 && <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-amber-100 p-3 text-amber-950">
+          <strong>You played Stockfish’s first choice in {flagged.length} selected {flagged.length === 1 ? 'position' : 'positions'}.</strong>
+          <LibraryButton onClick={excludeFlagged}>Exclude flagged moves</LibraryButton>
+        </div>}
+      </div>
       {needsColor && <p className="text-sm text-amber-900">Choose your color for each game you want to save.</p>}
-      <LibraryButton primary disabled={busy || needsColor || (!selectedGames && !selectedPositions)} onClick={() => void save()}>
+      <LibraryButton primary disabled={busy || checking || needsColor || (!selectedGames && !selectedPositions)} onClick={() => void save()}>
         {busy ? 'Saving…' : `Save ${selectedGames ? selectedGames + ' reviewed game' + (selectedGames === 1 ? '' : 's') + ' and ' : ''}${positionCount(selectedPositions)}`}
       </LibraryButton>
     </div>}

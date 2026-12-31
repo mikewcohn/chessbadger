@@ -199,6 +199,13 @@ self-identified. Use **Edit** to change the source, category or optional comment
 Select a category count to filter the list. **Total mistakes** clears just that
 category, keeping search, dates and other filters in place. Click the opponent or move to open the board.
 
+During PGN preview, Stockfish checks each selected mistake with a known played
+move against its first choice from the position before that move. This quick
+browser check can differ from deeper analysis. **Exclude flagged moves** unchecks
+the matches. You can reselect any of them before saving. PGN answers stay intact.
+Practice-only positions are skipped. If checking stops, retry or save without
+finishing the check.
+
 Search matches opponents, comments and moves. Date filters include both
 endpoints. The coaching sheet
 still restricts its counts to fully reviewed eligible games. Coaching CSV
@@ -545,6 +552,7 @@ mkdir -p "$CB_SHOTS"
 npm test
 node tests/performance-pages.cjs
 node tests/analysis-pages.cjs
+node tests/import-check-pages.cjs
 unset CB_SCALE_FIXTURE
 node tests/daily-pages.cjs
 ```

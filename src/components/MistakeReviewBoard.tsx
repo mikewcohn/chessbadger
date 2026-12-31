@@ -11,8 +11,8 @@ const playedColor = '#b91c1c'
 const bestColor = '#047857'
 const moveArrow = (move: Move, color: string): Arrow => ({ startSquare: move.from, endSquare: move.to, color })
 
-export default function MistakeReviewBoard({ fen, color, previousMove, played, best, wide, evaluate = false, showMoveArrows = false }: {
-  fen: string; color: Color; previousMove?: string; played: Move | null; best: Move | null; wide: boolean; evaluate?: boolean; showMoveArrows?: boolean
+export default function MistakeReviewBoard({ fen, color, previousMove, played, best, wide, evaluate = false, showMoveArrows = false, answerLabel }: {
+  fen: string; color: Color; previousMove?: string; played: Move | null; best: Move | null; wide: boolean; evaluate?: boolean; showMoveArrows?: boolean; answerLabel?: string
 }) {
   const [showOnPhone, setShowOnPhone] = useState(false)
   const [moves, setMoves] = useState<Move[]>([])
@@ -60,7 +60,7 @@ export default function MistakeReviewBoard({ fen, color, previousMove, played, b
         {played && !sameMove && <LibraryButton onClick={() => setMoves([played])}
           className={showMoveArrows ? 'border-l-4 border-l-red-700' : undefined}>Played {played.san}</LibraryButton>}
         {best && <LibraryButton onClick={() => setMoves([best])} className={showMoveArrows ? 'border-l-4 border-l-emerald-700' : undefined}>
-          {sameMove ? 'Played and best' : 'Best'} {best.san}
+          {sameMove ? (answerLabel ? 'Played and ' + answerLabel : 'Played and best') : answerLabel ?? 'Best'} {best.san}
         </LibraryButton>}
         <LibraryButton onClick={() => setMoves(moves.slice(0, -1))} disabled={!last}>Undo</LibraryButton>
         <LibraryButton onClick={() => setMoves([])} disabled={!last}>Reset board</LibraryButton>
