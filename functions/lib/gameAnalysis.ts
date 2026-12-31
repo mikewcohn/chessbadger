@@ -1,7 +1,7 @@
 import type { PracticeEnv } from './practice.ts'
 import { LibraryError } from './mistakeImport.ts'
 import { parseReviewGame } from '../../src/lib/mistakePgn.ts'
-import { isColor, type Color } from '../../src/lib/mistakeLibrary.ts'
+import { isColor, validObservation, type Color } from '../../src/lib/mistakeLibrary.ts'
 import {
   coverage,
   exclusions,
@@ -296,6 +296,23 @@ export async function analysisAction(db: DB, owner: string, input: Record<string
       .run()
     const more = await discover(db, owner)
     return { job: await claim(db, owner), more }
+  }
+  if (op === 'logMove' && typeof id === 'string') {
+    if (!validObservation(value)) throw bad()
+    const game = await detail(db, owner, id)
+    const move = game.moves.find(m => m.ply === input.ply)
+    if (!move || move.saved || move.original === 'practice') throw bad()
+    // Only a deliberate save creates a position. Take the move and answer from this owner's analysis.
+    const answer = { uci: move.best.line[0], san: move.bestSan, feedback: '', points: 10, line: [move.bestSan] }
+    const saved = await db.prepare(`INSERT INTO player_mistakes
+      (player_id,id,game_id,source_game_id,ply,fen,played,played_san,prompt,hints_json,answers_json,
+       mistake_type,thinking_error,notes,identified_by)
+      SELECT player_id,?,id,id,?,?,?,?,'','["",""]',?,?,?,?,? FROM mistake_games
+      WHERE player_id=? AND id=? AND side=? ON CONFLICT DO NOTHING RETURNING id`)
+      .bind(crypto.randomUUID(),move.ply,move.fen,move.playedUci,move.playedSan,json([answer]),
+        value.type,value.thinking,value.notes,value.source,owner,id,game.side).first()
+    if (!saved) throw new LibraryError('Check the reviewed side or reopen this game to see saved moves.')
+    return saved
   }
   if (op === 'status') return status(db, owner, input.estimates === true)
   if (op === 'detail' && typeof id === 'string') return detail(db, owner, id)

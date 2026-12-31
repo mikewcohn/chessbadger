@@ -510,7 +510,7 @@ function Dashboard({ training, request }: { training: boolean; request: LibraryR
                 {value(l.cells[0], l.label)} {l.label}
               </span>
             ))}
-            <a className="link" href="/mistake-library/">
+            <a className="link" href="/mistake-library/#analysis">
               Manage analysis
             </a>
           </section>

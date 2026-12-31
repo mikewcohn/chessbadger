@@ -62,6 +62,7 @@ const { chromium } = require('playwright-core'),
       .waitFor()
     await checkWidth()
     await btn('Hide game analysis').tap()
+    await p.getByRole('button', {name: /^Practice ·/}).tap()
     await btn('Start practice').tap()
     await btn('Show solution').waitFor()
     assert.equal(await btn('View moves').count(), 0)

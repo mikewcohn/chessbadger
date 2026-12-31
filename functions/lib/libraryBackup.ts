@@ -7,14 +7,14 @@ import { LibraryError, gameIdentity } from './mistakeImport.ts'
 import { checkSet, guard, validZone } from './mistakeLibrary.ts'
 import { exportAnalysis, planAnalysisRestore } from './analysisBackup.ts'
 import { parseReviewGame, legalUci, positionKey } from '../../src/lib/mistakePgn.ts'
-import { isLabel, mistakeTypes, thinkingErrors, validDate, isColor } from '../../src/lib/mistakeLibrary.ts'
+import { validObservation, sources, isLabel, mistakeTypes, thinkingErrors, validDate, isColor } from '../../src/lib/mistakeLibrary.ts'
 import { modes } from '../../src/lib/reviewSchedule.ts'
 type DB = PracticeEnv['DB']
 // Only the following named columns may cross the account boundary.
 const columns = {
   mistake_games: 'id identity fingerprint source_key context_key standalone side played_date metadata_json pgn',
   player_mistakes:
-    'id game_id source_game_id ply fen played played_san prompt hints_json answers_json mistake_type thinking_error notes revision due streak rule retired schedule_revision',
+    'id game_id source_game_id ply fen played played_san prompt hints_json answers_json mistake_type thinking_error notes revision due streak rule retired schedule_revision identified_by observations_json',
   library_preferences: 'zone daily',
   library_sets: 'id name settings',
   library_sessions: 'id mode started expires ended',
@@ -141,10 +141,16 @@ function unique(rows: Row[], key: (r: Row) => string) {
   return map
 }
 async function validate(data: Tables) {
+  const legacyPositions = new Set<Row>()
   for (const t of tables) {
     const fields = columns[t].split(' ')
     check(Array.isArray(data[t]))
     for (const r of data[t]) {
+      if (t === 'player_mistakes' && r && !Object.hasOwn(r, 'identified_by') && !Object.hasOwn(r, 'observations_json')) {
+        legacyPositions.add(r)
+        r.identified_by = 'self'
+        r.observations_json = '[]'
+      }
       check(
         r &&
           Object.keys(r).length === fields.length &&
@@ -184,6 +190,11 @@ async function validate(data: Tables) {
   const positions = unique(data.player_mistakes, (r) => r.id)
   unique(data.player_mistakes, (r) => r.game_id + '/' + r.ply)
   for (const m of data.player_mistakes) {
+    const extra = JSON.parse(m.observations_json)
+    check(Array.isArray(extra) && extra.every(validObservation))
+    check(m.identified_by === 'practice' || Object.hasOwn(sources, m.identified_by))
+    if (legacyPositions.has(m) && games.get(m.game_id)?.questions.some((q) => q.ply === m.ply && q.kind === 'practice'))
+      m.identified_by = 'practice'
     const p = games.get(m.game_id)?.positions.find((v) => v.ply === m.ply)
     const src = games.get(m.source_game_id)?.positions.find((v) => v.ply === m.ply)
     check(

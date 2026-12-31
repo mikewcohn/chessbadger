@@ -189,6 +189,23 @@ Use the URL printed by Wrangler. To exercise persistence, import
 positions. Use a second local player account to check that the library is empty
 and public progress includes only public puzzle attempts.
 
+### Mistake log
+
+Apply D1 migration 0098 after 0097 before deploying the new library. The default
+**View Library** screen counts saved observations across all pages, including
+retired positions. Games without logged mistakes, practice-only positions and
+automatic engine grades do not add rows. Existing logged entries default to
+self-identified. Use **Edit** to change the source, category or optional comment.
+**+ Observation** records another mistake on the same move without creating a
+second drill. Click the opponent or move to open the board.
+
+Search matches opponents, comments and moves. **Since last lesson** uses the
+same saved date as coaching and includes both endpoints. The coaching sheet
+still restricts its counts to fully reviewed eligible games. Coaching CSV
+exports include each observation, with private comments only when selected.
+Version 3 backups retain sources and extra observations and accept older files.
+Use the updated app to restore new archives.
+
 ### Release 3 game analysis
 
 Import the same original reviewed PGN and confirm once. Games with no questions
@@ -199,7 +216,9 @@ check progress, correct the analysis side, mark a game as a bot or training only
 set a default manual coverage for future imports, or select games for a bulk
 coverage change. Correcting the analysis side leaves saved exercises alone.
 Manual coverage starts unknown. Future manual rates should require explicit
-full review. Engine grades never create or edit exercises.
+full review. Engine grades alone never create or edit exercises.
+To save a finding, open **View moves**, choose **Log mistake** and save the
+observation. This also makes the position available for practice.
 
 New games and migration backfill use the same owner/game key. A D1 trigger
 registers every successful insert. Discovery examines up to three games per
@@ -293,8 +312,7 @@ is reconstructed from an old summary.
   entries. Choose **Retired** in Review status to find them again.
 - Filter by game date and last practice separately. Select multiple values
   within a field for alternatives. Different fields narrow the matches.
-  Save a named set after choosing the mode and count. Relative months are
-  recalculated in your saved zone. Deleting a set leaves the positions intact.
+  Relative months use your saved zone. Previously saved sets remain in backups.
 - Open a position for its review date, retirement, streak and history.
   Expand an encounter for its attempts and hints. Retire to keep history.
   Permanent deletion removes that position's history and ends a session

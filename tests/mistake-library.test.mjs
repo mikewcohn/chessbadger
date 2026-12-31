@@ -21,7 +21,7 @@ const normalChoices = [choice(0, 'b', selected(4)), choice(1, 'w', selected(5))]
 function database(t) {
   const sqlite = new DatabaseSync(':memory:')
   t.after(() => sqlite.close())
-  for (const name of ['0001_d1_schema', '0004_players', '0027_add_practice_sessions', '0093_add_private_mistake_library', '0094_game_analysis', '0095_daily_practice','0096_performance','0097_coaching']) {
+  for (const name of ['0001_d1_schema', '0004_players', '0027_add_practice_sessions', '0093_add_private_mistake_library', '0094_game_analysis', '0095_daily_practice','0096_performance','0097_coaching','0098_mistake_log']) {
     sqlite.exec(readFileSync(new URL(`../migrations/${name}.sql`, import.meta.url), 'utf8'))
   }
   for (const token of ['one', 'two']) {
@@ -1244,4 +1244,69 @@ test('home stats are private, account-specific and follow the review day and das
   assert.equal(updated.clean, (await analysis(call, 'status')).body.summary.clean)
   const other = await (await get('two')).json()
   assert.ok(Object.values(other.counts).every((n) => n === 0))
+})
+
+test('lesson log counts observations independently of drill positions, pages, and engine analysis', async (t) => {
+  const { call, list, sqlite } = database(t)
+  const log = async (filters = {}, who = 'one') => {
+    const r = await call('log', filters, who)
+    assert.equal(r.status, 200, JSON.stringify(r.body))
+    return r.body
+  }
+  await call('import', { files, selection: [choice(0, 'b', selected(2, '', ''), selected(4)), normalChoices[1]] })
+  assert.equal((await list()).total, 3)
+  const first = await log()
+  assert.equal(first.total, 2)
+  assert.deepEqual(first.counts, { T1: 0, T2: 2, T3: 0 })
+  const row = first.entries.find(e => e.color === 'b')
+  assert.equal(row.moveNumber, 2)
+  assert.equal(row.played, 'Nc6')
+  const value = { type: 'FT', thinking: 'T1', notes: 'Missed the fork', source: 'coach' }
+  const change = { id: row.id, observation: 0, revision: row.revision, op: 'add', value }
+  assert.equal((await call('observation', change, 'two')).status, 409)
+  assert.equal((await call('observation', change)).status, 200)
+  assert.equal((await call('observation', change)).status, 409)
+  assert.equal((await list()).total, 3)
+  assert.deepEqual((await log()).counts, { T1: 1, T2: 2, T3: 0 })
+  assert.equal((await log({search:'fork',source:'coach',color:'b',thinking:'T1',type:'FT'})).total, 1)
+  assert.equal((await log({source:'self'})).total, 2)
+  assert.equal((await log({}, 'two')).total, 0)
+  assert.equal((await call('lesson', {lesson:'2026-11-02'})).status, 200)
+  assert.equal((await log({since:true})).total, 1)
+  sqlite.exec("UPDATE game_analysis SET coverage='fully reviewed'")
+  const period = {dashboard:'playing',from:'2026-11-01',to:'2026-11-02'}
+  const sheet = (await call('performance',{op:'coach',...period})).body
+  assert.deepEqual(sheet.counts,[1,2,0])
+  const csv = (await call('performance',{op:'export',...period,version:sheet.version,ids:[],scope:'all',layout:initialLayout})).body
+  assert.equal(csv.count,3)
+  assert.ok(!csv.csv.includes(value.notes))
+  const file = await exportFile(call)
+  const stage = await upload(call,file)
+  const { ticket } = (await call('backup',{op:'preview',...stage},'two')).body
+  assert.equal((await call('backup',{op:'commit',...stage,ticket},'two')).status,200)
+  assert.deepEqual(await log({},'two'),await log())
+  const edit = {...change,op:'edit',revision:1,observation:1,value:{...value,thinking:'T3'}}
+  assert.equal((await call('observation',edit)).status,200)
+  assert.equal((await log()).counts.T3,1)
+  assert.equal((await call('observation',{...edit,op:'remove',revision:2})).status,200)
+  for (let revision=3;revision<24;revision++) assert.equal((await call('observation',{...change,revision})).status,200)
+  const second = await log({page:2})
+  assert.equal(second.entries.length,3)
+  assert.equal(second.counts.T1,21)
+  assert.equal((await list()).total,3)
+})
+
+test('analyzed games only enter the log when explicitly saved with a comment', async (t) => {
+  const { call } = database(t)
+  const id = (await call('import',batch(ordinary))).body.gameIds[0]
+  await submit(call,await next(call))
+  assert.equal((await call('log')).body.total,0)
+  const value = {type:'',thinking:'T2',source:'engine',notes:'Review this opening'}
+  const input = {id,ply:1,value}
+  assert.equal((await analysis(call,'logMove',input,'two')).status,400)
+  assert.equal((await analysis(call,'logMove',input)).status,200)
+  assert.equal((await analysis(call,'logMove',input)).status,400)
+  const log = (await call('log',{source:'engine'})).body
+  assert.equal(log.total,1)
+  assert.equal(log.entries[0].notes,value.notes)
 })

@@ -321,18 +321,19 @@ async function saveGame(db: Database, owner: string, game: ReviewGame, choice: G
     const records = newRows.map((row) => ({
       id: crypto.randomUUID(), ply: row.ply, fen: row.fen, played: row.played, playedSan: row.playedSan,
       prompt: row.prompt, hints: row.hints, answers: row.answers, type: row.type, thinking: row.thinking,
+      source: row.kind === 'practice' ? 'practice' : 'self',
     }))
     statements.push(db.prepare(`
       INSERT INTO player_mistakes (
         player_id, id, game_id, source_game_id, ply, fen, played, played_san,
-        prompt, hints_json, answers_json, mistake_type, thinking_error
+        prompt, hints_json, answers_json, mistake_type, thinking_error, identified_by
       )
       SELECT ?, json_extract(item.value, '$.id'), ?,
         (SELECT id FROM mistake_games WHERE player_id = ? AND identity = ?),
         json_extract(item.value, '$.ply'), json_extract(item.value, '$.fen'),
         json_extract(item.value, '$.played'), json_extract(item.value, '$.playedSan'),
         json_extract(item.value, '$.prompt'), json_extract(item.value, '$.hints'), json_extract(item.value, '$.answers'),
-        json_extract(item.value, '$.type'), json_extract(item.value, '$.thinking')
+        json_extract(item.value, '$.type'), json_extract(item.value, '$.thinking'), json_extract(item.value, '$.source')
       FROM json_each(?) item
     `).bind(owner, gameId, owner, attachedFragment ? keys.identity : existing?.identity ?? keys.identity, JSON.stringify(records)))
   }

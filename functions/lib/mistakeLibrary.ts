@@ -44,6 +44,7 @@ type ListRow = {
   revision: number
 }
 type DetailRow = ListRow & {
+  observations_json: string
   fen: string
   played: string | null
   played_san: string | null
@@ -85,6 +86,7 @@ const detail = (row: DetailRow): Detail => {
   const start = row.pgn.match(/^\s*\[FEN\s+"([^"]+)"/im)?.[1]
   return {
     ...entry(row),
+    observations: JSON.parse(row.observations_json),
     previousMove: row.standalone ? undefined : previousMove(row.pgn, row.fen),
     fen: row.fen,
     played: row.played,
@@ -260,7 +262,7 @@ const fetchEntry = (db: Database, owner: string, id: string) =>
   db
     .prepare(
       `
-  SELECT ${columns}, m.fen, m.played, m.played_san, m.prompt, m.hints_json, m.answers_json,
+  SELECT ${columns}, m.observations_json, m.fen, m.played, m.played_san, m.prompt, m.hints_json, m.answers_json,
     g.pgn, g.standalone, g.metadata_json ${join} WHERE m.player_id = ? AND m.id = ?
 `,
     )

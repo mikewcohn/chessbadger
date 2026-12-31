@@ -1,14 +1,15 @@
+import { ObservationEditor } from './MistakeLog'
 import { shortDate, localDateTime } from '../lib/reportDates'
 import { CoachFlag } from './Coaching'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { rushLimits, type Timing } from '../lib/gameClock'
 import type { Status, AnalysisDetail } from '../../functions/lib/gameAnalysis'
 import { coverage, exclusions, profile, policy } from '../lib/gameAnalysis'
-import { colors, libraryCount } from '../lib/mistakeLibrary'
+import { colors, libraryCount, mistakeTypes, thinkingErrors } from '../lib/mistakeLibrary'
 import { legalUci } from '../lib/mistakePgn'
 import { formatStockfishScore } from '../lib/stockfishEngine'
 import { errorMessage, type LibraryRequest } from '../lib/mistakeClient'
-import { LibraryButton as Button, field, panel } from './MistakeControls'
+import { LibraryButton as Button, field } from './MistakeControls'
 import MistakeReviewBoard from './MistakeReviewBoard'
 
 function Settings({
@@ -37,7 +38,8 @@ function Settings({
 }
 const seconds = (n: number | null) => (n === null ? 'unknown' : n / 1000 + 's')
 const rate = (n: number | null) => n?.toFixed(2) ?? '—'
-function Moves({ data: d, request }: { data: AnalysisDetail; request: LibraryRequest }) {
+function Moves({ data: d, request, refresh }: { data: AnalysisDetail; request: LibraryRequest; refresh: () => void }) {
+  const [editing, edit] = useState(0)
   const [board, setBoard] = useState(0)
   const timing: Timing = d.timing
   return (
@@ -79,8 +81,16 @@ function Moves({ data: d, request }: { data: AnalysisDetail; request: LibraryReq
             <p>
               {m.link}{' '}
               {m.saved &&
-                [m.saved.mistake_type || 'Unclassified', m.saved.thinking_error || 'Unknown'].join(' · ')}
+                [mistakeTypes[m.saved.mistake_type as keyof typeof mistakeTypes] || 'Unclassified', thinkingErrors[m.saved.thinking_error as keyof typeof thinkingErrors] || 'Unclassified'].join(' · ')}
             </p>
+            {!m.saved && m.original !== 'practice' && (editing === m.ply ?
+              <ObservationEditor adding initial={{type:'',thinking:'',source:'engine',notes:''}}
+                cancel={() => edit(0)} save={async value => {
+                  await request({action:'analysis',op:'logMove',id:d.id,ply:m.ply,value})
+                  edit(0)
+                  refresh()
+                }} /> :
+              <Button disabled={!!editing} onClick={() => edit(m.ply)}>Log mistake</Button>)}
             {m.saved && <CoachFlag id={m.saved.id} request={request} />}
             <Button aria-expanded={board === m.ply} onClick={() => setBoard(board === m.ply ? 0 : m.ply)}>
               {board === m.ply ? 'Hide board' : 'Show board'}
@@ -103,13 +113,13 @@ function Moves({ data: d, request }: { data: AnalysisDetail; request: LibraryReq
   )
 }
 
-export default function GameAnalysis({ request }: { request: LibraryRequest }) {
+export default function GameAnalysis({ request, onLogged }: { request: LibraryRequest; onLogged: () => void }) {
   const [status, setStatus] = useState<Status>()
   const [detail, setDetail] = useState<AnalysisDetail>()
   const [error, setError] = useState('')
   const [estimates, setEstimates] = useState(false)
   const [selected, setSelected] = useState<string[]>([])
-  const [expanded, setExpanded] = useState(false)
+  const [expanded, setExpanded] = useState(() => window.location.hash === '#analysis')
   const seq = useRef(0)
   const refresh = useCallback(async () => {
     const key = ++seq.current
@@ -167,11 +177,14 @@ export default function GameAnalysis({ request }: { request: LibraryRequest }) {
   const working = games.find((g) => g.state === 'running')
   const queued = count('pending') + count('running')
   return (
-    <section className={panel + ' space-y-3 text-sm break-words'}>
+    <section id="analysis" className="space-y-3 px-1 text-sm break-words">
       <div className="flex flex-wrap items-center gap-3">
         <Button aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
           {expanded ? 'Hide game analysis' : 'Game analysis'}
         </Button>
+        <span className="text-stone-600">Stockfish evaluates your moves separately. Its grades never add mistakes to your log.</span>
+      </div>
+      {expanded && <div className="flex flex-wrap items-center gap-3">
         <strong>{libraryCount(games.length, status.positions)}</strong>
         <span role="status">
           {s.games} of {eligible} eligible {eligible === 1 ? 'game' : 'games'} analyzed ·{' '}
@@ -190,10 +203,8 @@ export default function GameAnalysis({ request }: { request: LibraryRequest }) {
         <Button onClick={() => act('paused', !settings.paused)}>
           {settings.paused ? 'Resume' : 'Pause'} analysis
         </Button>
-      </div>
-      <p className="text-stone-600">
-        Analysis runs while a signed-in page is active. Closing or suspending the browser interrupts it.
-      </p>
+      </div>}
+      {expanded && <p className="text-stone-600">Analysis runs while a signed-in page is active. You can pause it and resume later.</p>}
       {error && <p role="alert">{error}</p>}
       {expanded && (
         <>
@@ -305,7 +316,7 @@ export default function GameAnalysis({ request }: { request: LibraryRequest }) {
                 )}
                 {g.state === 'complete' && <Button onClick={() => act('again', null, g.id)}>Reanalyze</Button>}
               </div>
-              {detail?.id === g.id && <Moves request={request} data={detail} />}
+              {detail?.id === g.id && <Moves request={request} data={detail} refresh={() => { onLogged(); void act('detail', null, g.id) }} />}
             </article>
           ))}
         </>

@@ -35,6 +35,7 @@ export function personalizeHome() {
       const detail = libraryCount(c.games, c.positions)
       if (c.due) {
         stat('library-stat', String(c.due), c.due === 1 ? 'position due now' : 'positions due now', detail)
+        byId('library-action').closest('a')?.setAttribute('href', '/mistake-library/#practice')
         byId('library-action').textContent = 'Practice mistakes'
       } else {
         stat('library-stat', '✓', 'All caught up', detail)

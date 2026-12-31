@@ -1,4 +1,5 @@
 import { shortDate } from '../lib/reportDates'
+import MistakeLog from './MistakeLog'
 import GameAnalysis from './GameAnalysis'
 import { CoachFlag, Coaching } from './Coaching'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -22,7 +23,7 @@ import {
 import { caption, field, LabelSelect, LibraryButton, LibraryFilters, panel } from './MistakeControls'
 import MistakeImport from './MistakeImport'
 import PracticeHistory, { seconds } from './PracticeHistory'
-import { DailyPractice, Sets, TimedPractice, type Today } from './DailyPractice'
+import { DailyPractice, TimedPractice, type Today } from './DailyPractice'
 import { MistakeAnalysis, SessionSummary, SolutionDetails, SourceGame } from './MistakePractice'
 
 type Player = { handle: string; slug: string }
@@ -94,8 +95,14 @@ function MistakeDetail({
           <LabelSelect name="Mistake type" value={type} onChange={setType} options={mistakeTypes} />
           <LabelSelect name="Thinking error" value={thinking} onChange={setThinking} options={thinkingErrors} />
         </div>
+        {detail.observations?.map((row, index) => (
+          <div key={index} className="rounded-lg bg-stone-50 p-3 text-sm wrap-anywhere">
+            <strong>Additional observation · {thinkingErrors[row.thinking as keyof typeof thinkingErrors] || 'Unclassified'}</strong>
+            <p className="whitespace-pre-wrap">{row.notes}</p>
+          </div>
+        ))}
         <label className={caption}>
-          Notes
+          {detail.observations?.length ? 'First observation comment' : 'Notes'}
           <textarea
             className={field}
             rows={4}
@@ -118,7 +125,7 @@ function MistakeDetail({
       {confirmDelete && (
         <div className="flex flex-wrap items-center gap-2 rounded-lg bg-rose-50 p-3">
           <p className="text-sm font-bold">
-            Retire to keep history. Permanently deleting removes this mistake, notes, schedule, encounters and
+            Retire to keep history. Permanently deleting removes all observations on this move, notes, schedule, encounters and
             attempts. Its game stays. Any session containing it will end.
           </p>
           <LibraryButton onClick={() => void mutate('delete')} disabled={working}>
@@ -163,6 +170,7 @@ function ImportResult({ report }: { report: ImportReport }) {
 }
 
 function SignedInLibrary({ request, handle }: { request: LibraryRequest; handle: string }) {
+  const [tab, setTab] = useState(() => window.location.hash === '#practice' ? 'practice' : 'library')
   const [today, setToday] = useState<Today>()
   const [review, setReview] = useState(false)
   const [filters, setFilters] = useState<Filters>(emptyFilters)
@@ -203,7 +211,7 @@ function SignedInLibrary({ request, handle }: { request: LibraryRequest; handle:
     }
   }, [refreshing, revision, request])
   useEffect(() => {
-    if (!refreshing) return
+    if (!refreshing || tab !== 'practice') return
     const controller = new AbortController()
     setLoading(true)
     setListError('')
@@ -221,7 +229,7 @@ function SignedInLibrary({ request, handle }: { request: LibraryRequest; handle:
       clearTimeout(timeout)
       controller.abort()
     }
-  }, [refreshing, filters, page, request, revision])
+  }, [refreshing, tab, filters, page, request, revision])
 
   const run = async <Result,>(input: Record<string, unknown>, apply: (result: Result) => void) => {
     setBusy(true)
@@ -271,7 +279,11 @@ function SignedInLibrary({ request, handle }: { request: LibraryRequest; handle:
       setPractice,
     )
   }
-  const settings = { filters, review, limit: practiceLimit ? Number(practiceLimit) : null }
+  const due = today ? today.fresh + today.overdue + today.today : 0
+  const open = (id: string) => void run<{ detail: Detail }>({ action: 'detail', id }, result => {
+    setDetail(result.detail)
+    window.scrollTo(0, 0)
+  })
   return (
     <div className="space-y-4">
       {error && (
@@ -279,7 +291,18 @@ function SignedInLibrary({ request, handle }: { request: LibraryRequest; handle:
           {error}
         </p>
       )}
-      {browsing && today && (
+      {browsing && !recovering && (
+        <nav aria-label="Mistake Library" className="flex flex-wrap items-center gap-2 pt-3 max-sm:[&>button]:px-2 max-sm:[&>button]:text-xs">
+          <LibraryButton primary={tab === 'library'} aria-pressed={tab === 'library'} onClick={() => setTab('library')}>View Library</LibraryButton>
+          <LibraryButton onClick={() => { setReport(null); setImporting(true) }} disabled={busy}>Import PGN</LibraryButton>
+          <LibraryButton primary={tab === 'practice'} aria-pressed={tab === 'practice'} onClick={() => setTab('practice')}>
+            Practice{today ? ' · ' + due + ' due' : ''}
+          </LibraryButton>
+        </nav>
+      )}
+      {report && browsing && <ImportResult report={report} />}
+      <MistakeLog version={revision} active={browsing && tab === 'library'} request={request} open={open} busy={busy} />
+      {browsing && tab === 'practice' && today && (
         <DailyPractice
           onRecovery={setRecovering}
           key={today.zone}
@@ -291,13 +314,13 @@ function SignedInLibrary({ request, handle }: { request: LibraryRequest; handle:
           busy={busy}
         />
       )}
-      {report && browsing && <ImportResult report={report} />}
-      {refreshing && <GameAnalysis request={request} />}
+
       {importing && (
         <MistakeImport
           request={request}
           onClose={close}
           onSaved={(result) => {
+            setTab('library')
             setReport(result)
             changed()
             window.dispatchEvent(new Event('analysis-wake'))
@@ -330,38 +353,14 @@ function SignedInLibrary({ request, handle }: { request: LibraryRequest; handle:
             close={close}
           />
         ))}
-      {browsing && (
+      {refreshing && tab === 'practice' && (
         <>
-          <section className={`${panel} space-y-4`}>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-xl font-bold" id="custom-practice">
-                Your mistakes · Custom Practice
-              </h2>
-              <LibraryButton
-                primary
-                onClick={() => {
-                  setReport(null)
-                  setImporting(true)
-                }}
-                disabled={busy}
-              >
-                Import PGN
-              </LibraryButton>
-            </div>
-            {today && (
-              <Sets
-                data={today}
-                settings={settings}
-                run={options}
-                load={(v) => {
-                  setPage(1)
-                  setFilters(v.filters)
-                  setPracticeLimit(String(v.limit ?? ''))
-                  setReview(v.review)
-                }}
-              />
-            )}
-            <LibraryFilters filters={filters} update={update} clear={clear} />
+          <section className={panel + ' space-y-4'}>
+            <h2 className="text-xl font-bold" id="custom-practice">Custom Practice</h2>
+            <details>
+              <summary className="mb-3 cursor-pointer font-bold">Practice filters</summary>
+              <LibraryFilters filters={filters} update={update} clear={clear} />
+            </details>
           </section>
           <section className={`${panel} space-y-4`} aria-label="Matching mistakes">
             {listError && (
@@ -381,7 +380,7 @@ function SignedInLibrary({ request, handle }: { request: LibraryRequest; handle:
                 className="flex flex-wrap items-end gap-2"
                 onSubmit={(event) => {
                   event.preventDefault()
-                  start(review ? 'review' : 'custom', settings.limit)
+                  start(review ? 'review' : 'custom', practiceLimit ? Number(practiceLimit) : null)
                 }}
               >
                 <label className={caption}>
@@ -426,11 +425,7 @@ function SignedInLibrary({ request, handle }: { request: LibraryRequest; handle:
                     <button
                       type="button"
                       disabled={busy || loading}
-                      onClick={() =>
-                        void run<{ detail: Detail }>({ action: 'detail', id: item.id }, (result) =>
-                          setDetail(result.detail),
-                        )
-                      }
+                      onClick={() => open(item.id)}
                       className="grid w-full cursor-pointer gap-1 rounded-lg px-2 py-3 text-left hover:bg-amber-50 disabled:cursor-default sm:grid-cols-[minmax(10rem,1fr)_minmax(8rem,1fr)_minmax(12rem,1.6fr)] sm:gap-3"
                     >
                       <span className="break-words font-bold">
@@ -439,7 +434,7 @@ function SignedInLibrary({ request, handle }: { request: LibraryRequest; handle:
                       </span>
                       <span className="text-sm text-stone-700">{item.date ? shortDate(item.date) : 'Unknown date'}</span>
                       <span className="text-sm">
-                        {item.type || 'Unclassified'} · {item.thinking || 'Unclassified'}
+                        {mistakeTypes[item.type as keyof typeof mistakeTypes] || 'Unclassified'} · {thinkingErrors[item.thinking as keyof typeof thinkingErrors] || 'Unclassified'}
                       </span>
                     </button>
                   </li>
@@ -464,6 +459,7 @@ function SignedInLibrary({ request, handle }: { request: LibraryRequest; handle:
           </section>
         </>
       )}
+      {refreshing && <GameAnalysis request={request} onLogged={changed} />}
     </div>
   )
 }

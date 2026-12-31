@@ -42,7 +42,7 @@ export function LabelSelect({
         <option value="">Unclassified</option>
         {Object.entries(options).map(([code, label]) => (
           <option key={code} value={code}>
-            {code} · {label}
+            {label}
           </option>
         ))}
       </select>
@@ -107,7 +107,7 @@ export function LibraryFilters({
     <div className="space-y-3">
       <div className="grid gap-3 sm:grid-cols-2">
         <label className={caption}>
-          Search mistakes
+          Search by opponent, note, move, code or date
           <input
             type="search"
             maxLength={100}

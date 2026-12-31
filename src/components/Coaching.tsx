@@ -116,9 +116,9 @@ function Sheet({ d, answers }: { d: Lesson; answers: boolean }) {
       <h2>{dateRange(d.from, d.to)}</h2>
       <p>{d.coverage} · Inclusive played dates</p>
       <div className="lessonCounts">
-        {['Opponent’s threat', 'My opportunity', 'Opponent’s reply'].map((n, k) => (
+        {['Missed threat', 'Missed opportunity', 'Missed reply'].map((n, k) => (
           <span key={n}>
-            T{k + 1} · {n}
+            {n}
             <b>{d.counts[k]}</b>
           </span>
         ))}

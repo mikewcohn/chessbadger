@@ -5,7 +5,7 @@ import { guard } from './mistakeLibrary.ts'
 import { leading, stubborn, reviewed } from './performanceInsights.ts'
 import type { Fact } from './performanceReport.ts'
 import { addDays } from '../../src/lib/reviewSchedule.ts'
-import { validDate, mistakeTypes } from '../../src/lib/mistakeLibrary.ts'
+import { validDate, mistakeTypes, categories } from '../../src/lib/mistakeLibrary.ts'
 import { initialLayout, validLayout, dropdown, encodeCSV, type Lesson } from '../../src/lib/coaching.ts'
 type Row = Record<string, any>
 type Data = {
@@ -112,6 +112,13 @@ export async function coachAction(db: PracticeEnv['DB'], owner: string, i: Row, 
     .sort((a, b) => b.date.localeCompare(a.date) || a.g.id.localeCompare(b.g.id) || a.ply! - b.ply!)
   const logs = pool.filter((f) => within(f) && reviewed(f)),
     top = leading(games, logs)
+  const observations = new Map<string, Row[]>()
+  const includeNotes = i.op === 'export' && validLayout(i.layout) && i.layout.fields.includes('Private note')
+  for (const row of await rows(`SELECT id,thinking_error thinking,mistake_type type${includeNotes ? ',notes' : ''}
+    FROM mistake_log WHERE player_id=? ORDER BY id,observation`, includeNotes ? 100 : 500)) {
+    if (!observations.has(row.id)) observations.set(row.id, [])
+    observations.get(row.id)!.push(row)
+  }
   const flagged = pool.filter((f) => flags.get(f.position)?.state === 'open')
   const available = new Map(pool.map((p) => [p.position!, p]))
   const reasons = new Map<string, string>(),
@@ -150,7 +157,7 @@ export async function coachAction(db: PracticeEnv['DB'], owner: string, i: Row, 
   const details = new Map(
     (
       await rows(
-        `SELECT m.id,m.played_san,m.fen,${exporting && i.layout.fields.includes('Private note') ? 'm.notes,' : ''}
+        `SELECT m.id,m.played_san,m.fen,
  (SELECT json_extract(value,'$.san') FROM json_each(m.answers_json) WHERE json_extract(value,'$.points')>0 LIMIT 1) best,
  json_extract(g.metadata_json,'$.link') link,
  json_extract(a.timing,'$.readings['||(m.ply-1)||']') clock,
@@ -167,15 +174,15 @@ export async function coachAction(db: PracticeEnv['DB'], owner: string, i: Row, 
     stale,
   )
   if (exporting) {
+    const records = target.flatMap(p => (observations.get(p.position!) ?? []).map(row => ({ p, row })))
     const csv = encodeCSV(
       i.layout,
-      target.map((p) => {
+      records.map(({p, row}) => {
         const d = details.get(p.position)!,
           clock = d.clock && JSON.parse(d.clock)
         const valid =
           clock && clock.quality !== 'suspect' && clock.flags.every((x: string) => x.startsWith('untrusted'))
-        const type = p.type === 'Unclassified' ? '' : p.type!,
-          thinking = p.thinking === 'Unclassified' ? '' : p.thinking!
+        const {type, thinking} = row
         return [
           p.date,
           p.g.opponent === 'Unknown' ? '' : p.g.opponent,
@@ -193,11 +200,11 @@ export async function coachAction(db: PracticeEnv['DB'], owner: string, i: Row, 
           p.g.complete ? d.grade : '',
           valid && clock.elapsed != null ? clock.elapsed / 1000 : '',
           clock ? [clock.source, clock.quality, ...clock.flags].join(' · ') : '',
-          d.notes,
+          row.notes,
         ]
       }),
     )
-    return { csv, count: target.length }
+    return { csv, count: records.length }
   }
   const example = (p: Fact) => {
     const id = p.position!,
@@ -212,8 +219,8 @@ export async function coachAction(db: PracticeEnv['DB'], owner: string, i: Row, 
         p.g.opponent,
         p.g.color,
         'Move ' + Math.ceil(p.ply! / 2),
-        p.type,
-        p.thinking,
+        mistakeTypes[p.type as keyof typeof mistakeTypes] || 'Unclassified',
+        categories[p.thinking as keyof typeof categories] || 'Unclassified',
       ].join(' · '),
       answer: [d.played_san, d.best].filter(Boolean).join(' → '),
       older: !within(p),
@@ -235,7 +242,7 @@ export async function coachAction(db: PracticeEnv['DB'], owner: string, i: Row, 
       ? top.code + ' · ' + top.rows.length + ' examples in ' + top.count + ' games'
       : 'No qualifying recurring pattern',
     cue: top?.cue ?? 'Review the decisions behind my logged mistakes.',
-    counts: ['T1', 'T2', 'T3'].map((t) => logs.filter((p) => p.thinking === t).length),
+    counts: ['T1', 'T2', 'T3'].map((t) => logs.flatMap(p => observations.get(p.position!) ?? []).filter(row => row.thinking === t).length),
     examples: selected.map(example),
     choices: choices.map(example),
     total: pool.length,

@@ -5,7 +5,6 @@ import LibraryRecovery from './LibraryRecovery'
 import { errorMessage, type LibraryRequest, type PracticeView, type PracticeResult } from '../lib/mistakeClient'
 import { modes } from '../lib/reviewSchedule'
 import MistakePractice from './MistakePractice'
-import type { Filters } from '../lib/mistakeLibrary'
 
 export type Today = {
   zone: string
@@ -127,75 +126,6 @@ export function DailyPractice({
       </details>
       <LibraryRecovery onRecovery={onRecovery} request={request} handle={handle} last={d.backup} />
     </section>
-  )
-}
-
-type Settings = { filters: Filters; limit: number | null; review: boolean }
-export function Sets({
-  data,
-  settings,
-  load,
-  run,
-}: {
-  data: Today
-  settings: Settings
-  load: (s: Settings) => void
-  run: (input: Record<string, unknown>) => void
-}) {
-  const [id, select] = useState('')
-  const [name, rename] = useState('')
-  const current = data.sets.find((s) => s.id === id)
-  return (
-    <div className="flex flex-wrap items-end gap-2">
-      <label className={caption}>
-        Saved practice sets
-        <select
-          className={field + ' max-w-64'}
-          value={id}
-          onChange={(e) => {
-            const set = data.sets.find((s) => s.id === e.target.value)
-            select(set?.id ?? '')
-            rename(set?.name ?? '')
-            if (set) load(JSON.parse(set.settings))
-          }}
-        >
-          <option value="">Choose a set</option>
-          {data.sets.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label className={caption}>
-        Set name
-        <input maxLength={80} className={field} value={name} onChange={(e) => rename(e.target.value)} />
-      </label>
-      <Button disabled={!name.trim()} onClick={() => run({ action: 'tools', op: 'set', name, value: settings })}>
-        Save new set
-      </Button>
-      {current && (
-        <>
-          <Button onClick={() => run({ action: 'tools', op: 'set', id, name, value: settings })}>
-            Update set
-          </Button>
-          <Button
-            onClick={() => run({ action: 'tools', op: 'set', id, name, value: JSON.parse(current.settings) })}
-          >
-            Rename
-          </Button>
-          <Button
-            onClick={() => {
-              run({ action: 'tools', op: 'removeSet', id })
-              select('')
-              rename('')
-            }}
-          >
-            Delete set
-          </Button>
-        </>
-      )}
-    </div>
   )
 }
 
