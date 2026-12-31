@@ -45,11 +45,13 @@ function MistakeDetail({
   const [thinking, setThinking] = useState(detail.thinking)
   const [notes, setNotes] = useState(detail.notes)
   const [error, setError] = useState('')
+  const [deleteError, setDeleteError] = useState('')
   const [working, setWorking] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const mutate = async (action: string) => {
     setWorking(true)
     setError('')
+    setDeleteError('')
     try {
       await request({
         action,
@@ -62,7 +64,8 @@ function MistakeDetail({
       })
       changed()
     } catch (caught) {
-      setError(errorMessage(caught))
+      if (action === 'delete') setDeleteError(errorMessage(caught))
+      else setError(errorMessage(caught))
       setWorking(false)
     }
   }
@@ -77,44 +80,44 @@ function MistakeDetail({
       <p className="text-sm">{detail.date ? shortDate(detail.date) : 'Unknown date'}</p>
       <div className="grid min-w-0 items-start gap-5 lg:grid-cols-2">
         <MistakeAnalysis detail={detail} />
-        <SolutionDetails detail={detail} />
+        <SolutionDetails detail={detail}>
+          <form
+            className="space-y-3"
+            onSubmit={(event) => {
+              event.preventDefault()
+              void mutate('edit')
+            }}
+          >
+            <div className="grid gap-3">
+              <LabelSelect name="Mistake type" value={type} onChange={setType} options={mistakeTypes} />
+              <LabelSelect name="Thinking error" value={thinking} onChange={setThinking} options={thinkingErrors} />
+            </div>
+            <label className={caption}>
+              Comment
+              <textarea
+                className={`${field} font-normal`}
+                rows={4}
+                maxLength={Math.max(4000, detail.notes.length)}
+                value={notes}
+                onChange={(event) => setNotes(event.target.value)}
+              />
+            </label>
+            <LibraryButton primary type="submit" disabled={working}>
+              Save changes
+            </LibraryButton>
+            {error && <p role="alert" className="text-rose-800">{error}</p>}
+          </form>
+        </SolutionDetails>
       </div>
       <CoachFlag id={detail.id} request={request} />
       <Coaching request={request} />
       <SourceGame detail={detail} />
       <PracticeHistory day={day} detail={detail} request={request} changed={changed} />
-      <form
-        className="space-y-3"
-        onSubmit={(event) => {
-          event.preventDefault()
-          void mutate('edit')
-        }}
-      >
-        <div className="grid gap-3 sm:grid-cols-2">
-          <LabelSelect name="Mistake type" value={type} onChange={setType} options={mistakeTypes} />
-          <LabelSelect name="Thinking error" value={thinking} onChange={setThinking} options={thinkingErrors} />
-        </div>
-        <label className={caption}>
-          Notes
-          <textarea
-            className={field}
-            rows={4}
-            maxLength={Math.max(4000, detail.notes.length)}
-            value={notes}
-            onChange={(event) => setNotes(event.target.value)}
-          />
-        </label>
-        <div className="flex flex-wrap gap-2">
-          <LibraryButton primary type="submit" disabled={working}>
-            Save changes
-          </LibraryButton>
-          {!confirmDelete && (
-            <LibraryButton disabled={working} onClick={() => setConfirmDelete(true)}>
-              Delete mistake
-            </LibraryButton>
-          )}
-        </div>
-      </form>
+      {!confirmDelete && (
+        <LibraryButton disabled={working} onClick={() => setConfirmDelete(true)}>
+          Delete mistake
+        </LibraryButton>
+      )}
       {confirmDelete && (
         <div className="flex flex-wrap items-center gap-2 rounded-lg bg-rose-50 p-3">
           <p className="text-sm font-bold">
@@ -129,11 +132,7 @@ function MistakeDetail({
           </LibraryButton>
         </div>
       )}
-      {error && (
-        <p role="alert" className="text-rose-800">
-          {error}
-        </p>
-      )}
+      {confirmDelete && deleteError && <p role="alert" className="text-rose-800">{deleteError}</p>}
     </section>
   )
 }

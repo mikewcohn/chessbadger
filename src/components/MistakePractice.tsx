@@ -1,6 +1,6 @@
 import { shortDate } from '../lib/reportDates'
 import {CoachFlag} from "./Coaching"
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { Chess, type Move } from 'chess.js'
 import { colors, mistakeTypes, thinkingErrors, type Detail } from '../lib/mistakeLibrary'
 import { legalUci } from '../lib/mistakePgn'
@@ -11,16 +11,18 @@ import MistakePositionBoard from './MistakePositionBoard'
 import MistakeReviewBoard from './MistakeReviewBoard'
 import MistakePositionEvaluation from './MistakePositionEvaluation'
 
-export function SolutionDetails({ detail }: { detail: Detail }) {
+export function SolutionDetails({ detail, children }: { detail: Detail; children?: ReactNode }) {
   const best = detail.answers.find((answer) => answer.points > 0)
   return <div className="min-w-0 space-y-3">
     <div className="grid gap-2 text-sm sm:grid-cols-2">
-      <p>Played <strong>{detail.playedSan ?? 'Unknown'}</strong></p>
-      <p>Best move <strong>{best?.san ?? 'Unknown'}</strong></p>
-      <p>Mistake type <strong>{mistakeTypes[detail.type as keyof typeof mistakeTypes] ?? 'Unclassified'}</strong></p>
-      <p>Thinking error <strong>{thinkingErrors[detail.thinking as keyof typeof thinkingErrors] ?? 'Unclassified'}</strong></p>
+      <p className={children && detail.played ? (detail.played === best?.uci ? 'text-emerald-700' : 'text-red-700') : undefined}>Played <strong>{detail.playedSan ?? 'Unknown'}</strong></p>
+      <p className={children && best ? 'text-emerald-700' : undefined}>Best move <strong>{best?.san ?? 'Unknown'}</strong></p>
+      {!children && <>
+        <p>Mistake type <strong>{mistakeTypes[detail.type as keyof typeof mistakeTypes] ?? 'Unclassified'}</strong></p>
+        <p>Thinking error <strong>{thinkingErrors[detail.thinking as keyof typeof thinkingErrors] ?? 'Unclassified'}</strong></p>
+      </>}
     </div>
-    {detail.notes && <p className="whitespace-pre-wrap break-words">{detail.notes}</p>}
+    {children ?? (detail.notes && <p className="whitespace-pre-wrap break-words">{detail.notes}</p>)}
     {detail.prompt && <p className="break-words">{detail.prompt}</p>}
     {detail.answers.length > 0 && <ul className="space-y-1 text-sm">
       {detail.answers.map((answer) => <li key={answer.uci} className="break-words">
@@ -57,7 +59,7 @@ export function MistakeAnalysis({ detail }: { detail: Detail }) {
   const best = detail.answers.find((answer) => answer.points > 0)
   return <section className="min-w-0 space-y-2" aria-label="Analyze position">
     <h3 className="text-base font-bold">Analyze position</h3>
-    <MistakeReviewBoard fen={detail.fen} color={detail.color} previousMove={detail.previousMove} wide evaluate
+    <MistakeReviewBoard fen={detail.fen} color={detail.color} previousMove={detail.previousMove} wide evaluate showMoveArrows
       played={legalUci(detail.fen, detail.played)} best={legalUci(detail.fen, best?.uci)} />
   </section>
 }
