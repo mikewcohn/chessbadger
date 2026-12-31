@@ -1,3 +1,5 @@
+import type { Promotion } from '../lib/pseudoLegalMove'
+import PromotionDialog, { type PendingPromotion } from './PromotionDialog'
 import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react'
 import { Chess, type Square } from 'chess.js'
 import { Chessboard, ChessboardProvider } from 'react-chessboard'
@@ -73,6 +75,7 @@ export default function PuzzleAnalysis({
 }: PuzzleAnalysisProps) {
   const [fen, setFen] = useState(initialFen)
   const [moves, setMoves] = useState<AnalysisMove[]>([])
+  const [promotion, setPromotion] = useState<PendingPromotion | null>(null)
   const [selectedSquare, setSelectedSquare] = useState<Square | null>(null)
   const [status, setStatus] = useState<AnalysisStatus>('loading')
   const [statusMessage, setStatusMessage] = useState('Loading Stockfish…')
@@ -162,7 +165,7 @@ export default function PuzzleAnalysis({
       const reply = replyGame.move({
         from: bestMove.slice(0, 2),
         to: bestMove.slice(2, 4),
-        promotion: bestMove[4] || 'q',
+        promotion: bestMove[4],
       })
 
       setFen(replyGame.fen())
@@ -185,15 +188,21 @@ export default function PuzzleAnalysis({
     })
   }
 
-  const tryMove = (sourceSquare: string | null, targetSquare: string | null) => {
+  const tryMove = (sourceSquare: string | null, targetSquare: string | null, piece?: Promotion) => {
     if (!canMove || !sourceSquare || !targetSquare) return false
+    if (!piece && (targetSquare[1] === '8' || targetSquare[1] === '1')
+      && game.moves({ square: sourceSquare as Square, verbose: true }).some((m) => m.to === targetSquare && m.promotion)) {
+      setSelectedSquare(null)
+      setPromotion({ from: sourceSquare, to: targetSquare })
+      return false
+    }
     const nextGame = new Chess(fen)
 
     try {
       const move = nextGame.move({
         from: sourceSquare,
         to: targetSquare,
-        promotion: 'q',
+        promotion: piece,
       })
       const nextFen = nextGame.fen()
       setFen(nextFen)
@@ -295,6 +304,13 @@ export default function PuzzleAnalysis({
           </p>
         </div>
 
+        {promotion && (
+          <PromotionDialog move={promotion} theme={pieceTheme} onCancel={() => setPromotion(null)}
+            onChoose={(piece) => {
+              setPromotion(null)
+              tryMove(promotion.from, promotion.to, piece)
+            }} />
+        )}
         <ChessboardProvider
           options={{
             id: 'analysis-board',

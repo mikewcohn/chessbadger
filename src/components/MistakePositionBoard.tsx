@@ -1,3 +1,4 @@
+import PromotionDialog, { type PendingPromotion } from './PromotionDialog'
 import { useEffect, useId, useMemo, useState } from 'react'
 import { Chess, type Square } from 'chess.js'
 import { Chessboard, ChessboardProvider, type Arrow } from 'react-chessboard'
@@ -41,7 +42,7 @@ export default function MistakePositionBoard({ fen, color, disabled = false, sho
 }) {
   const id = useId()
   const [selected, setSelected] = useState('')
-  const [promotion, setPromotion] = useState<string[]>([])
+  const [promotion, setPromotion] = useState<PendingPromotion | null>(null)
   const [notation, setNotation] = useState('')
   const [error, setError] = useState('')
   const [board, setBoard] = useState<BoardTheme>('green')
@@ -58,19 +59,19 @@ export default function MistakePositionBoard({ fen, color, disabled = false, sho
   }, [])
   useEffect(() => {
     setSelected('')
-    setPromotion([])
+    setPromotion(null)
     setNotation('')
     setError('')
   }, [fen])
   const submit = (uci: string) => {
     if (!canMove) return false
     if (!legalUci(fen, uci)) {
-      setError('Enter a legal move. Include q, r, b or n for promotion.')
+      setError('Enter a legal move.')
       return false
     }
     setError('')
     setSelected('')
-    setPromotion([])
+    setPromotion(null)
     setNotation('')
     onMove(uci)
     return true
@@ -79,14 +80,14 @@ export default function MistakePositionBoard({ fen, color, disabled = false, sho
     if (!canMove || !to) return false
     const moves = game.moves({ square: from as Square, verbose: true }).filter((move) => move.to === to)
     if (moves.length > 1 && moves.every((move) => move.promotion)) {
-      setPromotion(moves.map((move) => move.lan))
+      setPromotion({ from, to })
       setError('')
     } else if (moves.length === 1) return submit(moves[0].lan)
-    else if (from !== to) setError('Choose a legal move.')
+    else setError('Choose a legal move.')
     return false
   }
   const theme = BOARD_THEMES[board]
-  const visibleArrows = selected || promotion.length ? undefined : arrows
+  const visibleArrows = selected || promotion ? undefined : arrows
   // Distinct promotions can share a path. The board library keys arrows by their endpoints.
   const parallel = visibleArrows?.length === 2 && visibleArrows[0].startSquare === visibleArrows[1].startSquare
     && visibleArrows[0].endSquare === visibleArrows[1].endSquare ? visibleArrows : undefined
@@ -116,14 +117,14 @@ export default function MistakePositionBoard({ fen, color, disabled = false, sho
       }}><Chessboard /></ChessboardProvider>
       {parallel && <ParallelArrows id={id} arrows={parallel} color={color} />}
     </div>
-    {promotion.length > 0 && <fieldset className="flex flex-wrap gap-2">
-      <legend className="text-sm font-bold">Promote pawn to</legend>
-      {promotion.map((uci) => <LibraryButton key={uci} onClick={() => submit(uci)}>
-        {{ q: 'Queen', r: 'Rook', b: 'Bishop', n: 'Knight' }[uci[4]]}
-      </LibraryButton>)}
-      <LibraryButton onClick={() => setPromotion([])}>Cancel</LibraryButton>
-    </fieldset>}
-    {showInput && <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => { event.preventDefault(); submit(notation.trim().toLowerCase()) }}>
+    {promotion && <PromotionDialog move={promotion} theme={pieces} onCancel={() => setPromotion(null)}
+      onChoose={(piece) => submit(promotion.from + promotion.to + piece)} />}
+    {showInput && <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => {
+      event.preventDefault()
+      const uci = notation.trim().toLowerCase()
+      if (/^[a-h][1-8][a-h][1-8]$/.test(uci)) moveTo(uci.slice(0, 2), uci.slice(2))
+      else submit(uci)
+    }}>
       <label className={caption}>Enter move (UCI)
         <input className={field} placeholder="e2e4" maxLength={5} value={notation} disabled={disabled}
           onChange={(event) => setNotation(event.target.value)} />

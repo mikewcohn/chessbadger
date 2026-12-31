@@ -1,3 +1,4 @@
+import PromotionDialog, { type PendingPromotion } from './PromotionDialog'
 import { localDateTime } from '../lib/reportDates'
 import { useEffect, useMemo, useRef, useState, type SubmitEvent } from 'react'
 import { Chess, type Square } from 'chess.js'
@@ -32,6 +33,9 @@ import {
 } from '../lib/retryQueue'
 import {
   applyPseudoLegalMove,
+  needsPromotion,
+  solutionCoordinate,
+  type Promotion,
   isPseudoLegalMove,
   pseudoLegalMoveContextFromFen,
 } from '../lib/pseudoLegalMove'
@@ -73,26 +77,6 @@ type Attempt = {
   durationMs?: number
   pauseCount?: number
   restartCount?: number
-}
-
-const moveWithExpectedPromotion = (
-  game: Chess,
-  sourceSquare: string,
-  targetSquare: string,
-  expectedSans: string[],
-) => {
-  const acceptedMoves = new Set(expectedSans.map(normalizeSan))
-  const expectedMove = game.moves({ verbose: true }).find((candidate) =>
-    candidate.from === sourceSquare
-    && candidate.to === targetSquare
-    && acceptedMoves.has(normalizeSan(candidate.san)),
-  )
-
-  return game.move({
-    from: sourceSquare,
-    to: targetSquare,
-    promotion: expectedMove?.promotion ?? 'q',
-  })
 }
 
 const pieceNames = {
@@ -186,7 +170,10 @@ const createRouteArrows = (
 const routeSolutions = (puzzle: Puzzle) => puzzle.type !== 'placement'
   && puzzle.type !== 'composition'
   && puzzle.routeMoves
-  ? puzzle.routeLines?.length ? puzzle.routeLines : [puzzle.routeMoves]
+  ? (puzzle.routeLines?.length ? puzzle.routeLines : [puzzle.routeMoves]).map((line, index) => {
+      const sans = puzzle.answers[index]?.split(/\s+/)
+      return line.map((move, ply) => solutionCoordinate(move, sans?.[ply]))
+    })
   : []
 
 const positionAfterCoordinateMoves = (fen: string, moves: string[]): PositionDataType => {
@@ -199,6 +186,7 @@ const positionAfterCoordinateMoves = (fen: string, moves: string[]): PositionDat
       move.slice(0, 2),
       move.slice(2, 4),
       moveContext,
+      move[4],
     )
   })
 
@@ -323,6 +311,7 @@ export default function PuzzleTrainer({
   const [notationAnswers, setNotationAnswers] = useState<string[]>([''])
   const [result, setResult] = useState<Result>(null)
   const [answerVisible, setAnswerVisible] = useState(false)
+  const [promotion, setPromotion] = useState<PendingPromotion | null>(null)
   const [selectedSquare, setSelectedSquare] = useState<Square | null>(null)
   const [placementPieceSelected, setPlacementPieceSelected] = useState(false)
   const [placedSquares, setPlacedSquares] = useState<string[]>([])
@@ -361,6 +350,9 @@ export default function PuzzleTrainer({
   const noteNavigationPendingRef = useRef(false)
   const resumeTimerAfterAnalysisRef = useRef(false)
   const timer = usePuzzleTimer()
+  useEffect(() => {
+    if (!timer.isRunning) setPromotion(null)
+  }, [timer.isRunning])
 
   const saveNoteBeforeNavigation = async () => {
     if (noteNavigationPendingRef.current) return false
@@ -751,6 +743,7 @@ export default function PuzzleTrainer({
       )
     }
     document.title = `${nextPuzzle.title} | ${sectionName} | ChessBadger`
+    setPromotion(null)
     setPuzzleIndex(nextIndex)
     setPosition(initialPositionForPuzzle(nextPuzzle))
     setAttemptedMove(null)
@@ -996,7 +989,7 @@ export default function PuzzleTrainer({
     return true
   }
 
-  const tryMove = (sourceSquare: string, targetSquare: string | null) => {
+  const tryMove = (sourceSquare: string, targetSquare: string | null, piece?: Promotion) => {
     if (
       puzzle.type === 'placement'
       || puzzle.type === 'composition'
@@ -1031,19 +1024,27 @@ export default function PuzzleTrainer({
       enPassantSquare: moveContext.enPassantSquare,
     })) return false
 
+    if (!piece && needsPromotion(currentPosition[sourceSquare], targetSquare)) {
+      setSelectedSquare(null)
+      setPromotion({ from: sourceSquare, to: targetSquare })
+      return false
+    }
+
     const applyMoveWithoutKingSafety = () => applyPseudoLegalMove(
       currentPosition,
       sourceSquare,
       targetSquare,
       moveContext,
+      piece,
     )
-    const coordinateLabel = `${sourceSquare}–${targetSquare}`
+    const coordinateLabel = `${sourceSquare}–${targetSquare}${piece ? '=' + piece.toUpperCase() : ''}`
+    const attemptedCoordinates = sourceSquare + targetSquare + (piece ?? '')
 
     if (isInteractiveCheckmate && typeof position === 'string') {
       const game = new Chess(position)
 
       try {
-        const move = game.move({ from: sourceSquare, to: targetSquare, promotion: 'q' })
+        const move = game.move({ from: sourceSquare, to: targetSquare, promotion: piece })
         const lineAfterPlayerMove = [...interactiveMoveHistory, move.san]
         const attemptLabel = lineAfterPlayerMove.join(' ')
         setPosition(game.fen())
@@ -1115,7 +1116,7 @@ export default function PuzzleTrainer({
       try {
         const expectedMoves = playableLines.flatMap((line) => line[ply] ? [line[ply]] : [])
         if (expectedMoves.length === 0) return false
-        const move = moveWithExpectedPromotion(game, sourceSquare, targetSquare, expectedMoves)
+        const move = game.move({ from: sourceSquare, to: targetSquare, promotion: piece })
         const matchingLine = playableLines.find(
           (line) => line[ply] && normalizeSan(line[ply]) === normalizeSan(move.san),
         )
@@ -1142,7 +1143,6 @@ export default function PuzzleTrainer({
     }
 
     if (puzzle.routeMoves) {
-      const attemptedCoordinates = `${sourceSquare}${targetSquare}`.toLowerCase()
 
       setPosition(applyMoveWithoutKingSafety())
       setSelectedSquare(null)
@@ -1152,8 +1152,7 @@ export default function PuzzleTrainer({
     }
 
     if (puzzle.answerMoves) {
-      const attemptedCoordinates = `${sourceSquare}${targetSquare}`.toLowerCase()
-      const answerIndex = puzzle.answerMoves.findIndex((move) => move.toLowerCase() === attemptedCoordinates)
+      const answerIndex = puzzle.answerMoves.findIndex((move, index) => solutionCoordinate(move, puzzle.answers[index]) === attemptedCoordinates)
       const attemptLabel = answerIndex >= 0
         ? puzzle.answers[answerIndex]
         : coordinateLabel
@@ -1170,7 +1169,7 @@ export default function PuzzleTrainer({
     const game = new Chess(position)
 
     try {
-      const move = moveWithExpectedPromotion(game, sourceSquare, targetSquare, puzzle.answers)
+      const move = game.move({ from: sourceSquare, to: targetSquare, promotion: piece })
 
       setPosition(game.fen())
       setAttemptedMove(move.san)
@@ -1836,6 +1835,13 @@ export default function PuzzleTrainer({
             <p className="mt-2 text-xs font-semibold text-stone-600">Enter full algebraic notation, including + or #.</p>
           </form>
         ) : null}
+        {promotion && timer.isRunning && (
+          <PromotionDialog move={promotion} theme={pieceTheme} onCancel={() => setPromotion(null)}
+            onChoose={(piece) => {
+              setPromotion(null)
+              tryMove(promotion.from, promotion.to, piece)
+            }} />
+        )}
         <ChessboardProvider
           key={`${puzzle.id}-${boardRevision}-${boardTheme}-${pieceTheme}`}
           options={{

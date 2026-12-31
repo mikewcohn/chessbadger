@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
   applyPseudoLegalMove,
+  solutionCoordinate,
   isPseudoLegalMove,
   pseudoLegalMoveContextFromFen,
 } from '../src/lib/pseudoLegalMove.ts'
@@ -92,6 +93,7 @@ test('manual application handles en passant, castling, and promotion', () => {
       'a7',
       'a8',
       { enPassantSquare: null },
+      'q',
     ),
     { a8: piece('wQ') },
   )
@@ -102,4 +104,22 @@ test('FEN context provides side, castling rights, and en passant square', () => 
     pseudoLegalMoveContextFromFen('8/8/8/8/8/8/8/8 b Kq e3 0 1'),
     { sideToMove: 'b', castlingRights: 'Kq', enPassantSquare: 'e3' },
   )
+})
+
+test('promotions require a choice and retain it on route replay, including captures', () => {
+  const context = { enPassantSquare: null }
+  assert.throws(() => applyPseudoLegalMove({ f7: piece('wP') }, 'f7', 'f8', context), /promotion/)
+  for (const choice of ['q', 'r', 'b', 'n']) {
+    assert.deepEqual(applyPseudoLegalMove({ f7: piece('wP') }, 'f7', 'f8', context, choice),
+      { f8: piece('w' + choice.toUpperCase()) })
+    assert.deepEqual(applyPseudoLegalMove({ e2: piece('bP'), d1: piece('wR') }, 'e2', 'd1', context, choice),
+      { d1: piece('b' + choice.toUpperCase()) })
+  }
+})
+
+test('workbook routes distinguish underpromotions from queens on the same square', () => {
+  assert.equal(solutionCoordinate('c7c8', 'c8=N'), 'c7c8n')
+  assert.equal(solutionCoordinate('a7a8', 'a8=Q#'), 'a7a8q')
+  assert.equal(solutionCoordinate('f7f8r'), 'f7f8r')
+  assert.equal(solutionCoordinate('g1f3', 'Nf3'), 'g1f3')
 })

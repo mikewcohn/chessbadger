@@ -1,3 +1,14 @@
+export type Promotion = 'q' | 'r' | 'b' | 'n'
+
+export const needsPromotion = (piece: BoardPiece, target: string) =>
+  piece.pieceType[1] === 'P' && (target[1] === '1' || target[1] === '8')
+
+// Some workbook routes store just the squares, with the piece only in the SAN answer.
+export function solutionCoordinate(move: string, san = '') {
+  const promotion = san.match(/=([QRBN])/)?.[1]
+  return (move.length === 4 && promotion ? move + promotion : move).toLowerCase()
+}
+
 export type BoardPiece = { pieceType: string }
 export type BoardPosition = Record<string, BoardPiece>
 export type PieceColor = 'w' | 'b'
@@ -171,6 +182,7 @@ export const applyPseudoLegalMove = (
   sourceSquare: string,
   targetSquare: string,
   context: Pick<PseudoLegalMoveContext, 'enPassantSquare'>,
+  promotion?: string,
 ) => {
   const nextPosition = { ...position }
   const piece = nextPosition[sourceSquare]
@@ -194,9 +206,11 @@ export const applyPseudoLegalMove = (
     delete nextPosition[rookSource]
   }
 
-  const promotes = piece.pieceType[1] === 'P' && ['1', '8'].includes(targetSquare[1])
-  nextPosition[targetSquare] = promotes
-    ? { pieceType: `${piece.pieceType[0]}Q` }
-    : piece
+  if (needsPromotion(piece, targetSquare)) {
+    if (!promotion || !/^[qrbn]$/.test(promotion)) throw new Error('Choose a promotion piece.')
+    nextPosition[targetSquare] = { pieceType: piece.pieceType[0] + promotion.toUpperCase() }
+  } else {
+    nextPosition[targetSquare] = piece
+  }
   return nextPosition
 }
