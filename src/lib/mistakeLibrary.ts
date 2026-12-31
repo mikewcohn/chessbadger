@@ -11,6 +11,10 @@ export const thinkingErrors = {
 export const colors = { w: 'White', b: 'Black' }
 export type Color = keyof typeof colors
 
+export const gameCount = (n: number) => n + (n === 1 ? ' game' : ' games')
+export const positionCount = (n: number) => n + (n === 1 ? ' training position' : ' training positions')
+export const libraryCount = (games: number, positions: number) => gameCount(games) + ' · ' + positionCount(positions)
+
 export const importLimits = { files: 12, games: 60, bytes: 750_000, gameBytes: 250_000, positions: 80 }
 export const pageSize = 20
 

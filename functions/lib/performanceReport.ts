@@ -19,6 +19,7 @@ import {
 import { rushLimits } from '../../src/lib/gameClock.ts'
 
 export type Game = {
+  standalone: boolean
   id: string
   date: string
   time: string
@@ -123,7 +124,7 @@ export function sets(s: Settings, all: Rows, day: string, training: boolean) {
     keys.every((k) => !s.filters[k]?.length || s.filters[k].includes(get(f, k)))
   const base = sorted(all.filter((f) => match(f, gameFields)))
   const unknown = base.filter((f) => !f.date)
-  const excluded = training ? [] : base.filter((f) => f.g.reason)
+  const excluded = training ? [] : base.filter((f) => !f.g.standalone && f.g.reason)
   const eligible = training ? base : base.filter((f) => !f.g.reason)
   const dated = eligible.filter((f) => f.date)
   const now = range.n
@@ -778,6 +779,7 @@ export function report(
   }
   return {
     insights,
+    inventory: { games: all.filter((f) => !f.g.standalone).length, positions: positions.length },
     queue,
     ratingNote,
     undated: cell(unknown),

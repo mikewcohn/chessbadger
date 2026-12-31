@@ -145,14 +145,14 @@ function ImportResult({ report }: { report: ImportReport }) {
         failed
       </p>
       <p>
-        <strong>Positions</strong> · {report.positionsSaved} saved, {report.positionsSkipped} skipped,{' '}
+        <strong>Training positions</strong> · {report.positionsSaved} saved, {report.positionsSkipped} skipped,{' '}
         {report.positionsFailed} failed
       </p>
       {report.failures.length > 0 && (
         <ul className="list-disc pl-5 text-rose-800">
           {report.failures.map((failure, index) => (
             <li key={index}>
-              {failure.file} · Game {failure.number} · {failure.error}
+              {failure.file} · PGN entry {failure.number} · {failure.error}
             </li>
           ))}
         </ul>

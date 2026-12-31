@@ -221,6 +221,7 @@ export type Line = { label: string; cells: Cell[] }
 export type Section = { title: string; note: string; columns: string[]; rows: Line[]; style: string }
 export type Point = { label: string; cell: Cell }
 export type Report = {
+  inventory: { games: number; positions: number }
   insights: import('../../functions/lib/performanceInsights').Insights
   queue: Cell[]
   ratingNote: string
@@ -244,5 +245,5 @@ export type Evidence = {
   total: number
   eligible: number
   retired: number
-  rows: { game: string; position?: string; ply?: number; name: string; info: string; move?: string }[]
+  rows: { game: string; standalone: boolean; position?: string; ply?: number; name: string; info: string; move?: string }[]
 }

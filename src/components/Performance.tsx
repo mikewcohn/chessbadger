@@ -1,3 +1,4 @@
+import { gameCount, libraryCount } from '../lib/mistakeLibrary'
 import { shortDate } from '../lib/reportDates'
 import { CoachFlag, Coaching } from './Coaching'
 import { Focus, Insights } from './PerformanceInsights'
@@ -434,7 +435,10 @@ function Dashboard({ training, request }: { training: boolean; request: LibraryR
     <>
       <div aria-busy={busy} className="dashboard">
         <div className="row spread">
-          <h1>Performance</h1>
+          <div>
+            <h1>Performance</h1>
+            <p>Library · {libraryCount(d.inventory.games, d.inventory.positions)}</p>
+          </div>
           <Coaching request={request} changed={() => load()} />
           <button className="refresh" onClick={() => load()}>
             {busy ? 'Updating…' : '↻ Refresh'}
@@ -499,7 +503,7 @@ function Dashboard({ training, request }: { training: boolean; request: LibraryR
             <progress max={n || 1} value={k} aria-label="Engine analysis coverage" />
             <span>
               {value(d.coverage[1].cells[0], 'Analyzed games')} of{' '}
-              {value(d.coverage[0].cells[0], 'Eligible games')} eligible games analyzed
+              {value(d.coverage[0].cells[0], 'Eligible games')} eligible {n === 1 ? 'game' : 'games'} analyzed
             </span>
             {d.coverage.slice(2).map((l) => (
               <span key={l.label}>
@@ -717,13 +721,13 @@ function Dashboard({ training, request }: { training: boolean; request: LibraryR
                       </button>
                     </div>
                   )}
-                  {!training && (
+                  {!training && evidence.rows.some((f) => !f.standalone) && (
                     <details>
                       <summary>Update review coverage</summary>
                       <div className="row">
                         <button
                           className="btn"
-                          onClick={() => choose([...new Set([...checked, ...evidence.rows.map((f) => f.game)])])}
+                          onClick={() => choose([...new Set([...checked, ...evidence.rows.filter((f) => !f.standalone).map((f) => f.game)])])}
                         >
                           Select page
                         </button>
@@ -746,7 +750,7 @@ function Dashboard({ training, request }: { training: boolean; request: LibraryR
                             )
                           }
                         >
-                          Apply to {checked.length} games
+                          Apply to {gameCount(checked.length)}
                         </button>
                       </div>
                     </details>
@@ -755,7 +759,7 @@ function Dashboard({ training, request }: { training: boolean; request: LibraryR
                     <article key={i}>
                       <div className="row spread">
                         <strong>
-                          {!training && (
+                          {!training && !f.standalone && (
                             <input
                               type="checkbox"
                               aria-label={'Select ' + f.name}
@@ -781,7 +785,7 @@ function Dashboard({ training, request }: { training: boolean; request: LibraryR
                             )
                           }
                         >
-                          Review game
+                          {f.standalone ? 'Review position' : 'Review game'}
                         </button>
                       </div>
                       {f.move && <strong>{f.move}</strong>}

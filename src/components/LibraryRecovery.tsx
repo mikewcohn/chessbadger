@@ -1,3 +1,4 @@
+import { libraryCount } from '../lib/mistakeLibrary'
 import { useState, useEffect } from 'react'
 import { errorMessage, type LibraryRequest } from '../lib/mistakeClient'
 import { field, LibraryButton as Button } from './MistakeControls'
@@ -5,6 +6,7 @@ import { field, LibraryButton as Button } from './MistakeControls'
 type Preview = {
   created: number
   ticket: string
+  games: number
   counts: Record<string, number>
   conflictTypes: string[]
   session: string
@@ -232,8 +234,7 @@ export default function LibraryRecovery({
           {preview && (
             <>
               <p>
-                Version 3 · {new Date(preview.created).toLocaleString()} · {preview.counts.mistake_games} games ·{' '}
-                {preview.counts.player_mistakes} mistakes · {preview.counts.retired} retired ·{' '}
+                Version 3 · {new Date(preview.created).toLocaleString()} · {libraryCount(preview.games, preview.counts.player_mistakes)} · {preview.counts.retired} retired ·{' '}
                 {preview.counts.library_encounters} encounters · {preview.counts.attempts} attempts ·{' '}
                 {preview.counts.library_sets} sets · {preview.analysis.complete} analyzed ·{' '}
                 {preview.analysis.partial} partial · {preview.analysis.moves} analyzed moves ·{' '}

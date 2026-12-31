@@ -352,7 +352,9 @@ test('an ID-less fragment with multiple verified full-game matches is flagged', 
   const pgn = headers + `[FEN "${board.fen()}"]\n[MistakeType "?"]\n\n2...Qh4# *`
   const data = { files: [{ name: 'unknown-mistakes.pgn', pgn }] }
   assert.match((await call('preview', data)).body.games[0].conflict, /Multiple full games/)
-  assert.equal((await call('import', { ...data, selection: [choice(0, 'b', selected(4))] })).body.gamesFailed, 1)
+  const { body } = await call('import', { ...data, selection: [choice(0, 'b', selected(4))] })
+  assert.equal(body.gamesFailed, 0)
+  assert.equal(body.positionsFailed, 1)
   assert.equal((await list()).total, 0)
 })
 
@@ -1158,4 +1160,36 @@ test('reimport and merge into a library with different position IDs preserve one
   assert.deepEqual(restored.data.coach_flags, [
     { mistake_id: b.id, state: 'open', question: 'How do I anticipate mate?' },
   ])
+})
+
+test('four standalone positions linked to one reviewed game count once across library reports', async (t) => {
+  const { call, list } = database(t)
+  const name = 'counts-review.pgn'
+  const pgn = readFileSync(new URL('./fixtures/' + name, import.meta.url), 'utf8')
+  const selection = [3, 5, 7, 9].map((ply, index) => choice(index, 'w', selected(ply)))
+  selection.push(choice(4, 'w'))
+  const input = { files: [{ name, pgn }], selection }
+  const { body } = await call('import', input)
+  assert.deepEqual(body.failures, [])
+  assert.equal(body.gamesSaved, 1)
+  assert.equal(body.gameIds.length, 1)
+  assert.equal(body.positionsSaved, 4)
+  const again = await call('import', input)
+  assert.equal(again.body.gamesSkipped, 1)
+  assert.equal(again.body.positionsSkipped, 4)
+  assert.equal((await list()).total, 4)
+  const status = (await analysis(call, 'status')).body
+  assert.equal(status.games.length, 1)
+  assert.equal(status.positions, 4)
+  for (const dashboard of ['playing', 'training']) {
+    const settings = { ...reportDefaults(dashboard === 'training'), period: 'all', compare: 'off' }
+    const r = await call('performance', { dashboard, op: 'report', settings })
+    assert.deepEqual(r.body.inventory, { games: 1, positions: 4 })
+    assert.ok(!r.body.sections.some((s) => s.rows.some((row) => row.label === 'Excluded · fragment or setup')))
+  }
+  const stage = await upload(call, await exportFile(call))
+  const plan = await call('backup', { op: 'preview', ...stage }, 'two')
+  assert.equal(plan.body.games, 1)
+  assert.equal(plan.body.counts.mistake_games, 5)
+  assert.equal(plan.body.counts.player_mistakes, 4)
 })

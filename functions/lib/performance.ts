@@ -60,6 +60,7 @@ function game(row: Row): Game {
   const time = row.headers.match(/\[Time\s+"([0-2]\d:[0-5]\d:[0-5]\d)"/i)?.[1] ?? ''
   return {
     id: row.id,
+    standalone: !!row.standalone,
     date: row.date ?? '',
     time,
     color: white ? 'White' : 'Black',
@@ -368,6 +369,7 @@ export async function performanceAction(db: DB, owner: string, i: Row) {
     retired: candidates.size - ids.length,
     rows: page.map((f) => ({
       game: f.g.id,
+      standalone: f.g.standalone,
       position: f.position,
       ply: f.ply,
       name: [
@@ -380,8 +382,8 @@ export async function performanceAction(db: DB, owner: string, i: Row) {
         f.g.opening,
         f.g.control,
         f.g.rating ? 'PGN ' + f.g.rating + ' · ' + f.g.pool : '',
-        f.g.reason || f.g.state,
-        f.g.coverage,
+        f.g.standalone ? 'Standalone training position' : f.g.reason || f.g.state,
+        !f.g.standalone && f.g.coverage,
         f.type,
         f.thinking,
         f.status,

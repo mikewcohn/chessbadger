@@ -46,7 +46,7 @@ export function splitReviewPgn(pgn: string): Segment[] {
     for (const token of tokenizePgn(pgn)) {
       if (depth === 0 && (token.type === 'header' && moves || ended && token.type === 'word')) {
         segments.push({ raw: pgn.slice(start, token.offset) })
-        if (segments.length >= importLimits.games) throw new Error('Too many games in this file.')
+        if (segments.length >= importLimits.games) throw new Error('Too many PGN entries in this file.')
         start = token.offset
         moves = false
         ended = false

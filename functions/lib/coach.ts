@@ -230,7 +230,7 @@ export async function coachAction(db: PracticeEnv['DB'], owner: string, i: Row, 
     from,
     to,
     page,
-    coverage: games.filter(reviewed).length + ' of ' + games.length + ' games fully reviewed',
+    coverage: games.filter(reviewed).length + ' of ' + games.length + (games.length === 1 ? ' game fully reviewed' : ' games fully reviewed'),
     pattern: top
       ? top.code + ' · ' + top.rows.length + ' examples in ' + top.count + ' games'
       : 'No qualifying recurring pattern',

@@ -666,6 +666,8 @@ async function restore(db: DB, owner: string, input: Row, file: Row) {
     ...stats,
     ticket,
     created: file.created,
+    // Preserve the raw record counts in the checksummed backup format.
+    games: data.mistake_games.filter((g) => !g.standalone).length,
     counts: file.counts,
     analysis: analysis.counts,
     conflictTypes: [...conflicts],

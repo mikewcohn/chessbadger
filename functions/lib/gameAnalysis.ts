@@ -201,7 +201,7 @@ async function status(db: DB, owner: string, estimates: boolean) {
       `SELECT a.id,a.side,a.state,a.reason,a.coverage,a.exclusion,a.backfill,json_extract(a.totals,'$.profile') AS activeProfile,json_extract(a.totals,'$.policy') AS grading,a.profile,g.played_date AS date,
  json_extract(g.metadata_json,iif(a.side='w','$.black','$.white')) AS opponent,
  json_array_length(a.source,'$.positions') AS total,json_array_length(a.draft) AS progress,a.totals
- FROM game_analysis a JOIN mistake_games g USING(player_id,id) WHERE a.player_id=? ORDER BY a.created DESC,g.played_date DESC`,
+ FROM game_analysis a JOIN mistake_games g USING(player_id,id) WHERE a.player_id=? AND g.standalone=0 ORDER BY a.created DESC,g.played_date DESC`,
     )
     .bind(owner)
     .all<
@@ -225,7 +225,12 @@ async function status(db: DB, owner: string, estimates: boolean) {
     if (active) comparable.push(JSON.parse(totals!))
     return { ...g, active }
   })
-  return { settings, games, summary: summary(comparable, estimates) }
+  // Count the saved positions themselves, not the PGNs retained as their sources.
+  const inventory = await db
+    .prepare('SELECT count(*) AS positions FROM player_mistakes WHERE player_id=?')
+    .bind(owner)
+    .first<{ positions: number }>()
+  return { settings, games, positions: inventory!.positions, summary: summary(comparable, estimates) }
 }
 export type Status = Awaited<ReturnType<typeof status>>
 async function detail(db: DB, owner: string, id: string) {

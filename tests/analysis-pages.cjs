@@ -37,7 +37,7 @@ const { chromium } = require('playwright-core'),
       },
     ])
     const start = Date.now()
-    await btn('Save 3 reviewed games and 2 positions').click()
+    await btn('Save 3 reviewed games and 2 training positions').click()
     await btn('Game analysis').waitFor()
     console.log('import ms', Date.now() - start)
     await btn('Game analysis').press('Enter')

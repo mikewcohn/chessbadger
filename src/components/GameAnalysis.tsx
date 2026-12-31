@@ -3,7 +3,7 @@ import { useState, useEffect, useCallback, useRef } from 'react'
 import { rushLimits, type Timing } from '../lib/gameClock'
 import type { Status, AnalysisDetail } from '../../functions/lib/gameAnalysis'
 import { coverage, exclusions, profile, policy } from '../lib/gameAnalysis'
-import { colors } from '../lib/mistakeLibrary'
+import { colors, libraryCount } from '../lib/mistakeLibrary'
 import { legalUci } from '../lib/mistakePgn'
 import { formatStockfishScore } from '../lib/stockfishEngine'
 import { errorMessage, type LibraryRequest } from '../lib/mistakeClient'
@@ -170,8 +170,9 @@ export default function GameAnalysis({ request }: { request: LibraryRequest }) {
         <Button aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
           {expanded ? 'Hide game analysis' : 'Game analysis'}
         </Button>
+        <strong>{libraryCount(games.length, status.positions)}</strong>
         <span role="status">
-          {s.games} of {eligible} eligible complete ·{' '}
+          {s.games} of {eligible} eligible {eligible === 1 ? 'game' : 'games'} analyzed ·{' '}
           {settings.paused
             ? 'Paused'
             : working
@@ -211,7 +212,7 @@ export default function GameAnalysis({ request }: { request: LibraryRequest }) {
           )}
           <div className="rounded-lg bg-stone-50 p-3 leading-6">
             <strong>
-              {s.games} complete games · {s.moves} scored moves · {s.clean} games without blunders
+              Games analyzed {s.games} · Scored moves {s.moves} · Blunder-free games {s.clean}
             </strong>
             <p>
               {rate(s.mpg)} mistakes/game · {rate(s.bpg)} blunders/game · {rate(s.b100)} blunders/100 moves

@@ -146,7 +146,7 @@ const locateGames = (files: ImportFile[]) => {
     if (!segments.length) segments.push({ raw: '', error: 'This file contains no PGN games.' })
     for (const [number, segment] of segments.entries()) {
       const index = located.length
-      if (index >= importLimits.games) throw new LibraryError('Select at most 60 games per batch.')
+      if (index >= importLimits.games) throw new LibraryError('Select at most 60 PGN entries per batch.')
       const location: LocatedGame = { file: file.name, number: number + 1, index }
       try {
         if (segment.error) throw new Error(segment.error)
@@ -358,18 +358,20 @@ export const commitImport = async (db: Database, owner: string, files: ImportFil
       report.gamesFailed += 1
       report.failures.push({ file, number, error: error ?? 'Invalid PGN.' })
     } else if (!choice) {
-      report.gamesSkipped += 1
+      if (!game.standalone) report.gamesSkipped += 1
       report.positionsSkipped += game.questions.length
     } else {
       try {
         const result = await saveGame(db, owner, game, choice)
-        report.gameIds.push(result.gameId)
-        if (result.saved) report.gamesSaved += 1
-        else report.gamesSkipped += 1
+        if (!game.standalone) {
+          report.gameIds.push(result.gameId)
+          if (result.saved) report.gamesSaved += 1
+          else report.gamesSkipped += 1
+        }
         report.positionsSaved += result.newPositions
         report.positionsSkipped += result.skippedPositions + game.questions.filter((row) => !choice.rows.some((selected) => selected.ply === row.ply)).length
       } catch (error) {
-        report.gamesFailed += 1
+        if (!game.standalone) report.gamesFailed += 1
         report.positionsFailed += Array.isArray(choice.rows) ? choice.rows.length : 0
         report.failures.push({ file, number, error: gameError(error) })
       }

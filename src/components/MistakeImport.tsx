@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { caption, field, LabelSelect, LibraryButton, panel } from './MistakeControls'
 import { errorMessage, type ImportReport, type LibraryRequest, type PreviewGame } from '../lib/mistakeClient'
 import {
-  colors, importLimits, mistakeTypes, moveLabel, thinkingErrors,
+  colors, importLimits, libraryCount, positionCount, mistakeTypes, moveLabel, thinkingErrors,
   type Choice, type Color, type GameChoice, type ImportFile, type Question,
 } from '../lib/mistakeLibrary'
 import { legalLine, legalUci, manualQuestion } from '../lib/mistakePgn'
@@ -149,17 +149,17 @@ function GameReview({ item, game, draft, wide, update }: {
   }
 
   return <article className="space-y-3 rounded-xl border border-stone-200 p-3 sm:p-4">
-    <h3 className="break-words font-bold">{item.file} · Game {item.number} · {game.metadata.white || 'Unknown'} vs. {game.metadata.black || 'Unknown'}</h3>
+    <h3 className="break-words font-bold">{item.file} · {game.standalone ? 'Position' : 'Game'} {item.number} · {game.metadata.white || 'Unknown'} vs. {game.metadata.black || 'Unknown'}</h3>
     <p className="text-sm text-stone-600">
       {game.metadata.date ?? 'Unknown date'} · {game.standalone ? 'Standalone position' : 'Full game'}
-      {item.existing && ' · Already in the library'}{item.inBatch && ` · Also appears as game ${item.inBatch} in this batch`}
+      {item.existing && ' · Already in the library'}{item.inBatch && ` · Also appears as entry ${item.inBatch} in this batch`}
     </p>
-    {item.conflict && <p className="font-bold text-rose-800">{item.conflict} This game will be skipped.</p>}
+    {item.conflict && <p className="font-bold text-rose-800">{item.conflict} This entry will be skipped.</p>}
     {game.warnings.map((warning, index) => <p key={index} className="text-sm text-amber-900">{warning}</p>)}
     <div className="flex flex-wrap items-end gap-3">
       <label className="flex items-center gap-2 text-sm font-bold">
         <input type="checkbox" checked={draft.save} disabled={Boolean(item.conflict)}
-          onChange={(event) => update((prev) => ({ ...prev, save: event.target.checked }))} /> Save reviewed game
+          onChange={(event) => update((prev) => ({ ...prev, save: event.target.checked }))} /> {game.standalone ? 'Save training position' : 'Save reviewed game'}
       </label>
       <label className={caption}>My color
         <select className={field} aria-label="My color" value={draft.side} disabled={Boolean(game.side)} onChange={(event) => {
@@ -252,6 +252,7 @@ export default function MistakeImport({ request, onClose, onSaved }: {
         ...(row.kind === 'manual' ? { answer: row.answer, line: row.line, hints: row.hints } : {}),
       }]
     })
+    if (!rows.length && items[Number(index)]?.game?.standalone) return []
     return [{ index: Number(index), side: draft.side, rows, keepExisting: draft.keepExisting }]
   })
   const save = async () => {
@@ -263,7 +264,10 @@ export default function MistakeImport({ request, onClose, onSaved }: {
     } catch (caught) { setError(errorMessage(caught)); setBusy(false) }
   }
   const changeFiles = (list: FileList | null) => { if (list) void upload(Array.from(list)) }
-  const positionCount = selection.reduce((sum, game) => sum + game.rows.length, 0)
+  const standalone = new Set(items.filter(item => item.game?.standalone).map(item => item.index))
+  const gameTotal = items.filter(item => item.game && !item.game.standalone).length
+  const selectedGames = selection.filter(item => !standalone.has(item.index)).length
+  const selectedPositions = selection.reduce((sum, game) => sum + game.rows.length, 0)
   const needsColor = Object.values(drafts).some((draft) => draft.save && !draft.side)
 
   return <section className={panel} aria-labelledby="import-heading">
@@ -279,16 +283,16 @@ export default function MistakeImport({ request, onClose, onSaved }: {
         <input type="file" className="mt-3 block max-w-full text-sm" accept=".pgn,application/x-chess-pgn,text/plain"
           multiple disabled={busy} onChange={(event) => { changeFiles(event.target.files); event.target.value = '' }} />
       </label>
-      {busy && <p role="status" className="mt-2">Reading games…</p>}
+      {busy && <p role="status" className="mt-2">Reading PGN entries…</p>}
     </div> : <div className="mt-4 space-y-4">
-      <p aria-live="polite">{items.length} games found · {items.reduce((sum, item) => sum + (item.game?.questions.length ?? 0), 0)} training questions · {items.filter((item) => item.error).length} skipped or invalid</p>
+      <p aria-live="polite">{libraryCount(gameTotal, items.reduce((sum, item) => sum + (item.game?.questions.length ?? 0), 0))} found · {items.filter((item) => item.error).length} skipped or invalid</p>
       {items.map((item) => item.game
         ? <GameReview key={item.index} item={item} game={item.game} wide={wide} draft={drafts[item.index]} update={(fn) =>
           setDrafts((previous) => ({ ...previous, [item.index]: fn(previous[item.index]) }))} />
-        : <p key={item.index} role="alert" className="break-words rounded-lg bg-rose-50 p-3 text-rose-900">{item.file} · Game {item.number} · {item.error}</p>)}
+        : <p key={item.index} role="alert" className="break-words rounded-lg bg-rose-50 p-3 text-rose-900">{item.file} · PGN entry {item.number} · {item.error}</p>)}
       {needsColor && <p className="text-sm text-amber-900">Choose your color for each game you want to save.</p>}
-      <LibraryButton primary disabled={busy || needsColor || !selection.length} onClick={() => void save()}>
-        {busy ? 'Saving…' : `Save ${selection.length} reviewed game${selection.length === 1 ? '' : 's'} and ${positionCount} position${positionCount === 1 ? '' : 's'}`}
+      <LibraryButton primary disabled={busy || needsColor || (!selectedGames && !selectedPositions)} onClick={() => void save()}>
+        {busy ? 'Saving…' : `Save ${selectedGames ? selectedGames + ' reviewed game' + (selectedGames === 1 ? '' : 's') + ' and ' : ''}${positionCount(selectedPositions)}`}
       </LibraryButton>
     </div>}
   </section>
