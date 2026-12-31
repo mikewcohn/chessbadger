@@ -240,7 +240,7 @@ export function report(
       const scored = moves.filter((f) => ids.has(f.g.id) && f.g.complete),
         logged = positions.filter((f) => ids.has(f.g.id) && f.kind !== 'practice')
       const manual = s.manual === 'all' ? games : full
-      const entries = filtered(logged.filter((f) => s.manual === 'all' || f.g.coverage === 'fully reviewed'))
+      const entries = filtered(logged.filter((f) => f.kind !== 'engine' && (s.manual === 'all' || f.g.coverage === 'fully reviewed')))
       const total = manual.every((f) => f.g.total !== null) ? sum(manual.map((f) => f.g.total!)) : 0
       const byGame = new Map<string, Rows>()
       for (const m of scored) {

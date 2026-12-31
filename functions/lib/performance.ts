@@ -218,7 +218,7 @@ export async function performanceAction(db: DB, owner: string, i: Row) {
   const lookup = new Map(games.map((g) => [g.id, g]))
   const positions: Fact[] = (
     await rows(
-      'SELECT id,game_id,ply,fen,mistake_type,thinking_error,retired,rule,streak,due FROM player_mistakes WHERE player_id=? ORDER BY id',
+      'SELECT id,game_id,ply,fen,identified_by,mistake_type,thinking_error,retired,rule,streak,due FROM player_mistakes WHERE player_id=? ORDER BY id',
     )
   ).map((p) => {
     const g = lookup.get(p.game_id)!
@@ -233,7 +233,7 @@ export async function performanceAction(db: DB, owner: string, i: Row) {
       thinking: p.thinking_error || 'Unclassified',
       level: mastery(p.rule, p.streak),
       status: p.retired ? 'Retired' : 'Active',
-      kind: g.exercises.has(p.ply) ? 'practice' : 'logged',
+      kind: g.exercises.has(p.ply) || p.identified_by === 'practice' ? 'practice' : p.identified_by === 'engine' ? 'engine' : 'logged',
     }
   })
   const pos = new Map(positions.map((f) => [f.position, f])),

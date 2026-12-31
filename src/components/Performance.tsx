@@ -17,6 +17,7 @@ import {
 import { profile, policy, coverage } from '../lib/gameAnalysis'
 import { TimedPractice } from './DailyPractice'
 import { SessionSummary } from './MistakePractice'
+import GameAnalysis from './GameAnalysis'
 import PgnViewer from './PgnViewer'
 import { Panel, Trend, Value, type Open } from './PerformanceCharts'
 import '../styles/performance.css'
@@ -246,7 +247,8 @@ function Filters({
   )
 }
 
-function Dashboard({ training, request }: { training: boolean; request: LibraryRequest }) {
+function Dashboard({ training, request, slug }: { training: boolean; request: LibraryRequest; slug: string }) {
+  const [manage, setManage] = useState(() => !training && location.hash === '#analysis')
   const dashboard = training ? 'training' : 'playing'
   const [data, set] = useState<Report>()
   const [busy, wait] = useState(true)
@@ -510,14 +512,15 @@ function Dashboard({ training, request }: { training: boolean; request: LibraryR
                 {value(l.cells[0], l.label)} {l.label}
               </span>
             ))}
-            <a className="link" href="/mistake-library/#analysis">
-              Manage analysis
-            </a>
+            <button className="link" aria-expanded={manage} onClick={() => setManage(!manage)}>
+              {manage ? 'Hide analysis' : 'Manage analysis'}
+            </button>
           </section>
         )}
+        {manage && <GameAnalysis slug={slug} request={request} onLogged={() => load()} />}
         {!n && !training && (
           <p>
-            No eligible games in this selection. Try All time or check the analysis queue in your Mistake Library.
+            No eligible games in this selection. Try All time or open Manage analysis above.
           </p>
         )}
         <div className="cards">
@@ -908,7 +911,7 @@ export default function Performance({ training }: { training: boolean }) {
       {player === undefined ? (
         'Checking your sign-in…'
       ) : player ? (
-        <Dashboard key={player.slug} training={training} request={request} />
+        <Dashboard slug={player.slug} key={player.slug} training={training} request={request} />
       ) : (
         <div className="box">
           <h1>Performance</h1>

@@ -102,7 +102,7 @@ export function processGames(slug: string) {
     op: string,
     work?: Work,
     results?: Result[],
-  ): Promise<{ job: Work | null; more: boolean }> => {
+  ): Promise<{ job: Work | null; more: boolean; added?: number }> => {
     const response = await fetch('/api/mistakes', {
       method: 'POST',
       cache: 'no-store',
@@ -167,7 +167,10 @@ export function processGames(slug: string) {
         idle()
         op = version !== generation ? 'release' : 'fail'
       }
-      if (!stopped && active) await call(op, job, results)
+      if (!stopped && active) {
+        const { added } = await call(op, job, results)
+        if (added) window.dispatchEvent(new Event('analysis-logged'))
+      }
       notify()
       delay = 150
     } catch {

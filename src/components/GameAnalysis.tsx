@@ -113,13 +113,20 @@ function Moves({ data: d, request, refresh }: { data: AnalysisDetail; request: L
   )
 }
 
-export default function GameAnalysis({ request, onLogged }: { request: LibraryRequest; onLogged: () => void }) {
+export default function GameAnalysis({ slug, request, onLogged }: { slug: string; request: LibraryRequest; onLogged: () => void }) {
   const [status, setStatus] = useState<Status>()
   const [detail, setDetail] = useState<AnalysisDetail>()
   const [error, setError] = useState('')
   const [estimates, setEstimates] = useState(false)
   const [selected, setSelected] = useState<string[]>([])
-  const [expanded, setExpanded] = useState(() => window.location.hash === '#analysis')
+  useEffect(() => {
+    let closed = false
+    let stop: (() => void) | undefined
+    void import('../lib/analysisWorker').then(({ processGames }) => {
+      if (!closed) stop = processGames(slug)
+    })
+    return () => { closed = true; stop?.() }
+  }, [slug])
   const seq = useRef(0)
   const refresh = useCallback(async () => {
     const key = ++seq.current
@@ -177,14 +184,8 @@ export default function GameAnalysis({ request, onLogged }: { request: LibraryRe
   const working = games.find((g) => g.state === 'running')
   const queued = count('pending') + count('running')
   return (
-    <section id="analysis" className="space-y-3 px-1 text-sm break-words">
+    <section id="analysis" className="box space-y-3 text-sm break-words">
       <div className="flex flex-wrap items-center gap-3">
-        <Button aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
-          {expanded ? 'Hide game analysis' : 'Game analysis'}
-        </Button>
-        <span className="text-stone-600">Stockfish evaluates your moves separately. Its grades never add mistakes to your log.</span>
-      </div>
-      {expanded && <div className="flex flex-wrap items-center gap-3">
         <strong>{libraryCount(games.length, status.positions)}</strong>
         <span role="status">
           {s.games} of {eligible} eligible {eligible === 1 ? 'game' : 'games'} analyzed ·{' '}
@@ -203,11 +204,10 @@ export default function GameAnalysis({ request, onLogged }: { request: LibraryRe
         <Button onClick={() => act('paused', !settings.paused)}>
           {settings.paused ? 'Resume' : 'Pause'} analysis
         </Button>
-      </div>}
-      {expanded && <p className="text-stone-600">Analysis runs while a signed-in page is active. You can pause it and resume later.</p>}
+      </div>
+      <p>Stockfish adds mistakes and blunders from new PGN imports to your library as Engine-identified. Reanalyzing updates scores only.</p>
       {error && <p role="alert">{error}</p>}
-      {expanded && (
-        <>
+      <div className="space-y-3">
           <p>
             {profile.engine} · {profile.nodes.toLocaleString()} nodes · {profile.id} · grading v{policy}. Private
             browser estimates.
@@ -319,8 +319,7 @@ export default function GameAnalysis({ request, onLogged }: { request: LibraryRe
               {detail?.id === g.id && <Moves request={request} data={detail} refresh={() => { onLogged(); void act('detail', null, g.id) }} />}
             </article>
           ))}
-        </>
-      )}
+      </div>
     </section>
   )
 }

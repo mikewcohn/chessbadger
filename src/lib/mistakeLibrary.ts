@@ -22,6 +22,7 @@ export type Answer = { uci: string; san: string; feedback: string; points: numbe
 export type Position = { ply: number; fen: string; color: Color; moveNumber: number; played: string | null; playedSan: string | null }
 export type Question = Position & {
   include: boolean
+  notes?: string
   kind: 'log' | 'practice' | 'unlabelled' | 'standalone' | 'manual'
   type: string
   thinking: string
@@ -49,10 +50,11 @@ export type ReviewGame = {
 }
 export type ImportFile = { name: string; pgn: string }
 export type Choice = {
+  notes?: string
   ply: number; type: string; thinking: string; played?: string; answer?: string; line?: string[]
   hints?: [string, string]
 }
-export type GameChoice = { index: number; side: Color; keepExisting?: boolean; rows: Choice[] }
+export type GameChoice = { skippedPlies?: number[]; index: number; side: Color; keepExisting?: boolean; rows: Choice[] }
 export type Filters = {
   search: string; opponent: string; type: string[]; thinking: string[]; color: Color[]
   period?:'any'|'last'|'this'|'custom'

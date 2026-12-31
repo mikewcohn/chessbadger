@@ -1,7 +1,7 @@
 import type { PracticeEnv } from './practice.ts'
 import { LibraryError } from './mistakeImport.ts'
 import { parseReviewGame } from '../../src/lib/mistakePgn.ts'
-import { isColor, validMistakeFields, type Color } from '../../src/lib/mistakeLibrary.ts'
+import { importLimits, isColor, validMistakeFields, type Color } from '../../src/lib/mistakeLibrary.ts'
 import {
   coverage,
   exclusions,
@@ -24,6 +24,7 @@ type Job = {
   revision: number
   side: Color
   backfill: number
+  import_skips: string | null
   coverage: string
   exclusion: string
   state: string
@@ -177,21 +178,41 @@ async function checkpoint(db: DB, owner: string, input: Record<string, unknown>)
       run = { profile, policy, completed: Date.now(), moves: draft }
     }
   }
-  const saved = await db
+  const finish = db
     .prepare(
       `UPDATE game_analysis SET draft=?,state=?,reason=?,lease=NULL,expires=NULL,updated=unixepoch(),
- current_run=coalesce(?,current_run),totals=coalesce(?,totals),revision=revision+1 WHERE ${where} RETURNING id`,
+ import_skips=CASE WHEN ?='complete' THEN NULL ELSE import_skips END, current_run=coalesce(?,current_run),totals=coalesce(?,totals),revision=revision+1 WHERE ${where} RETURNING id`,
     )
     .bind(
       run ? '[]' : json(draft),
       state,
       state === 'failed' ? 'Engine failed or returned no usable line' : '',
-      run ? json(run) : null,
+      state, run ? json(run) : null,
       run ? json(totals(draft, JSON.parse(job.timing!))) : null,
       ...args,
     )
-    .first()
-  if (!saved) throw bad()
+  if (run && job.import_skips != null) {
+    const handled = new Set<number>(JSON.parse(job.import_skips))
+    const records = draft.filter(m => !handled.has(m.ply) && m.method !== 'best' &&
+      (m.grade === 'Mistake' || m.grade === 'Blunder')).map(m => ({
+        id: crypto.randomUUID(), ply: m.ply, fen: m.fen, played: m.playedUci, san: m.playedSan,
+        answers: [{ uci: m.best.line[0], san: m.bestSan, feedback: '', points: 10, line: [m.bestSan] }],
+      }))
+    // The final checkpoint and new positions commit together. A stale lease
+    // cannot write either, and the unique game/ply key protects manual edits.
+    const insert = db.prepare(`INSERT INTO player_mistakes
+      (player_id,id,game_id,source_game_id,ply,fen,played,played_san,prompt,hints_json,answers_json,identified_by)
+      SELECT a.player_id, json_extract(r.value,'$.id'),a.id,a.id,json_extract(r.value,'$.ply'),
+        json_extract(r.value,'$.fen'),json_extract(r.value,'$.played'),json_extract(r.value,'$.san'),
+        '','["",""]',json_extract(r.value,'$.answers'),'engine'
+      FROM (SELECT * FROM game_analysis WHERE ${where}) a
+      JOIN mistake_games g USING(player_id,id), json_each(?) r
+      WHERE a.side=g.side AND g.standalone=0 AND a.import_skips IS NOT NULL
+      ON CONFLICT(player_id,game_id,ply) DO NOTHING`).bind(...args, json(records))
+    const [added, result] = await db.batch([insert, finish])
+    if (!(result.meta?.changes ?? result.changes)) throw bad()
+    return { state, added: added.meta?.changes ?? added.changes }
+  } else if (!await finish.first()) throw bad()
   return { state }
 }
 async function status(db: DB, owner: string, estimates: boolean) {
@@ -272,6 +293,18 @@ async function detail(db: DB, owner: string, id: string) {
 export type AnalysisDetail = Awaited<ReturnType<typeof detail>>
 export async function analysisAction(db: DB, owner: string, input: Record<string, unknown>) {
   const { op, id, value } = input
+  if (op === 'importStatus') {
+    const ids = input.ids
+    if (!Array.isArray(ids) || ids.length > importLimits.games || !ids.every(id => typeof id === 'string')) throw bad()
+    return db.prepare(`SELECT count(*) FILTER (WHERE state IN ('discover','pending','running')) pending,
+      count(*) FILTER (WHERE state IN ('failed','outdated')) failed,
+      count(*) FILTER (WHERE state='excluded') excluded,
+      coalesce(sum((SELECT count(*) FROM player_mistakes m WHERE m.player_id=a.player_id AND m.game_id=a.id
+        AND m.identified_by='engine')),0) added,
+      coalesce((SELECT paused FROM analysis_settings WHERE player_id=?),0) paused
+      FROM game_analysis a WHERE player_id=? AND id IN (SELECT value FROM json_each(?))`)
+      .bind(owner, owner, json(ids)).first()
+  }
   if (op === 'work') {
     if (
       !(await db
@@ -302,7 +335,7 @@ export async function analysisAction(db: DB, owner: string, input: Record<string
     const game = await detail(db, owner, id)
     const move = game.moves.find(m => m.ply === input.ply)
     if (!move || move.saved || move.original === 'practice') throw bad()
-    // Only a deliberate save creates a position. Take the move and answer from this owner's analysis.
+    // Manual additions use the answer from this owner’s analysis.
     const answer = { uci: move.best.line[0], san: move.bestSan, feedback: '', points: 10, line: [move.bestSan] }
     const saved = await db.prepare(`INSERT INTO player_mistakes
       (player_id,id,game_id,source_game_id,ply,fen,played,played_san,prompt,hints_json,answers_json,

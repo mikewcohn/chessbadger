@@ -21,7 +21,7 @@ const normalChoices = [choice(0, 'b', selected(4)), choice(1, 'w', selected(5))]
 function database(t, migrate = true) {
   const sqlite = new DatabaseSync(':memory:')
   t.after(() => sqlite.close())
-  for (const name of ['0001_d1_schema', '0004_players', '0027_add_practice_sessions', '0093_add_private_mistake_library', '0094_game_analysis', '0095_daily_practice','0096_performance','0097_coaching','0098_mistake_log', ...(migrate ? ['0099_one_mistake_per_move'] : [])]) {
+  for (const name of ['0001_d1_schema', '0004_players', '0027_add_practice_sessions', '0093_add_private_mistake_library', '0094_game_analysis', '0095_daily_practice','0096_performance','0097_coaching','0098_mistake_log', ...(migrate ? ['0099_one_mistake_per_move'] : []), '0100_import_analysis']) {
     sqlite.exec(readFileSync(new URL(`../migrations/${name}.sql`, import.meta.url), 'utf8'))
   }
   for (const token of ['one', 'two']) {
@@ -498,11 +498,12 @@ test('adapter streams complete, partial and legacy records across owners without
 })
 test('migrated games backfill after new imports, link current manual entries, invalidate changed source', async (t) => {
   const { call, sqlite } = database(t)
+  await call('import', { files, selection: normalChoices })
   sqlite.exec(
     'DROP TRIGGER analysis_import; DROP TRIGGER analysis_change; DROP TABLE game_analysis; DROP TABLE analysis_settings',
   )
-  await call('import', { files, selection: normalChoices })
   sqlite.exec(readFileSync(new URL('../migrations/0094_game_analysis.sql', import.meta.url), 'utf8'))
+  sqlite.exec(readFileSync(new URL('../migrations/0100_import_analysis.sql', import.meta.url), 'utf8'))
   await analysis(call, 'pause_old', { value: true })
   assert.equal(await next(call), null)
   const id = (await call('import', batch(ordinary))).body.gameIds[0]
@@ -1316,7 +1317,7 @@ test('migration and older backups keep the primary category and combine comments
   }
 })
 
-test('analyzed games only enter the log when explicitly saved with a comment', async (t) => {
+test('analyzed moves can be individually saved with a comment', async (t) => {
   const { call } = database(t)
   const id = (await call('import',batch(ordinary))).body.gameIds[0]
   await submit(call,await next(call))
@@ -1329,4 +1330,44 @@ test('analyzed games only enter the log when explicitly saved with a comment', a
   const log = (await call('log',{source:'engine'})).body
   assert.equal(log.total,1)
   assert.equal(log.entries[0].notes,value.notes)
+})
+
+test('first completed analysis adds only new errors and preserves manual notes and coaching totals', async (t) => {
+  const { call, sqlite } = database(t)
+  await analysis(call, 'default', { value: 'fully reviewed' })
+  const input = batch('[Date "2026.11.01"]\n' + ordinary)
+  input.selection[0].rows.push({ ...selected(1), answer: 'd2d4', notes: 'My own note' })
+  input.selection[0].skippedPlies = [7]
+  const { newGameIds: ids, selfIdentified } = (await call('import', input)).body
+  assert.equal(selfIdentified, 1)
+  const status = async () => (await analysis(call, 'importStatus', { ids })).body
+  assert.equal((await status()).pending, 1)
+  async function firstBatch() {
+    const job = await next(call)
+    const results = resultsFor(job)
+    for (const [i, row] of results.entries()) {
+      row.best = { ...row.played, line: ['d2d4'], value: [300, 200, 350, 450][i] }
+    }
+    assert.equal((await analysis(call, 'save', { ...job, results })).body.state, 'pending')
+  }
+  await firstBatch()
+  assert.equal((await status()).added, 0)
+  const last = await next(call)
+  assert.equal((await submit(call, last)).body.state, 'complete')
+  assert.equal((await submit(call, last)).status, 400)
+  assert.equal((await status()).added, 2)
+  assert.equal((await analysis(call,'importStatus',{ids},'two')).body.added, 0)
+  const saved = sqlite.prepare('SELECT * FROM player_mistakes ORDER BY ply').all()
+  assert.deepEqual(saved.map(r => [r.ply,r.identified_by,r.notes]), [[1,'self','My own note'],[3,'engine',''],[5,'engine','']])
+  assert.equal(JSON.parse(saved[1].answers_json)[0].uci, 'd2d4')
+  sqlite.exec("UPDATE player_mistakes SET thinking_error='T1' WHERE identified_by='engine'")
+  const sheet = (await call('performance',{op:'coach',dashboard:'playing',from:'2026-11-01',to:'2026-11-02'})).body
+  assert.deepEqual(sheet.counts,[0,1,0])
+  assert.equal(sheet.total,1)
+  assert.equal((await call('log',{source:'engine'})).body.total,2)
+  sqlite.exec("DELETE FROM player_mistakes WHERE identified_by='engine'")
+  await analysis(call,'again',{id:ids[0]})
+  await firstBatch()
+  await submit(call,await next(call))
+  assert.equal((await call('log')).body.total,1)
 })

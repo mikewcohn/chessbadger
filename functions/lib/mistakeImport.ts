@@ -219,6 +219,10 @@ const validateChoice = (game: ReviewGame, side: Color, input: Choice): Question 
   const original = game.questions.find((row) => row.ply === input.ply)
   const row = original ? { ...original } : manualQuestion(pos)
   if (!isLabel(input.type, mistakeTypes) || !isLabel(input.thinking, thinkingErrors)) throw new LibraryError('Invalid classification.')
+  if (input.notes !== undefined) {
+    if (!boundedText(input.notes, 4000)) throw new LibraryError('Comments must be at most 4,000 characters.')
+    row.notes = input.notes.trim()
+  }
   row.type = input.type
   row.thinking = input.thinking
   if (input.played !== undefined) {
@@ -266,6 +270,19 @@ async function saveGame(db: Database, owner: string, game: ReviewGame, choice: G
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).bind(owner, gameId, keys.identity, keys.fingerprint, keys.source, keys.context, Number(game.standalone), side,
       game.metadata.date, JSON.stringify(game.metadata), game.raw))
+  }
+
+  if (!existing && !game.standalone) {
+    const skipped = choice.skippedPlies ?? []
+    if (!Array.isArray(skipped) || skipped.length > importLimits.positions ||
+      !skipped.every(ply => game.positions.some(p => p.ply === ply && p.color === side))) {
+      throw new LibraryError('Invalid skipped moves.')
+    }
+    // The trigger creates the analysis job in this same transaction. Never
+    // reintroduce an omitted question, a practice-only move or a preview skip.
+    const handled = [...game.questions.map(q => q.ply), ...skipped]
+    statements.push(db.prepare('UPDATE game_analysis SET import_skips=? WHERE player_id=? AND id=?')
+      .bind(JSON.stringify(handled), owner, gameId))
   }
 
   // Preserve the original review text and decisions. Clocks can be enriched independently.
@@ -321,24 +338,24 @@ async function saveGame(db: Database, owner: string, game: ReviewGame, choice: G
     const records = newRows.map((row) => ({
       id: crypto.randomUUID(), ply: row.ply, fen: row.fen, played: row.played, playedSan: row.playedSan,
       prompt: row.prompt, hints: row.hints, answers: row.answers, type: row.type, thinking: row.thinking,
-      source: row.kind === 'practice' ? 'practice' : 'self',
+      notes: row.notes ?? '', source: row.kind === 'practice' ? 'practice' : 'self',
     }))
     statements.push(db.prepare(`
       INSERT INTO player_mistakes (
         player_id, id, game_id, source_game_id, ply, fen, played, played_san,
-        prompt, hints_json, answers_json, mistake_type, thinking_error, identified_by
+        prompt, hints_json, answers_json, mistake_type, thinking_error, identified_by, notes
       )
       SELECT ?, json_extract(item.value, '$.id'), ?,
         (SELECT id FROM mistake_games WHERE player_id = ? AND identity = ?),
         json_extract(item.value, '$.ply'), json_extract(item.value, '$.fen'),
         json_extract(item.value, '$.played'), json_extract(item.value, '$.playedSan'),
         json_extract(item.value, '$.prompt'), json_extract(item.value, '$.hints'), json_extract(item.value, '$.answers'),
-        json_extract(item.value, '$.type'), json_extract(item.value, '$.thinking'), json_extract(item.value, '$.source')
+        json_extract(item.value, '$.type'), json_extract(item.value, '$.thinking'), json_extract(item.value, '$.source'), json_extract(item.value, '$.notes')
       FROM json_each(?) item
     `).bind(owner, gameId, owner, attachedFragment ? keys.identity : existing?.identity ?? keys.identity, JSON.stringify(records)))
   }
   if (statements.length) await db.batch(statements)
-  return { gameId, saved: !existing || statements.length > 0, newPositions: newRows.length, skippedPositions: rows.length - newRows.length }
+  return { gameId, newGame: !existing, self: newRows.filter(row => row.kind !== 'practice').length, saved: !existing || statements.length > 0, newPositions: newRows.length, skippedPositions: rows.length - newRows.length }
 }
 
 export const commitImport = async (db: Database, owner: string, files: ImportFile[], selection: unknown) => {
@@ -348,7 +365,7 @@ export const commitImport = async (db: Database, owner: string, files: ImportFil
   const located = locateGames(files)
   if (selection.some((choice) => !located.some((item) => item.index === choice.index))) throw new LibraryError('An unknown game was selected.')
   const choices = new Map<number, GameChoice>(selection.map((choice) => [choice.index, choice]))
-  const report = { gameIds: [] as string[], gamesSaved: 0, gamesSkipped: 0, gamesFailed: 0, positionsSaved: 0, positionsSkipped: 0, positionsFailed: 0,
+  const report = { newGameIds: [] as string[], selfIdentified: 0, gameIds: [] as string[], gamesSaved: 0, gamesSkipped: 0, gamesFailed: 0, positionsSaved: 0, positionsSkipped: 0, positionsFailed: 0,
     failures: [] as { file: string; number: number; error: string }[] }
   for (const { file, number, index, game, error, bot } of located) {
     const choice = choices.get(index)
@@ -366,9 +383,11 @@ export const commitImport = async (db: Database, owner: string, files: ImportFil
         const result = await saveGame(db, owner, game, choice)
         if (!game.standalone) {
           report.gameIds.push(result.gameId)
+          if (result.newGame) report.newGameIds.push(result.gameId)
           if (result.saved) report.gamesSaved += 1
           else report.gamesSkipped += 1
         }
+        report.selfIdentified += result.self
         report.positionsSaved += result.newPositions
         report.positionsSkipped += result.skippedPositions + game.questions.filter((row) => !choice.rows.some((selected) => selected.ply === row.ply)).length
       } catch (error) {

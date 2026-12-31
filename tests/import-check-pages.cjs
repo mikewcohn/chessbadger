@@ -71,7 +71,7 @@ const manual = '[White "Guest"]\n[Black "Player"]\n[GRSide "Black"]\n\n1. f3 e5 
     assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
     await btn('Save 1 reviewed game and 0 training positions').tap()
     await skipped.waitFor()
-    await p.getByText(/Training positions · 0 saved, 1 skipped/).waitFor()
+    await p.getByText(/Training positions skipped · 1/).waitFor()
     const standalone = `[Event "Example"]
 [SetUp "1"]
 [FEN "rnbqkbnr/pppp1ppp/8/4p3/6P1/5P2/PPPPP2P/RNBQKBNR b KQkq - 0 2"]
@@ -90,7 +90,7 @@ const manual = '[White "Guest"]\n[Black "Player"]\n[GRSide "Black"]\n\n1. f3 e5 
     await played.fill('d8h4')
     await btn('Finish import').tap()
     await skipped.waitFor()
-    await p.getByText(/Training positions · 0 saved, 1 skipped/).waitFor()
+    await p.getByText(/Training positions skipped · 1/).waitFor()
 
     await upload(reviewed)
     await btn('Stop checking').tap()
@@ -101,7 +101,7 @@ const manual = '[White "Guest"]\n[Black "Player"]\n[GRSide "Black"]\n\n1. f3 e5 
     await filteredSave.tap()
     await skipped.waitFor()
     // The PGN also contains one unselected practice question.
-    await p.getByText(/Training positions · 1 saved, 2 skipped/).waitFor()
+    await p.getByText(/Training positions skipped · 2/).waitFor()
     await p
       .getByRole('region', { name: 'Mistake log' })
       .getByText('Missed opportunity', { exact: true })
@@ -113,6 +113,41 @@ const manual = '[White "Guest"]\n[Black "Player"]\n[GRSide "Black"]\n\n1. f3 e5 
       result.entries.map((row) => row.played),
       ['Nc3'],
     )
+    await upload('[White "Player"]\n[Black "Guest2"]\n[GRSide "White"]\n\n1. f3 e5 2. g4 Qh4# 0-1')
+    const moves = p.getByLabel('Add my move numbers')
+    const analyze = btn('Add and analyze')
+    await moves.fill('1 First\n1 Again')
+    await analyze.tap()
+    await p.getByText(/Combine your comments/).waitFor()
+    await moves.fill('3')
+    await analyze.tap()
+    await p.getByText(/You did not play move 3/).waitFor()
+    const note = "I didn't see 2... Qh4#, mate in 1."
+    await moves.fill('1\n\n2 ' + note)
+    assert(await btn('Save 1 reviewed game and 0 training positions').isDisabled())
+    await analyze.tap()
+    const comments = p.getByLabel('Comment (optional)')
+    assert.equal(await comments.nth(1).inputValue(), note)
+    await comments.nth(1).fill(note + ' Ouch!')
+    const saveNotes = btn('Save 1 reviewed game and 2 training positions')
+    await saveNotes.waitFor()
+    assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+    await saveNotes.tap()
+    await p.getByText(/Self-identified mistakes added · 2/).waitFor()
+    const saved = await p.request.post(base + '/api/mistakes', { data: { action: 'log' } })
+    const { entries } = await saved.json()
+    assert.equal(entries.length, 3)
+    assert.equal(entries.find(row => row.played === 'g4').notes, note + ' Ouch!')
+    assert.equal(entries.find(row => row.played === 'g4').source, 'self')
+    assert.equal(entries.find(row => row.played === 'f3').notes, '')
+    // No annotations or manual positions. Black misses mate in one.
+    await upload('[White "Guest3"]\n[Black "Player"]\n[GRSide "Black"]\n[Date "2026.11.04"]\n\n1. f3 e5 2. g4 Nc6 *')
+    await btn('Save 1 reviewed game and 0 training positions').tap()
+    await p.getByText('Engine-identified mistakes added · 1', { exact: true }).waitFor()
+    const engineLog = await p.request.post(base + '/api/mistakes', { data: { action: 'log', source: 'engine' } })
+    const engineEntries = (await engineLog.json()).entries
+    assert(engineEntries.some(row => row.played === 'Nc6' && row.source === 'engine'))
+    assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
     assert.deepEqual(errors, [])
     console.log('Import checks passed on desktop and mobile')
   } finally {

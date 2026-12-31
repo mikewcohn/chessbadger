@@ -262,7 +262,7 @@ const base = 'http://127.0.0.1:8793',
       buffer: fs.readFileSync('tests/fixtures/chessbase-review-3.1.pgn'),
     })
     await tab.getByRole('button', { name: /Save 2 reviewed games/ }).click()
-    await button('Game analysis').waitFor()
+    await tab.getByText(/Self-identified mistakes added/).waitFor()
     for (let i = 0; i < 50; i++) {
       const status = await rpc({ action: 'analysis', op: 'status' })
       if (status.summary.games === 2) break

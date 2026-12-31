@@ -193,11 +193,15 @@ and public progress includes only public puzzle attempts.
 
 Apply D1 migration 0098 after 0097 before deploying the new library. The default
 **View Library** screen counts one mistake per move across all pages, including
-retired positions. Games without logged mistakes, practice-only positions and
-automatic engine grades do not add rows. Existing logged entries default to
+retired positions. Games without mistakes and practice-only positions do not add rows. Existing logged entries default to
 self-identified. Use **Edit** to change the source, category or optional comment.
 Select a category count to filter the list. **Total mistakes** clears just that
 category, keeping search, dates and other filters in place. Click the opponent or move to open the board.
+
+For a full game, enter one move number per line with an optional comment
+(e.g. `25 I missed a chance to win a pawn with Rxf2`). Choose **Add and analyze**
+to check the moves and edit comments before saving. These mistakes remain
+self-identified even when Stockfish supplies the practice answers.
 
 During PGN preview, Stockfish checks each selected mistake with a known played
 move against its first choice from the position before that move. This quick
@@ -208,7 +212,8 @@ If checking stops, retry or continue with the remaining moves unchecked.
 
 Search matches opponents, comments and moves. Date filters include both
 endpoints. The coaching sheet
-still restricts its counts to fully reviewed eligible games. Coaching CSV
+counts manual mistakes from fully reviewed eligible games. Engine-identified
+entries can be flagged for discussion without changing those counts. Coaching CSV
 exports include one row per mistake, with private comments only when selected.
 Version 3 backups retain sources. Older files with multiple entries per move
 keep the first classification and combine comments into a single note.
@@ -218,17 +223,20 @@ Use the updated app to restore new archives.
 
 ### Release 3 game analysis
 
-Import the same original reviewed PGN and confirm once. Games with no questions
-are saved without making a practice item. Use the existing color selector when
-the file lacks a valid GRSide. The account name never determines color. Play
-can resume immediately. Open **Game analysis** in the signed-in library to
-check progress, correct the analysis side, mark a game as a bot or training only,
-set a default manual coverage for future imports, or select games for a bulk
-coverage change. Correcting the analysis side leaves saved exercises alone.
-Manual coverage starts unknown. Future manual rates should require explicit
-full review. Engine grades alone never create or edit exercises.
-To save a finding, open **View moves**, choose **Log mistake** and save the
-mistake. This also makes the position available for practice.
+Apply D1 migration 0100 after 0099 before deploying. Only new full games
+imported from PGN get a pending list of plies already handled at import.
+The first completed analysis adds remaining mistakes and blunders as
+**Engine-identified**, with Stockfish's preferred move as the practice answer.
+It leaves existing entries, manual comments, skipped moves and practice-only
+questions alone. Inaccuracies stay in Performance. Reanalysis and backfill
+update statistics only. Previously imported games are unaffected.
+
+The import summary reports self-identified entries immediately and updates
+as background checks finish. Use **Performance → Manage analysis** to check
+progress, resume paused analysis, retry failures, correct the analysis side
+or adjust manual review coverage. Manual review defaults to unknown. The
+site never assumes that automatic analysis counts as a full personal review.
+Use **View moves** to inspect individual grades or log another move.
 
 New games and migration backfill use the same owner/game key. A D1 trigger
 registers every successful insert. Discovery examines up to three games per
@@ -402,7 +410,7 @@ A field accepts alternatives, and different fields narrow the matches. Select
 a headline number, chart point, bar or table value for paginated evidence.
 Select **Review game** to open its board. **Practice These Positions** takes
 unique saved positions across all pages, shuffles them and defaults to practice
-only. No engine finding creates a position. The Today queue uses the normal
+only. The Today queue uses the normal
 daily scheduler. Retired entries require explicit practice-only inclusion.
 
 - Default dates cover today and 29 prior days against the preceding 30 days.

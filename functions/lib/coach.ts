@@ -104,12 +104,12 @@ export async function coachAction(db: PracticeEnv['DB'], owner: string, i: Row, 
   const pool = positions
     .filter(
       (f) =>
-        f.kind === 'logged' &&
+        (f.kind === 'logged' || (f.kind === 'engine' && flags.has(f.position))) &&
         !f.g.reason &&
         (within(f) || (i.older === true && f.date && f.date < from && flags.get(f.position)?.state === 'open')),
     )
     .sort((a, b) => b.date.localeCompare(a.date) || a.g.id.localeCompare(b.g.id) || a.ply! - b.ply!)
-  const logs = pool.filter((f) => within(f) && reviewed(f)),
+  const logs = pool.filter((f) => f.kind === 'logged' && within(f) && reviewed(f)),
     top = leading(games, logs)
   const flagged = pool.filter((f) => flags.get(f.position)?.state === 'open')
   const available = new Map(pool.map((p) => [p.position!, p]))

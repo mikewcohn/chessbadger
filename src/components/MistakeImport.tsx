@@ -11,7 +11,7 @@ import MistakeReviewBoard from './MistakeReviewBoard'
 import { StockfishEngine } from '../lib/stockfishEngine'
 
 type DraftRow = Question & { engineMove?: string; duplicate?: boolean; answer?: string; line?: string[]; continuation?: string; confirmedPlayed?: string }
-type GameDraft = { save: boolean; side: Color | ''; keepExisting: boolean; questions: DraftRow[] }
+type GameDraft = { moves: string; save: boolean; side: Color | ''; keepExisting: boolean; questions: DraftRow[] }
 
 type Drafts = Record<number, GameDraft>
 
@@ -122,6 +122,10 @@ function QuestionEditor({ row, side, wide, previousMove, onChange }: { row: Draf
         {row.warnings.map((warning) => <p key={warning} className="text-sm text-amber-900">{warning}</p>)}
         {row.conflict && <p className="text-sm font-bold text-amber-900">{row.conflict}</p>}
         {confirmMove}
+        {!row.duplicate && row.kind !== 'practice' && <label className={caption}>Comment (optional)
+          <textarea className={field} rows={2} maxLength={4000} value={row.notes ?? ''}
+            onChange={(event) => onChange({ notes: event.target.value })} />
+        </label>}
         {manual && <>
           <div className="grid gap-2 lg:grid-cols-2">
             <label className={caption}>Best move in UCI
@@ -158,7 +162,6 @@ function GameReview({ item, game, draft, wide, update }: {
   item: PreviewGame; game: NonNullable<PreviewGame['game']>; draft: GameDraft; wide: boolean
   update: (fn: (previous: GameDraft) => GameDraft) => void
 }) {
-  const [moves, setMoves] = useState('')
   const [notice, setNotice] = useState('')
   const changeRow = (ply: number, patch: Partial<DraftRow>) => update((prev) => ({
     ...prev, questions: prev.questions.map((row) => row.ply === ply ? { ...row, ...patch } : row),
@@ -166,20 +169,27 @@ function GameReview({ item, game, draft, wide, update }: {
 
   const addMoves = () => {
     setNotice('')
-    const numbers = [...new Set(moves.trim().split(/[\s,]+/))]
-    if (!draft.side || numbers.some((number) => !/^[1-9]\d{0,4}$/.test(number))) {
-      setNotice('Choose your color and enter move numbers such as 8, 11, 14.')
-      return
+    if (!draft.side) return setNotice('Choose your color first.')
+    const rows: DraftRow[] = []
+    const text = draft.moves.trim()
+    // Preserve the original shorthand for a single list of bare move numbers.
+    const lines = /^\d+(?:[ ,\t]+\d+)*$/.test(text) ? text.split(/[ ,\t]+/) : text.split('\n')
+    for (const [index, line] of lines.entries()) {
+      if (!line.trim()) continue
+      const match = /^([1-9]\d{0,4})(?:\s+(.+))?$/.exec(line.trim())
+      if (!match) return setNotice(`Start line ${index + 1} with a move number, followed by an optional comment.`)
+      const number = Number(match[1])
+      const notes = match[2] ?? ''
+      if (notes.length > 4000) return setNotice(`Keep the comment for move ${number} to 4,000 characters or fewer.`)
+      const position = game.positions.find(pos => pos.color === draft.side && pos.moveNumber === number)
+      if (!position) return setNotice(`You did not play move ${number} as ${colors[draft.side]} in this game.`)
+      if (draft.questions.some(row => row.ply === position.ply))
+        return setNotice(`Move ${number} is already in the review. Remove that line before adding more moves.`)
+      if (rows.some(row => row.ply === position.ply)) return setNotice(`Combine your comments for move ${number} on one line.`)
+      rows.push({ ...manualQuestion(position), notes })
     }
-    const positions = numbers.map((number) => game.positions.find((pos) => pos.color === draft.side && pos.moveNumber === Number(number)))
-    const missing = numbers.filter((_, index) => !positions[index])
-    if (missing.length) { setNotice(`You did not play moves ${missing.join(', ')} as ${colors[draft.side]} in this game.`); return }
-    const rows = positions.filter((position) => position && !draft.questions.some((row) => row.ply === position.ply))
-      .flatMap((position) => position ? [manualQuestion(position)] : [])
-    if (!rows.length) { setNotice('Those positions are already in the review.'); return }
     if (draft.questions.length + rows.length > importLimits.positions) { setNotice('Select at most 80 positions per game.'); return }
-    update((prev) => ({ ...prev, questions: [...prev.questions, ...rows] }))
-    setMoves('')
+    update((prev) => ({ ...prev, moves: '', questions: [...prev.questions, ...rows] }))
   }
 
   return <article className="space-y-3 rounded-xl border border-stone-200 p-3 sm:p-4">
@@ -214,11 +224,16 @@ function GameReview({ item, game, draft, wide, update }: {
     </ul>}
     {!draft.questions.length && <p className="text-sm">No training questions in this game.</p>}
     {!game.standalone && <div className="flex flex-wrap items-end gap-2">
-      <label className={caption}>Add my move numbers
-        <input className={field} placeholder="8, 11, 14, 15" maxLength={400} value={moves}
-          onChange={(event) => setMoves(event.target.value)} />
+      <label className={`${caption} min-w-0 flex-auto`}>Add my move numbers
+        <span className="block font-normal">Enter one move number per line, followed by an optional comment.</span>
+        <textarea className={`${field} mt-1 font-normal`} rows={4} placeholder={'25 I missed a chance to win a pawn with Rxf2\n48'}
+          value={draft.moves} onChange={(event) => {
+            const moves = event.target.value
+            setNotice('')
+            update(prev => ({ ...prev, moves }))
+          }} />
       </label>
-      <LibraryButton onClick={addMoves} disabled={!moves.trim() || !draft.save}>Add and analyze</LibraryButton>
+      <LibraryButton onClick={addMoves} disabled={!draft.moves.trim() || !draft.save}>Add and analyze</LibraryButton>
     </div>}
     {notice && <p role="status" className="text-sm text-amber-900">{notice}</p>}
   </article>
@@ -264,7 +279,7 @@ export default function MistakeImport({ request, onClose, onSaved }: {
       setFiles(input)
       setItems(preview.games)
       setDrafts(Object.fromEntries(preview.games.flatMap((item) => item.game ? [[item.index, {
-        save: !item.conflict && !item.inBatch, side: item.game.side, questions: item.game.questions, keepExisting: false,
+        moves: '', save: !item.conflict && !item.inBatch, side: item.game.side, questions: item.game.questions, keepExisting: false,
       }]] : [])))
     } catch (caught) { if (!controller.signal.aborted) setError(errorMessage(caught)) }
     finally { if (!controller.signal.aborted) setBusy(false) }
@@ -282,13 +297,15 @@ export default function MistakeImport({ request, onClose, onSaved }: {
       if (row.kind === 'manual' && (!row.answer || !legalLine(row.fen, row.line ?? [row.answer], row.answer))) return []
       if (row.kind !== 'manual' && !row.answers.some((answer) => answer.points > 0)) return []
       return [{
-        ply: row.ply, type: row.type, thinking: row.thinking,
+        ply: row.ply, type: row.type, thinking: row.thinking, notes: row.notes,
         ...(row.confirmedPlayed ? { played: row.confirmedPlayed } : {}),
         ...(row.kind === 'manual' ? { answer: row.answer, line: row.line, hints: row.hints } : {}),
       }]
     })
     if (!rows.length && items[Number(index)]?.game?.standalone) return []
-    return [{ index: Number(index), side: draft.side, rows, keepExisting: draft.keepExisting }]
+    const skippedPlies = draft.questions.filter(row => row.color === draft.side && row.kind === 'manual' &&
+      !rows.some(saved => saved.ply === row.ply)).map(row => row.ply)
+    return [{ index: Number(index), side: draft.side, rows, skippedPlies, keepExisting: draft.keepExisting }]
   })
   const save = async () => {
     setError('')
@@ -309,6 +326,7 @@ export default function MistakeImport({ request, onClose, onSaved }: {
   const gameTotal = items.filter(item => item.game && !item.game.standalone).length
   const selectedGames = selection.filter(item => !standalone.has(item.index)).length
   const selectedPositions = selection.reduce((sum, game) => sum + game.rows.length, 0)
+  const pendingMoves = Object.values(drafts).some(draft => draft.save && draft.moves.trim())
   const needsColor = Object.values(drafts).some((draft) => draft.save && !draft.side)
 
   return <section className={panel} aria-labelledby="import-heading">
@@ -343,7 +361,8 @@ export default function MistakeImport({ request, onClose, onSaved }: {
         {mistakes.length > candidates.length && <p>Enter the original move to check standalone positions with unknown moves.</p>}
       </div>
       {needsColor && <p className="text-sm text-amber-900">Choose your color for each game you want to save.</p>}
-      <LibraryButton primary disabled={busy || checking || needsColor || (!selectedGames && !selectedPositions && !matches.length)} onClick={() => void save()}>
+      {pendingMoves && <p className="text-sm">Select Add and analyze or clear the move numbers before saving.</p>}
+      <LibraryButton primary disabled={busy || checking || pendingMoves || needsColor || (!selectedGames && !selectedPositions && !matches.length)} onClick={() => void save()}>
         {busy ? 'Saving…' : !selection.length ? 'Finish import' : `Save ${selectedGames ? selectedGames + ' reviewed game' + (selectedGames === 1 ? '' : 's') + ' and ' : ''}${positionCount(selectedPositions)}`}
       </LibraryButton>
     </div>}

@@ -6,6 +6,7 @@ export type PreviewGame = {
   game?: Omit<ReviewGame, 'raw' | 'timing' | 'questions'> & { questions: (Question & { duplicate?: boolean })[] }
 }
 export type ImportReport = {
+  newGameIds: string[]; selfIdentified: number
   gameIds: string[]; gamesSaved: number; gamesSkipped: number; gamesFailed: number
   positionsSaved: number; positionsSkipped: number; positionsFailed: number; stockfishSkipped?: number
   failures: { file: string; number: number; error: string }[]
