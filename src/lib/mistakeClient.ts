@@ -20,6 +20,7 @@ export type PracticeView = {
   nextHint: number | null; visibleHints: { number: number; text: string }[]; outcome: '' | 'solved' | 'revealed'; tried: boolean; feedback: string
   opponent?: string | null; date?: string | null
   previousMove?: string
+  mistakeId?: string
   move?: PracticeMove
   detail?: Detail
 }

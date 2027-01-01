@@ -37,7 +37,8 @@ function ParallelArrows({ id, arrows, color }: { id: string; arrows: Arrow[]; co
   </svg>
 }
 
-export default function MistakePositionBoard({ fen, color, disabled = false, showInput = true, renderLayout, arrows, lastMove, onMove }: {
+export default function MistakePositionBoard({ fen, color, disabled = false, showInput = true, renderLayout, arrows, lastMove, highlight, onMove }: {
+  highlight?: 'last' | 'miss' | 'correct'
   renderLayout?: (board: ReactNode, input: ReactNode) => ReactNode
   fen: string; color: Color; disabled?: boolean; showInput?: boolean; arrows?: Arrow[]; lastMove?: string; onMove: (uci: string) => void
 }) {
@@ -97,7 +98,13 @@ export default function MistakePositionBoard({ fen, color, disabled = false, sho
     ? { startSquare: lastMove.slice(0, 2), endSquare: lastMove.slice(2, 4), color: '#e58b09' }
     : undefined
   const comparison = parallel ? undefined : visibleArrows
-  const boardArrows = moveArrow ? [moveArrow, ...(comparison ?? [])] : comparison
+  const tint = highlight === 'miss' ? '#f05252' : highlight === 'correct' ? '#38d97c' : '#ffda27'
+  const highlights = highlight && moveArrow ? Object.fromEntries(
+    [moveArrow.startSquare, moveArrow.endSquare].map((square, i) => [
+      square, { ...BOARD_SQUARE_STYLES[board][square], boxShadow: 'inset 0 0 0 100px ' + tint + (i ? '99' : '70') },
+    ]),
+  ) : {}
+  const boardArrows = moveArrow && !highlight ? [moveArrow, ...(comparison ?? [])] : comparison
 
   const input = showInput && <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => {
       event.preventDefault()
@@ -118,7 +125,7 @@ export default function MistakePositionBoard({ fen, color, disabled = false, sho
         id, position: fen, boardOrientation: color === 'b' ? 'black' : 'white',
         allowDragging: canMove, allowDrawingArrows: false, arrows: boardArrows, animationDurationInMs: 0,
         canDragPiece: ({ square }) => Boolean(canMove && square && game.get(square as Square)?.color === game.turn()),
-        squareStyles: { ...BOARD_SQUARE_STYLES[board], ...(selected ? { [selected]: { boxShadow: 'inset 0 0 0 4px #b45309' } } : {}) },
+        squareStyles: { ...BOARD_SQUARE_STYLES[board], ...highlights, ...(selected ? { [selected]: { boxShadow: 'inset 0 0 0 4px #b45309' } } : {}) },
         pieces: PIECE_THEMES[pieces].pieces, lightSquareStyle: theme.light, darkSquareStyle: theme.dark,
         lightSquareNotationStyle: { color: theme.lightNotation }, darkSquareNotationStyle: { color: theme.darkNotation },
         onPieceDrop: ({ sourceSquare, targetSquare }) => moveTo(sourceSquare, targetSquare),

@@ -784,11 +784,9 @@ function Dashboard({
           />
         ) : practice ? (
           <TimedPractice
-            day={today.day}
             key={practice.session + practice.number}
             view={practice}
             request={request}
-            returnTo="report"
             apply={(result) => ('summary' in result ? close() : play(result))}
             close={close}
           />

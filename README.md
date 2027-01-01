@@ -171,8 +171,16 @@ name and PIN or passphrase. Select the original ChessBase Game Review
 `-review.pgn` or legacy `-mistakes.pgn` files, review the positions, and confirm the
 batch. Log decisions are selected by default. Practice decisions can be included
 explicitly. Saved games and mistakes live in the player’s private D1 library.
-Stockfish runs in the browser for automatic game analysis and interactive hints.
+Stockfish runs in the browser for automatic game analysis and move suggestions.
 Each practice set starts fresh. Individual attempts stay in history even if you leave early.
+
+Yellow squares show the previous move. After a miss, try again, reveal the
+answer or move on. **Analyze** lets you play both sides on the same board.
+**Show best move** draws an arrow without playing the move. Browser Back
+returns to your attempt, then to the list, report or game where you started.
+Moving to the next position adds no browser history. After solving or
+revealing the answer, **Retire position** removes it from ordinary practice.
+Use **Undo** to restore it or reactivate it later from the library.
 
 Test locally with Node 22.23.1 and npm 10.9.8:
 

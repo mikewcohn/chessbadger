@@ -1,4 +1,3 @@
-import { showDailyReviews } from '../lib/reviewSchedule'
 import { checkAttempt } from '../lib/practiceEngine'
 import { reviewDate, shortDate } from '../lib/reportDates'
 import { useEffect, useRef, useState } from 'react'
@@ -143,15 +142,11 @@ export function LibrarySettings({
 }
 
 export function TimedPractice({
-  returnTo,
-  day,
   view,
   request,
   apply,
   close,
 }: {
-  day: string
-  returnTo: 'list' | 'report'
   view: PracticeView
   request: LibraryRequest
   apply: (v: PracticeResult) => void
@@ -160,10 +155,17 @@ export function TimedPractice({
   const idle = useRef(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [retired, retire] = useState(false)
+  const detail = view.detail
   const pending = useRef(false)
   const analysis = useRef<AbortController | null>(null)
-  useEffect(() => () => analysis.current?.abort(), [])
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+      analysis.current?.abort()
+    }
+  }, [])
   const last = useRef(performance.now())
   const activity = useRef(performance.now())
   const retry = useRef<() => void>(() => {})
@@ -172,10 +174,21 @@ export function TimedPractice({
     pending.current = true
     setBusy(true)
     setError('')
+    const update = (result: PracticeResult) => {
+      if (mounted.current) apply(result)
+    }
     try {
       if (input.action === 'tools') {
         await request(input)
-        retire(true)
+        if (detail)
+          update({
+            ...view,
+            detail: {
+              ...detail,
+              retired: Number(input.op === 'retire'),
+              scheduleRevision: detail.scheduleRevision + 1,
+            },
+          })
       } else if (input.step === 'move') {
         const controller = new AbortController()
         analysis.current = controller
@@ -187,9 +200,9 @@ export function TimedPractice({
           if (controller.signal.aborted) return
           const checks = await checkAttempt(view.fen, String(input.uci), controller.signal).catch(() => null)
           if (controller.signal.aborted) return
-          apply(await request<PracticeResult>({ ...input, checks }, controller.signal))
-        } else apply(result)
-      } else apply(await request<PracticeResult>(input))
+          update(await request<PracticeResult>({ ...input, checks }, controller.signal))
+        } else update(result)
+      } else update(await request<PracticeResult>(input))
     } catch (e) {
       setError(errorMessage(e))
       retry.current = () => void save(input)
@@ -227,7 +240,7 @@ export function TimedPractice({
       idle.current = false
       activity.current = now
     }
-    const visibility = () => document.hidden ? tick.current() : update()
+    const visibility = () => (document.hidden ? tick.current() : update())
     const interval = setInterval(() => tick.current(), 1000)
     document.addEventListener('visibilitychange', visibility)
     document.addEventListener('pointerdown', update)
@@ -248,35 +261,24 @@ export function TimedPractice({
         </div>
       )}
       <MistakePractice
-        returnTo={returnTo}
-        sessionInfo={
-          showDailyReviews &&
-          view.detail &&
-          view.mode === 'daily' && (
-            <span>Next review {view.detail.due ? reviewDate(view.detail.due, day) : 'now'}</span>
-          )
-        }
+        request={request}
         manage={
-          view.detail && (
-            <div className="mt-3">
-              {view.detail.retired || retired ? (
-                <span>Retired</span>
-              ) : (
-                <Button
-                  disabled={busy}
-                  onClick={() =>
-                    save({
-                      action: 'tools',
-                      op: 'retire',
-                      id: view.detail!.id,
-                      revision: view.detail!.scheduleRevision,
-                    })
-                  }
-                >
-                  Retire position
-                </Button>
-              )}
-            </div>
+          detail && (
+            <button
+              type="button"
+              className="min-h-11 cursor-pointer text-sm font-semibold text-stone-600 hover:underline"
+              disabled={busy}
+              onClick={() =>
+                save({
+                  action: 'tools',
+                  op: detail.retired ? 'activate' : 'retire',
+                  id: detail.id,
+                  revision: detail.scheduleRevision,
+                })
+              }
+            >
+              {detail.retired ? 'Retired · Undo' : 'Retire position'}
+            </button>
           )
         }
         view={view}

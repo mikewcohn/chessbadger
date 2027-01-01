@@ -460,6 +460,7 @@ const practiceView = async (
     tried: current.tried,
     feedback: current.feedback,
     review: current.review,
+    ...(!current.outcome && move ? { mistakeId: pos.mistake_id } : {}),
     ...(current.outcome ? { detail: await getEntry(db, owner, pos.mistake_id) } : {}),
   }
 }
@@ -740,7 +741,7 @@ export const practiceAction = async (db: Database, owner: string, input: Record<
     state.current = initialPosition(pos.number)
   } else {
     const current = state.current
-    if (input.step === 'next' && current.outcome) {
+    if (input.step === 'next' && (current.outcome || (current.tried && current.shownFen))) {
       if (shortcut) {
         if (!state.remaining?.length) return finish()
         const id = state.remaining.shift()!

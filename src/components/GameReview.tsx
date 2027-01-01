@@ -88,9 +88,8 @@ function Rehearsal({
         view={view}
         busy={busy}
         step={step}
-        returnTo="game"
+        rehearsal={detail}
         manage={null}
-        sessionInfo={null}
       />
     </>
   )

@@ -1,10 +1,10 @@
 import { shortDate } from '../lib/reportDates'
 import { createPortal } from 'react-dom'
-import { useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Move } from 'chess.js'
 import { colors, mistakeTypes, thinkingErrors, type Detail } from '../lib/mistakeLibrary'
 import { legalUci } from '../lib/mistakePgn'
-import type { PracticeView } from '../lib/mistakeClient'
+import type { LibraryRequest, PracticeView } from '../lib/mistakeClient'
 import { LibraryButton } from './MistakeControls'
 import PgnViewer from './PgnViewer'
 import MistakePositionBoard from './MistakePositionBoard'
@@ -98,7 +98,8 @@ export function SourceGame({ detail }: { detail: Detail }) {
             <div className="space-y-3">
               <p className="break-words text-sm">
                 {metadata.white || 'Unknown'} vs. {metadata.black || 'Unknown'} ·{' '}
-                {detail.date ? shortDate(detail.date) : 'Unknown date'} · {metadata.result || 'Unknown result'}
+                {detail.date ? shortDate(detail.date) : 'Unknown date'} ·{' '}
+                {metadata.result || 'Unknown result'}
               </p>
               <PgnViewer
                 pgn={detail.raw}
@@ -109,7 +110,9 @@ export function SourceGame({ detail }: { detail: Detail }) {
               {metadata.site && <p className="break-words text-sm text-stone-600">{metadata.site}</p>}
               <details>
                 <summary className="cursor-pointer text-sm font-bold">Source PGN</summary>
-                <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-all text-xs">{detail.raw}</pre>
+                <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-all text-xs">
+                  {detail.raw}
+                </pre>
               </details>
             </div>
           )}
@@ -139,35 +142,54 @@ export function MistakeAnalysis({ detail }: { detail: Detail }) {
   )
 }
 
-const reminders = {
-  T1: 'What did my opponent’s last move threaten?',
-  T2: 'What checks, captures or threats could I play?',
-  T3: 'After I move, what is my opponent’s strongest reply?',
-}
-
 export default function MistakePractice({
-  returnTo,
   view,
   busy,
   step,
   manage,
-  sessionInfo,
+  request,
+  rehearsal,
 }: {
-  returnTo: 'list' | 'report' | 'game'
-  sessionInfo: ReactNode
-  manage: ReactNode
   view: PracticeView
   busy: boolean
   step: (step: string, uci?: string) => void
+  manage: ReactNode
+  request?: LibraryRequest
+  rehearsal?: Detail
 }) {
-  const backLabel = { list: 'Back to list', report: 'Back to report', game: 'Back to game' }[returnTo]
+  const [analyzing, setAnalyzing] = useState(false)
+  const [loaded, setLoaded] = useState<Detail>()
+  const [failed, setFailed] = useState(false)
+  const analysisKey = useRef<string | null>(null)
+  const detail = view.detail ?? rehearsal ?? loaded
+  const incorrect = !view.outcome && Boolean(view.feedback)
+  const answered = !!view.outcome || incorrect
+
+  // Keep the parent panel's key. Only analysis adds a history entry within a set.
+  useEffect(() => {
+    const pop = (event: PopStateEvent) => {
+      setAnalyzing(!!analysisKey.current && event.state?.practiceAnalysis === analysisKey.current)
+    }
+    window.addEventListener('popstate', pop)
+    return () => window.removeEventListener('popstate', pop)
+  }, [])
+  useEffect(() => {
+    if (!analyzing || detail || !request || !view.mistakeId) return
+    const controller = new AbortController()
+    request<{ detail: Detail }>({ action: 'detail', id: view.mistakeId }, controller.signal)
+      .then((result) => setLoaded(result.detail))
+      .catch(() => {
+        if (!controller.signal.aborted) setFailed(true)
+      })
+    return () => controller.abort()
+  }, [analyzing, detail, request, view.mistakeId])
+
   const [demonstration, setDemonstration] = useState<Move | null>(null)
   const [pendingMove, setPendingMove] = useState<{
     revision: number
     move: Move
   } | null>(null)
   const [exploredMoves, setExploredMoves] = useState<Move[] | null>(null)
-  const detail = view.outcome ? view.detail : undefined
   const originalFen = detail?.fen
   const attemptUci = view.move?.uci
   const playedUci = detail?.played
@@ -182,22 +204,26 @@ export default function MistakePractice({
   )
   const best = useMemo(() => (originalFen ? legalUci(originalFen, bestUci) : null), [originalFen, bestUci])
   const initial = view.outcome === 'revealed' ? best : openingMove
-  const line = exploredMoves ?? (initial ? [initial] : [])
+  const line = (analyzing && exploredMoves) || (initial ? [initial] : [])
   const current = line.length === 1 ? line[0] : undefined
   const accepted = current && detail?.answers.some((a) => a.points > 0 && a.uci === current.lan)
   const attempt = current && current.lan === attemptUci
   const solved = attempt && view.outcome === 'solved'
   const comparing = !!current && !accepted && !solved
   const pending = busy && pendingMove?.revision === view.revision ? pendingMove.move : null
-  const incorrect = !view.outcome && Boolean(view.feedback)
   const review = view.review
-  const baseFen = detail ? (line.at(-1)?.after ?? detail.fen) : (pending?.after ?? view.fen)
-  const shown = demonstration?.before === baseFen ? demonstration : null
+  const baseFen =
+    detail && (analyzing || !!view.outcome)
+      ? (line.at(-1)?.after ?? detail.fen)
+      : (pending?.after ?? view.fen)
+  const shown = analyzing && demonstration?.before === baseFen ? demonstration : null
   const boardFen = shown?.after ?? baseFen
-  const lastMove = shown?.lan ?? (detail ? line.at(-1)?.lan : pending?.lan ?? view.move?.uci)
+  const lastMove =
+    shown?.lan ??
+    (detail && (analyzing || view.outcome) ? line.at(-1)?.lan : (pending?.lan ?? view.move?.uci))
 
   // Demonstrations never submit a practice move or change the recorded result.
-  const analysis = useBoardAnalysis(boardFen, view.color, !!detail, {
+  const analysis = useBoardAnalysis(boardFen, view.color, analyzing && !!detail, {
     canUndo: !!lastMove,
     canReset: !!lastMove,
     undo: () => explore(shown ? line : line.slice(0, -1)),
@@ -228,7 +254,7 @@ export default function MistakePractice({
   const play = (uci: string) => {
     const move = legalUci(boardFen, uci)
     if (!move) return
-    if (detail) {
+    if (analyzing) {
       explore(shown ? [...line, shown, move] : [...line, move])
     } else {
       setPendingMove({ revision: view.revision, move })
@@ -241,21 +267,9 @@ export default function MistakePractice({
     step(action)
   }
 
-  const category = mistakeTypes[detail?.type as keyof typeof mistakeTypes]
   const context = [view.opponent && 'vs. ' + view.opponent, view.date && shortDate(view.date)]
     .filter(Boolean)
     .join(' · ')
-  const hints = view.visibleHints.map((hint) => (
-    <p key={hint.number} className="break-words text-sm">
-      <strong>Hint {hint.number}</strong> · {hint.text}
-    </p>
-  ))
-  const hintButton = view.nextHint !== null && (
-    <LibraryButton disabled={busy} onClick={() => act('hint')}>
-      Hint {view.nextHint}
-    </LibraryButton>
-  )
-
   const status = () => {
     if (pending) return <h2>Checking {pending.san}…</h2>
     if (shown)
@@ -276,19 +290,18 @@ export default function MistakePractice({
           )}
         </>
       )
-    if (incorrect)
+    if (incorrect && !analyzing)
       return (
         <>
-          <h2>Not quite.</h2>
-          <p>Take another look at the position.</p>
+          <h2 className="text-red-700">Incorrect</h2>
+          <p>{view.move?.san ? view.move.san + ' is a mistake.' : 'Try another move.'}</p>
         </>
       )
-    if (!view.outcome)
+    if (!answered)
       return (
         <>
-          <h2>Find the best move</h2>
-          <p>{colors[view.color]} to move</p>
-          {context && <p className="text-sm text-stone-500">{context}</p>}
+          <h2>{colors[view.color]} to move</h2>
+          <p>Find the best move</p>
         </>
       )
     if (solved)
@@ -317,13 +330,29 @@ export default function MistakePractice({
     return <h2>{line.length ? 'Exploring ' + line.at(-1)?.san : 'Starting position'}</h2>
   }
 
+  const openAnalysis = () => {
+    setFailed(false)
+    setExploredMoves(null)
+    setDemonstration(null)
+    analysis.clear()
+    analysisKey.current = crypto.randomUUID()
+    history.pushState({ ...history.state, practiceAnalysis: analysisKey.current }, '')
+    setAnalyzing(true)
+  }
+  const suggestionArrow = analyzing && arrow
+  const blocked = busy || (analyzing ? !detail : answered)
   return (
     <MistakePositionBoard
       fen={boardFen}
       color={view.color}
-      lastMove={arrow ? undefined : (lastMove ?? detail?.previousMove ?? view.previousMove)}
-      arrows={arrow ? [{ startSquare: arrow.from, endSquare: arrow.to, color: '#1677df' }] : undefined}
-      disabled={busy || !!(view.outcome && !detail) || incorrect || complete}
+      lastMove={lastMove ?? view.previousMove}
+      highlight={analyzing ? 'last' : incorrect ? 'miss' : solved ? 'correct' : 'last'}
+      arrows={
+        suggestionArrow
+          ? [{ startSquare: suggestionArrow.from, endSquare: suggestionArrow.to, color: '#1677df' }]
+          : undefined
+      }
+      disabled={blocked || complete}
       showInput={false}
       onMove={play}
       renderLayout={(board) => (
@@ -332,91 +361,22 @@ export default function MistakePractice({
           className="practice-session mx-auto grid items-center gap-4 md:grid-cols-[minmax(0,1.8fr)_minmax(19rem,1fr)] md:gap-6"
         >
           <div className="mx-auto w-full max-w-[min(42rem,78svh)] md:sticky md:top-4 md:self-start">
-            <a
-              href={returnTo === 'list' ? '/mistake-library/#practice' : location.href}
-              className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-stone-700 hover:underline focus-visible:underline"
-              aria-disabled={busy}
-              onClick={(event) => {
-                if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
-                event.preventDefault()
-                if (!busy) act('end')
-              }}
-            >
-              <span aria-hidden="true">←</span> {backLabel}
-            </a>
             {board}
           </div>
-          <div className="min-w-0 rounded-2xl border border-stone-200 bg-surface text-stone-900">
-            <div className="space-y-4 px-4 py-5 text-center md:py-8">
-              {!view.single && (
-                <p className="text-sm text-stone-500">Position {view.number} of {view.total}</p>
-              )}
+          <div className="min-w-0 rounded-2xl border border-stone-200 bg-surface text-center text-stone-900">
+            <div className="space-y-4 px-4 py-5 md:py-8">
               <div role="status" className="space-y-2 break-words [&_h2]:text-2xl [&_h2]:font-bold">
-                {status()}
-                {detail && category && (
-                  <span className="inline-block rounded-full bg-amber-100 px-3 py-1 text-sm font-semibold text-amber-900">
-                    In your game · {category}
-                  </span>
-                )}
+                {analyzing && !detail
+                  ? failed
+                    ? 'Could not load analysis.'
+                    : 'Loading analysis…'
+                  : status()}
               </div>
-              {!view.outcome && !incorrect && hints}
-              <div className="flex flex-wrap items-center justify-center gap-2">
-                {(comparing || shown) && showMe}
-                {view.outcome ? (
-                  !view.single && (
-                    <LibraryButton primary disabled={busy} onClick={() => act('next')}>
-                      {view.number < view.total ? 'Next position' : 'Finish'}
-                    </LibraryButton>
-                  )
-                ) : (
-                  <>
-                    {incorrect ? (
-                      <LibraryButton primary disabled={busy} onClick={() => act('retry')}>
-                        Try again
-                      </LibraryButton>
-                    ) : (
-                      hintButton
-                    )}
-                    <LibraryButton disabled={busy} onClick={() => act('reveal')}>
-                      Show answer
-                    </LibraryButton>
-                  </>
-                )}
-              </div>
-            </div>
-            {detail && analysis.controls}
-            {detail && (
-              <div className="border-t border-stone-200 p-3 text-center text-sm">
-                <SourceGame key={detail.id} detail={detail} />
-              </div>
-            )}
-            {(incorrect || detail) && (
-              <details className="border-t border-stone-200 p-4">
-                <summary className="cursor-pointer text-sm font-semibold">
-                  Review
-                </summary>
-                <div className="mt-4 min-w-0 space-y-4 break-words text-sm">
-                  {sessionInfo && <div className="font-semibold">{sessionInfo}</div>}
-                  {incorrect && (
-                    <>
-                      {view.move && <p>You tried {view.move.san}.</p>}
-                      {hints}
-                      {hintButton}
-                    </>
-                  )}
-                  {detail && review && !review.alternative && (
-                    <div className="space-y-1">
-                      <p>{review.message}</p>
-                      {review.thinking && (
-                        <strong>
-                          {review.thinking} · {thinkingErrors[review.thinking]} · {reminders[review.thinking]}
-                        </strong>
-                      )}
-                    </div>
-                  )}
-                  {detail && (
+              {analyzing ? (
+                detail && (
+                  <div className="space-y-3">
                     <div
-                      className="flex flex-wrap gap-2 [&_button[aria-pressed=true]]:border-amber-800 [&_button[aria-pressed=true]]:bg-amber-50"
+                      className="flex flex-wrap justify-center gap-2 [&_button[aria-pressed=true]]:border-amber-800 [&_button[aria-pressed=true]]:bg-amber-50"
                       role="group"
                       aria-label="Compare moves"
                     >
@@ -445,19 +405,74 @@ export default function MistakePractice({
                         </LibraryButton>
                       )}
                     </div>
+                    {showMe}
+                  </div>
+                )
+              ) : (
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  {incorrect && (
+                    <LibraryButton primary disabled={busy} onClick={() => act('retry')}>
+                      Try again
+                    </LibraryButton>
                   )}
-                  {!comparing && !shown && showMe}
-                  {detail && (
-                    <details>
-                      <summary className="cursor-pointer font-bold">Mistake details</summary>
-                      <div className="mt-3">
-                        <SolutionDetails detail={detail} />
-                        {manage}
-                      </div>
-                    </details>
+                  {!view.outcome && (
+                    <LibraryButton disabled={busy} onClick={() => act('reveal')}>
+                      Show answer
+                    </LibraryButton>
+                  )}
+                  {answered && !view.single && (
+                    <LibraryButton primary={!incorrect} disabled={busy} onClick={() => act('next')}>
+                      {view.number < view.total ? 'Next position' : 'Finish'}
+                    </LibraryButton>
                   )}
                 </div>
-              </details>
+              )}
+            </div>
+            {analyzing ? (
+              <>
+                {detail && analysis.controls}
+                <div className="flex flex-wrap justify-center gap-2 border-t border-stone-200 p-3">
+                  {detail && <SourceGame detail={detail} />}
+                  <LibraryButton primary onClick={() => history.back()}>
+                    Return to practice
+                  </LibraryButton>
+                </div>
+              </>
+            ) : (
+              <div className="flex flex-wrap items-center justify-between gap-x-3 border-t border-stone-200 px-4 py-2 text-sm text-stone-600">
+                {answered ? (
+                  <>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={openAnalysis}
+                      className="inline-flex min-h-11 cursor-pointer items-center gap-2 font-bold hover:underline"
+                    >
+                      <svg
+                        aria-hidden="true"
+                        width="18"
+                        height="18"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2.5"
+                      >
+                        <circle cx="10" cy="10" r="7" />
+                        <path d="m15 15 6 6" />
+                      </svg>
+                      Analyze
+                    </button>
+                    {manage}
+                  </>
+                ) : (
+                  <span className="min-w-0 break-words py-2">{context}</span>
+                )}
+                {!view.single && (
+                  <span className="py-2 tabular-nums">
+                    <span className="sr-only">Position </span>{view.number} of {view.total}
+                  </span>
+                )}
+              </div>
             )}
           </div>
         </section>
