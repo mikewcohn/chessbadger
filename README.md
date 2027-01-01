@@ -345,9 +345,10 @@ is reconstructed from an old summary.
 - Set your time zone once. **Start Today's Practice** chooses overdue positions,
   then positions due today, then new ones. It shuffles within equal priorities
   and again for presentation. A manual future date defers even a new position.
-- **Custom Practice** defaults to **Practice only**. Select **Update review
-  schedule** to grade reviews. Only practice-only sessions may include retired
-  entries. Choose **Retired** in Review status to find them again.
+- Only **Today’s Practice** automatically updates review dates and streaks.
+  Custom practice, individual positions and dashboard selections record
+  attempts in history. Choose **Retired** in Review status to include retired
+  entries in custom practice.
 - Filter by game date and last practice separately. Select multiple values
   within a field for alternatives. Different fields narrow the matches.
   Relative months use your saved zone. Previously saved sets remain in backups.
@@ -429,9 +430,8 @@ the same name updates the view. The last settings are remembered separately.
 A field accepts alternatives, and different fields narrow the matches. Select
 a headline number, chart point, bar or table value for paginated evidence.
 Select **Review game** to open its board. **Practice These Positions** takes
-unique saved positions across all pages, shuffles them and defaults to practice
-only. The Today queue uses the normal
-daily scheduler. Retired entries require explicit practice-only inclusion.
+unique saved positions across all pages and shuffles them for custom practice.
+Retired entries require explicit inclusion.
 
 - Default dates cover today and 29 prior days against the preceding 30 days.
   Game dates remain PGN calendar dates. Encounter completion or last activity

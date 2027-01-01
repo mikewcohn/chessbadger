@@ -227,10 +227,58 @@ function ImportResult({ report, request, refresh }: {
   )
 }
 
+type LibraryScreen =
+  | { practice: PracticeResult; reviewing?: never }
+  | { reviewing: { detail: Detail; index: number; list: ReviewList }; practice?: never }
+
+// Only a navigation key goes into browser history. Keep private positions and
+// the original list state in this signed-in instance, including on Forward.
+function useLibraryNavigation() {
+  const [screen, setScreen] = useState<LibraryScreen | null>(null)
+  const entry = useRef<{ key: string; scroll: number; screen: LibraryScreen | null } | null>(null)
+
+  useEffect(() => {
+    let frame = 0
+    const pop = (event: PopStateEvent) => {
+      const saved = entry.current
+      if (!saved) return
+      const forward = event.state?.libraryPanel === saved.key
+      setScreen(forward ? saved.screen : null)
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => window.scrollTo(0, forward ? 0 : saved.scroll))
+    }
+    window.addEventListener('popstate', pop)
+    return () => {
+      cancelAnimationFrame(frame)
+      window.removeEventListener('popstate', pop)
+    }
+  }, [])
+
+  const show = (next: LibraryScreen) => {
+    if (!screen) {
+      const key = crypto.randomUUID()
+      entry.current = { key, scroll: window.scrollY, screen: next }
+      history.pushState({ libraryPanel: key }, '')
+    } else {
+      // A request can finish after the player has already gone back.
+      if (!entry.current || history.state?.libraryPanel !== entry.current.key) return
+      entry.current.screen = next
+    }
+    setScreen(next)
+    if (!screen || next.reviewing) window.scrollTo(0, 0)
+  }
+  const close = (forwardScreen = screen) => {
+    if (!screen || !entry.current || history.state?.libraryPanel !== entry.current.key) return
+    // Forward must not reopen a finished single position or a deleted mistake.
+    entry.current.screen = forwardScreen
+    history.back()
+  }
+  return { practice: screen?.practice, reviewing: screen?.reviewing, show, close }
+}
+
 function SignedInLibrary({ request, handle }: { request: LibraryRequest; handle: string }) {
   const [tab, setTab] = useState(() => window.location.hash === '#practice' ? 'practice' : 'library')
   const [today, setToday] = useState<Today>()
-  const [review, setReview] = useState(false)
   const [filters, setFilters] = useState<Filters>(emptyFilters)
   const [page, setPage] = useState(1)
   const [list, setList] = useState<List | null>(null)
@@ -239,11 +287,9 @@ function SignedInLibrary({ request, handle }: { request: LibraryRequest; handle:
   const [loading, setLoading] = useState(true)
   const [importing, setImporting] = useState(false)
   const [report, setReport] = useState<ImportReport | null>(null)
-  const [practice, setPractice] = useState<PracticeResult | null>(null)
-  const returnTo = useRef<string | null>(null)
+  const { practice, reviewing, show, close: closeScreen } = useLibraryNavigation()
   const [filtersOpen, setFiltersOpen] = useState(false)
   const [practiceLimit, setPracticeLimit] = useState('')
-  const [reviewing, setReviewing] = useState<{ detail: Detail; index: number; list: ReviewList } | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [recovering, setRecovering] = useState(false)
@@ -291,14 +337,6 @@ function SignedInLibrary({ request, handle }: { request: LibraryRequest; handle:
     }
   }, [refreshing, tab, filters, page, request, revision])
 
-  useEffect(() => {
-    if (!refreshing || !returnTo.current) return
-    const row = document.getElementById('match-' + returnTo.current)
-    const target = row ?? document.getElementById('custom-practice')
-    target?.scrollIntoView({ block: 'center' })
-    returnTo.current = null
-  }, [refreshing])
-
   const run = async <Result,>(input: Record<string, unknown>, apply: (result: Result) => void) => {
     setBusy(true)
     setError('')
@@ -321,8 +359,7 @@ function SignedInLibrary({ request, handle }: { request: LibraryRequest; handle:
     setFilters(emptyFilters)
   }
   const close = () => {
-    setPractice(null)
-    setReviewing(null)
+    closeScreen()
     setImporting(false)
     setError('')
   }
@@ -333,12 +370,14 @@ function SignedInLibrary({ request, handle }: { request: LibraryRequest; handle:
     return () => window.removeEventListener('analysis-logged', refreshLibrary)
   }, [refreshing, report, refreshLibrary])
   const changed = () => {
-    close()
+    closeScreen(null)
+    setImporting(false)
+    setError('')
     refreshLibrary()
   }
 
   const options = (input: Record<string, unknown>) => {
-    if (input.action === 'practice') void run<PracticeResult>(input, setPractice)
+    if (input.action === 'practice') void run<PracticeResult>(input, (practice) => show({ practice }))
     else void run(input, changed)
   }
   const start = (mode: string, limit: number | null, positionId?: string) => {
@@ -350,11 +389,7 @@ function SignedInLibrary({ request, handle }: { request: LibraryRequest; handle:
       return
     void run<PracticeResult>(
       { action: 'start', mode, filters, limit, positionId, replace: active?.id, replaceRevision: active?.revision },
-      (result) => {
-        returnTo.current = positionId ?? null
-        setPractice(result)
-        window.scrollTo(0, 0)
-      },
+      (practice) => show({ practice }),
     )
   }
   const due = today ? today.fresh + today.overdue + today.today : 0
@@ -369,8 +404,7 @@ function SignedInLibrary({ request, handle }: { request: LibraryRequest; handle:
       if (!item || data.page !== page) throw new Error('The list changed. Go back to the library to refresh it.')
       const { detail } = await request<{ detail: Detail }>({ action: 'detail', id: item.id })
       list.setPage(page)
-      setReviewing({ detail, index, list: { ...list, data } })
-      window.scrollTo(0, 0)
+      show({ reviewing: { detail, index, list: { ...list, data } } })
     } catch (caught) {
       setError(errorMessage(caught))
     } finally {
@@ -454,8 +488,8 @@ function SignedInLibrary({ request, handle }: { request: LibraryRequest; handle:
             view={practice}
             request={request}
             apply={(result) => {
-              if (practice.single && 'summary' in result) close()
-              else setPractice(result)
+              if (practice.single && 'summary' in result) closeScreen({ practice: result })
+              else show({ practice: result })
             }}
             close={close}
           />
@@ -464,7 +498,7 @@ function SignedInLibrary({ request, handle }: { request: LibraryRequest; handle:
         <>
           <section className={panel + ' space-y-4'}>
             <h2 className="text-xl font-bold" id="custom-practice">Custom Practice</h2>
-            <p className="text-sm text-stone-600">Select a game to review it, or use Practice this position to try a single move without changing its schedule.</p>
+            <p className="text-sm text-stone-600">Select a game to review it or practice a position from the list.</p>
             <details open={filtersOpen} onToggle={(event) => setFiltersOpen(event.currentTarget.open)}>
               <summary className="mb-3 cursor-pointer font-bold">Practice filters</summary>
               <LibraryFilters filters={filters} update={update} clear={clear} />
@@ -488,20 +522,9 @@ function SignedInLibrary({ request, handle }: { request: LibraryRequest; handle:
                 className="flex flex-wrap items-end gap-2"
                 onSubmit={(event) => {
                   event.preventDefault()
-                  start(review ? 'review' : 'custom', practiceLimit ? Number(practiceLimit) : null)
+                  start('custom', practiceLimit ? Number(practiceLimit) : null)
                 }}
               >
-                <label className={caption}>
-                  Mode
-                  <select
-                    className={field}
-                    value={review ? 'review' : 'custom'}
-                    onChange={(e) => setReview(e.target.value === 'review')}
-                  >
-                    <option value="custom">Practice only</option>
-                    <option value="review">Update review schedule</option>
-                  </select>
-                </label>
                 <label className={caption}>
                   Practice count{' '}
                   <input
@@ -529,7 +552,7 @@ function SignedInLibrary({ request, handle }: { request: LibraryRequest; handle:
             <ul className="divide-y divide-stone-200">
               {!listError &&
                 list?.entries.map((item, index) => (
-                  <li key={item.id} id={`match-${item.id}`} className="flex flex-col gap-2 py-3 md:flex-row md:items-center md:gap-4">
+                  <li key={item.id} className="flex flex-col gap-2 py-3 md:flex-row md:items-center md:gap-4">
                     <button
                       type="button"
                       disabled={busy || loading}

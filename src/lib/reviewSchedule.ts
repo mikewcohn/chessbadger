@@ -26,5 +26,5 @@ export const masteryLevels = ['New', 'Learning', 'Reinforcing', 'Mastered']
 export const mastery = (rule: number, streak: number) =>
   masteryLevels[!rule ? 0 : streak < 2 ? 1 : streak < 4 ? 2 : 3]
 export const statuses = ['Due now', 'Overdue', 'Due today', 'Scheduled later', 'New', 'Retired']
-export const modes = { daily: "Today's Practice", custom: 'Practice only', review: 'Custom · update schedule' }
+export const modes = { daily: "Today's Practice", custom: 'Custom practice', review: 'Past custom reviews' }
 export type Mode = keyof typeof modes

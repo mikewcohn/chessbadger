@@ -701,7 +701,7 @@ export function report(
     section(
       'Weekly activity',
       'Monday start · active minutes only. Missing timing stays unavailable.',
-      ['Minutes', 'Daily', 'Custom review', 'Practice only'],
+      ['Minutes', ...Object.values(modes)],
       weeks.map((w) => {
         const a = current.filter((f) => week(f.date) === w.label)
         return lines(

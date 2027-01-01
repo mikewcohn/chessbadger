@@ -756,6 +756,10 @@ test('queue priority, manual override, hint-only end, practice only, retirement 
   assert.equal(v.detail.due, '2027-02-01')
   await action(v, 'next')
   v = (await call('start', { mode: 'review', filters, limit: null })).body
+  assert.equal(v.mode, 'custom')
+  // Simulate resuming a custom review created before the mode selector was removed.
+  sqlite.exec(`UPDATE mistake_practice_sessions SET state_json=json_set(state_json,'$.mode','review');
+    UPDATE library_sessions SET mode='review' WHERE ended IS NULL`)
   const results = await Promise.all([action(v, 'move', 'd7d5'), action(v, 'reveal')])
   assert.equal(new Set(results.filter((r) => r.status === 200).map((r) => r.body.outcome)).size, 1)
   assert.equal(
@@ -766,10 +770,12 @@ test('queue priority, manual override, hint-only end, practice only, retirement 
       .get(v.session).n,
     1,
   )
-  assert.equal((await list({ status: ['Scheduled later'] })).entries[0].scheduleRevision, 2)
-  await call('tools', { op: 'retire', id: m.id, revision: 2 })
+  const later = (await list({ status: ['Scheduled later'] })).entries[0]
+  assert.equal(later.scheduleRevision, 1)
+  assert.equal(later.due, '2027-02-01')
+  await call('tools', { op: 'retire', id: m.id, revision: 1 })
   assert.equal((await list()).total, 2)
-  await call('tools', { op: 'activate', id: m.id, revision: 3 })
+  await call('tools', { op: 'activate', id: m.id, revision: 2 })
   assert.equal((await list({ status: ['Due now'] })).total, 3)
 })
 
@@ -783,8 +789,9 @@ test('portable example, two independent continuations and repeat merge', async (
     assert.equal(result.status, 200, JSON.stringify(result.body))
   }
   await call('import', { files, selection: normalChoices })
-  const start = (await call('start', { mode: 'review', filters: { ...emptyFilters, color: ['b'] }, limit: 1 }))
-    .body
+  const white = (await call('list', { filters: { ...emptyFilters, color: ['w'] }, page: 1 })).body.entries[0]
+  await call('tools', { op: 'retire', id: white.id, revision: 0 })
+  const start = (await call('start', { mode: 'daily', limit: 1 })).body
   const site = await exportFile(call)
   await load(site, 'two')
   for (const [token, uci] of [
@@ -840,7 +847,7 @@ test('private performance views, practice, isolation and backup round trip', asy
   assert.equal(ev.body.total, 2)
   assert.equal((await perf('game', { id: ev.body.rows[0].game }, 'two')).status, 400)
   assert.equal((await perf('start', { ...group, limit: null }, 'two')).status, 400)
-  const start = await perf('start', { ...group, limit: null })
+  const start = await perf('start', { ...group, limit: null, review: true })
   assert.equal(start.body.total, 2)
   assert.equal(start.body.mode, 'custom')
   assert.equal(start.body.detail, undefined)

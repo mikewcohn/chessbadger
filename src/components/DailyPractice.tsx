@@ -9,7 +9,6 @@ import {
   type PracticeView,
   type PracticeResult,
 } from '../lib/mistakeClient'
-import { modes } from '../lib/reviewSchedule'
 import MistakePractice from './MistakePractice'
 
 export type Today = {
@@ -252,12 +251,9 @@ export function TimedPractice({
       {!paused && (
         <MistakePractice
           sessionInfo={
-            <>
-              {modes[view.mode]}
-              {view.detail && view.mode !== 'custom' && (
-                <span>Next review {view.detail.due ? reviewDate(view.detail.due, day) : 'now'}</span>
-              )}
-            </>
+            view.detail && view.mode === 'daily' && (
+              <span>Next review {view.detail.due ? reviewDate(view.detail.due, day) : 'now'}</span>
+            )
           }
           pause={
             !view.outcome && (

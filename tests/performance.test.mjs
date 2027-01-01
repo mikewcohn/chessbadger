@@ -71,7 +71,7 @@ test('historical practice counts a position once and separates unfinished work',
   const events = [0, 0, 0, 0, 1, 1, 2, 3, 4, 5, 7, 6].map((result, i) => ({
     ...p,
     result,
-    mode: 'Practice only',
+    mode: 'Custom practice',
     hint: [1, 2, 7].includes(result) ? 'With hints' : 'Without hints',
     session: 'a',
     ms: i === 1 ? null : 1000,

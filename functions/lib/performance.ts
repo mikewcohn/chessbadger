@@ -184,6 +184,12 @@ export async function performanceAction(db: DB, owner: string, i: Row) {
     ? defaults(false)
     : (i.settings ?? JSON.parse(views.find((v) => !v.name)?.settings ?? 'null') ?? defaults(training))
   check(validSettings(s, training))
+  // Keep saved dashboard filters working with the earlier practice labels.
+  if (training && s.filters.mode) {
+    s.filters.mode = s.filters.mode.map((label) =>
+      label === 'Practice only' ? modes.custom : label === 'Custom · update schedule' ? modes.review : label,
+    )
+  }
   const now = Date.now(),
     zone = (await preferences(db, owner)).zone,
     day = localDay(zone, now)
@@ -366,7 +372,7 @@ export async function performanceAction(db: DB, owner: string, i: Row) {
       )
     )
       candidates.add(f.position)
-  const includeRetired = training && i.includeRetired === true && i.review !== true
+  const includeRetired = training && i.includeRetired === true
   const ids = [...candidates].filter((id) => includeRetired || pos.get(id)?.status === 'Active')
   if (i.op === 'start') {
     check(ids.length, 'No active linked positions.')
@@ -375,7 +381,7 @@ export async function performanceAction(db: DB, owner: string, i: Row) {
       owner,
       includeRetired ? { ...emptyFilters, status: ['Retired', 'Due now', 'Scheduled later'] } : emptyFilters,
       i.limit,
-      { ...i, mode: i.review === true ? 'review' : 'custom' },
+      { mode: 'custom', replace: i.replace, replaceRevision: i.replaceRevision },
       { ids, version },
     )
   }

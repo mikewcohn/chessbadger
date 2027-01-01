@@ -500,15 +500,15 @@ export const startPractice = async (
   input: Record<string, unknown> = {},
   selection?: { ids: string[]; version: number },
 ) => {
-  const mode: Mode = input.mode === 'daily' ? 'daily' : input.mode === 'review' ? 'review' : 'custom'
+  const mode: Mode = input.mode === 'daily' ? 'daily' : 'custom'
   const now = Date.now(),
     pref = await preferences(db, owner),
     day = localDay(pref.zone, now)
   const daily = mode === 'daily'
   let { where, params } = filterQuery(owner, daily ? emptyFilters : filters, day)
   if (input.positionId !== undefined) {
-    if (!safeId(input.positionId) || mode !== 'custom' || limit !== 1)
-      throw new LibraryError('Choose one position in practice only mode.')
+    if (!safeId(input.positionId) || input.mode !== 'custom' || limit !== 1)
+      throw new LibraryError('Choose one position for custom practice.')
     where += ' AND m.id = ?'
     params.push(input.positionId)
   }
@@ -522,7 +522,6 @@ export const startPractice = async (
   )
     throw new LibraryError('Choose a positive practice count or all matches.')
   const retired = !daily && !!(filters as Filters).status?.includes('Retired')
-  if (retired && mode !== 'custom') throw new LibraryError('Retired positions are available for practice only.')
   const state: PracticeState = {
     mode,
     retired,
@@ -805,8 +804,7 @@ export const practiceAction = async (db: Database, owner: string, input: Record<
     if (input.step === 'hint') event.stage = c.hintStage
     let audit = null
     if (
-      state.mode &&
-      state.mode !== 'custom' &&
+      state.mode === 'daily' &&
       !c.scheduled &&
       (input.step === 'move' || input.step === 'reveal')
     ) {

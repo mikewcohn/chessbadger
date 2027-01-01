@@ -429,7 +429,7 @@ export default function MistakePractice({
                 Review
               </summary>
               <div className="mt-4 min-w-0 space-y-4 break-words text-sm">
-                <div className="flex flex-wrap gap-2 font-semibold">{sessionInfo}</div>
+                {sessionInfo && <div className="font-semibold">{sessionInfo}</div>}
                 {incorrect && (
                   <>
                     {hints}

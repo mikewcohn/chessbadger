@@ -287,7 +287,6 @@ function Dashboard({
   const [source, view] = useState<Source>()
   const [practice, play] = useState<PracticeResult>()
   const [limit, size] = useState('')
-  const [review, schedule] = useState(false)
   const [includeRetired, retired] = useState(false)
   const [checked, choose] = useState<string[]>([])
   const [bulk, mark] = useState('fully reviewed')
@@ -414,7 +413,6 @@ function Dashboard({
   }
   const open: Open = (key, title) => {
     if (busy) return
-    schedule(false)
     retired(false)
     size('')
     choose([])
@@ -441,7 +439,6 @@ function Dashboard({
               op: 'start',
               key: selected?.key,
               limit: Number(limit) || null,
-              review,
               includeRetired,
               ...replace,
             }
@@ -770,12 +767,9 @@ function Dashboard({
                       <input
                         type="checkbox"
                         checked={includeRetired}
-                        onChange={(e) => {
-                          retired(e.target.checked)
-                          schedule(false)
-                        }}
+                        onChange={(e) => retired(e.target.checked)}
                       />{' '}
-                      Include {evidence.retired} retired positions for practice only
+                      Include {evidence.retired} retired positions
                     </label>
                   )}
                   {(!!evidence.eligible || includeRetired) && (
@@ -789,15 +783,6 @@ function Dashboard({
                         value={limit}
                         onChange={(e) => size(e.target.value)}
                       />
-                      <select
-                        aria-label="Practice mode"
-                        disabled={includeRetired}
-                        value={review ? 'review' : 'custom'}
-                        onChange={(e) => schedule(e.target.value === 'review')}
-                      >
-                        <option value="custom">Practice only</option>
-                        <option value="review">Update review schedule</option>
-                      </select>
                       <button disabled={busy} className="btn solid" onClick={() => start('group')}>
                         Practice These Positions
                       </button>
