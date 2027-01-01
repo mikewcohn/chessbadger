@@ -615,7 +615,7 @@ export const startPractice = async (
   try {
     await db.batch(statements)
   } catch {
-    throw new LibraryError('Could not start. Refresh and confirm replacement of any unfinished session.')
+    throw new LibraryError('Could not start practice. Refresh the page and try again.')
   }
   const pos = await nextPosition(db, owner, session.id, 1)
   if (!pos) {

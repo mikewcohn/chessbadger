@@ -284,6 +284,27 @@ test('all matching mistakes are shuffled without replacement, with server-gated 
   assert.deepEqual(view.summary, { total: 3, firstTry: 1, hints: 1, reveals: 1, solved: 2 })
 })
 
+test('starting a fresh set keeps a wrong move even when the player leaves before retrying', async (t) => {
+  const { call } = database(t)
+  await call('import', { files, selection: normalChoices })
+  const first = (await call('start', { filters: { ...emptyFilters, color: ['b'] }, limit: null })).body
+  const attempt = await call('practice', {
+    session: first.session, revision: first.revision, number: 1, step: 'move', uci: 'b8c6',
+  })
+  assert.equal(attempt.status, 200)
+  const before = await exportFile(call)
+  assert.equal(before.counts.attempts, 1)
+  const fresh = await call('start', {
+    filters: emptyFilters, limit: null, replace: first.session, replaceRevision: attempt.body.revision,
+  })
+  assert.equal(fresh.status, 200)
+  assert.notEqual(fresh.body.session, first.session)
+  assert.equal(fresh.body.number, 1)
+  const after = await exportFile(call)
+  assert.deepEqual(after.data.library_events, before.data.library_events)
+  assert.equal(after.data.library_encounters.find(e => e.session_id === first.session).wrong, 1)
+})
+
 test('revealing after a missed attempt keeps that move on the board for analysis', async (t) => {
   const { call } = database(t)
   await call('import', { files, selection: normalChoices })

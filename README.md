@@ -172,7 +172,7 @@ name and PIN or passphrase. Select the original ChessBase Game Review
 batch. Log decisions are selected by default. Practice decisions can be included
 explicitly. Saved games and mistakes live in the player’s private D1 library.
 Stockfish runs in the browser for automatic game analysis and interactive hints.
-An unfinished practice session can be resumed for up to eight hours.
+Each practice set starts fresh. Individual attempts stay in history even if you leave early.
 
 Test locally with Node 22.23.1 and npm 10.9.8:
 
@@ -346,9 +346,8 @@ underlying schedule continue to update and remain in backups.
 
 Migration 0095 follows 0093 (private library) and 0094 (game analysis).
 It adds fields and tables without rewriting games, grades or original PGNs.
-Existing mistakes start new. Older unfinished sessions can resume within
-their original eight hours in practice-only mode. No past attempt or time
-is reconstructed from an old summary.
+Existing mistakes start new. No past attempt or time is reconstructed
+from an old summary.
 
 - Custom practice, individual positions and dashboard practice share a
   schedule. Only the first grade for each active position
@@ -360,8 +359,7 @@ is reconstructed from an old summary.
 - Filter by game date and last practice separately. Select multiple values
   within a field for alternatives. Different fields narrow the matches.
   Relative months use your saved zone. Previously saved sets remain in backups.
-- Open a position for its history and retirement controls.
-  Expand an encounter for its attempts and hints. Retire to keep history.
+- Open a position to retire or reactivate it. Retiring keeps saved attempts.
   Permanent deletion removes that position's history and ends a session
   containing it. Active time saves on actions and about every 15 seconds.
   It pauses on hidden tabs, manual pause, inactivity for five minutes and
@@ -544,15 +542,12 @@ PGN. The default comparison is the last 30 days against the previous 30.
   lifetime scores and strictly below 50% unaided. Apply the thresholds
   before saving a named view. A retry or reveal after a miss counts as
   one failed encounter. A correct hinted first move is assisted. Open
-  accuracy for history or Game & practice for the original position.
+  Game & practice for the original position.
 
 #### Preparing for a lesson
 
-Use Discuss with coach on a saved position, a linked game analysis move,
-a completed practice position or in the reports. Save a question of up
-to 300 characters separately from private notes. Mark discussed, reopen
-or clear the flag. Prepare for Coaching opens from either dashboard or
-position detail. Its own window covers all game contexts for the last seven
+Open Prepare for Coaching from Detailed Analysis on either dashboard.
+Coaching questions are kept within that tool. Its own window covers all game contexts for the last seven
 calendar days by default. Use From and Through to choose an inclusive date range.
 Older unresolved flags are optional and do not affect statistics.
 Coverage and T1/T2/T3 counts use the selected period, with counts restricted

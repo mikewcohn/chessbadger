@@ -6,7 +6,7 @@ import { parsePgn } from '../lib/pgn'
 import { checkAttempt } from '../lib/practiceEngine'
 import { reviewAttempt } from '../lib/practiceReview'
 import { shortDate } from '../lib/reportDates'
-import type { LibraryRequest, PracticeView } from '../lib/mistakeClient'
+import type { PracticeView } from '../lib/mistakeClient'
 import MistakePractice from './MistakePractice'
 import MistakePositionBoard from './MistakePositionBoard'
 import { useBoardAnalysis } from './MistakePositionEvaluation'
@@ -18,11 +18,9 @@ export type ReviewData = { detail: Detail; mistakes: string[] }
 // keep this rehearsal local so it cannot affect history or a running session.
 function Rehearsal({
   detail,
-  request,
   close,
 }: {
   detail: Detail
-  request: LibraryRequest
   close: () => void
 }) {
   const hints = detail.hints.map((text, i) => ({ text, number: i + 1 })).filter((h) => h.text.trim())
@@ -90,7 +88,6 @@ function Rehearsal({
         view={view}
         busy={busy}
         step={step}
-        request={request}
         singleLabel="Back to game"
         pause={null}
         manage={null}
@@ -105,13 +102,11 @@ export default function GameReview({
   jump,
   close,
   busy,
-  request,
 }: {
   data: ReviewData
   jump: (id: string) => void
   close: () => void
   busy: boolean
-  request: LibraryRequest
 }) {
   const [testing, test] = useState(false)
   const { mainline, error } = useMemo(() => parsePgn(detail.raw), [detail.raw])
@@ -135,7 +130,7 @@ export default function GameReview({
     explore(moves)
   }
   const arrow = analysis.arrow
-  if (testing) return <Rehearsal detail={detail} request={request} close={() => test(false)} />
+  if (testing) return <Rehearsal detail={detail} close={() => test(false)} />
   const label = mistakeTypes[detail.type as keyof typeof mistakeTypes] || 'Mistake'
   return (
     <>

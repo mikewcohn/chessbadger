@@ -32,91 +32,75 @@ type PracticeToolsProps = {
 
 export function DailyPractice({
   data: d,
-  run,
   start,
   busy,
-}: PracticeToolsProps & {
+}: Omit<PracticeToolsProps, 'run'> & {
   start: (mode: string, limit: number | null) => void
 }) {
   const count = d.fresh + d.overdue + d.today
   const [custom, setCustom] = useState(![0, 5, 10, 20].includes(d.daily))
   const [limit, setLimit] = useState(String(d.daily))
-  if (!showDailyReviews && !d.active) return null
   return (
     <section className={panel + ' space-y-3'}>
-      {showDailyReviews && (
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="text-xl font-bold">Today's Practice · {count} available</h2>
-          <span className="text-sm">
-            {shortDate(d.day, d.day)} · {d.zone}
-          </span>
-        </div>
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="text-xl font-bold">Today's Practice · {count} available</h2>
+        <span className="text-sm">
+          {shortDate(d.day, d.day)} · {d.zone}
+        </span>
+      </div>
+      <p>
+        {d.overdue} overdue · {d.today} due today · {d.fresh} new
+      </p>
+      {!count && (
+        <p>
+          Nothing due. {d.upcoming ? 'Next review ' + reviewDate(d.upcoming, d.day) + '. ' : ''}
+          Try Custom Practice or import a game.
+        </p>
       )}
-      {d.active && (
-        <div className="flex flex-wrap items-center gap-3 rounded-lg bg-amber-50 p-3">
-          <Button primary disabled={busy} onClick={() => run({ action: 'practice', step: 'resume' })}>
-            Resume practice
-          </Button>
-          Position {d.active.number} of {d.active.total}
-        </div>
-      )}
-      {showDailyReviews && (
-        <>
-          <p>
-            {d.overdue} overdue · {d.today} due today · {d.fresh} new
-          </p>
-          {!count && (
-            <p>
-              Nothing due. {d.upcoming ? 'Next review ' + reviewDate(d.upcoming, d.day) + '. ' : ''}
-              Try Custom Practice or import a game.
-            </p>
-          )}
-          <form
-            className="flex flex-wrap items-end gap-2"
-            onSubmit={(e) => {
-              e.preventDefault()
-              start('daily', Number(limit) || null)
+      <form
+        className="flex flex-wrap items-end gap-2"
+        onSubmit={(e) => {
+          e.preventDefault()
+          start('daily', Number(limit) || null)
+        }}
+      >
+        <label className={caption}>
+          Daily count
+          <select
+            className={field}
+            value={custom ? 'custom' : limit}
+            onChange={(e) => {
+              setCustom(e.target.value === 'custom')
+              setLimit(e.target.value === 'custom' ? '' : e.target.value)
             }}
           >
-            <label className={caption}>
-              Daily count
-              <select
-                className={field}
-                value={custom ? 'custom' : limit}
-                onChange={(e) => {
-                  setCustom(e.target.value === 'custom')
-                  setLimit(e.target.value === 'custom' ? '' : e.target.value)
-                }}
-              >
-                {[5, 10, 20, 0].map((n) => (
-                  <option key={n} value={n}>
-                    {n || 'All'}
-                  </option>
-                ))}
-                <option value="custom">Custom</option>
-              </select>
-            </label>
-            {custom && (
-              <input
-                className={field + ' max-w-28'}
-                type="number"
-                required
-                min={1}
-                max={1000000}
-                aria-label="Custom daily count"
-                value={limit}
-                onChange={(e) => setLimit(e.target.value)}
-              />
-            )}
-            <Button primary type="submit" disabled={!count || busy}>
-              Start Today's Practice
-            </Button>
-            <Button onClick={() => document.getElementById('custom-practice')?.scrollIntoView()}>
-              Custom Practice
-            </Button>
-          </form>
-        </>
-      )}
+            {[5, 10, 20, 0].map((n) => (
+              <option key={n} value={n}>
+                {n || 'All'}
+              </option>
+            ))}
+            <option value="custom">Custom</option>
+          </select>
+        </label>
+        {custom && (
+          <input
+            className={field + ' max-w-28'}
+            type="number"
+            required
+            min={1}
+            max={1000000}
+            aria-label="Custom daily count"
+            value={limit}
+            onChange={(e) => setLimit(e.target.value)}
+          />
+        )}
+        <Button primary type="submit" disabled={!count || busy}>
+          Start Today's Practice
+        </Button>
+        <Button onClick={() => document.getElementById('custom-practice')?.scrollIntoView()}>
+          Custom Practice
+        </Button>
+      </form>
     </section>
   )
 }
@@ -313,7 +297,6 @@ export function TimedPractice({
               </div>
             )
           }
-          request={request}
           view={view}
           busy={busy || !!error}
           step={step}

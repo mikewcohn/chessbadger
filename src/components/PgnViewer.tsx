@@ -16,6 +16,7 @@ import { parsePgn, type ParsedLine, type ParsedMove } from '../lib/pgn'
 
 type PgnViewerProps = {
   pgn: string
+  showBoardSettings?: boolean
   initialPly?: number
   initialOrientation?: 'white' | 'black'
   onMainlinePlyChange?: (ply: number, fen: string) => void
@@ -126,6 +127,7 @@ function MoveLine({ line, activeMoveId, onSelect, depth = 0 }: {
 
 export default function PgnViewer({
   pgn,
+  showBoardSettings = true,
   initialPly = 0,
   initialOrientation = 'white',
   onMainlinePlyChange,
@@ -252,23 +254,25 @@ export default function PgnViewer({
           <div className="pgn-board"><Chessboard /></div>
         </ChessboardProvider>
 
-        <div className="pgn-board-settings">
-          <label>Board style
-            <select value={boardTheme} onChange={(event) => updateBoardTheme(event.currentTarget.value as BoardTheme)}>
-              {(Object.entries(BOARD_THEMES) as Array<[BoardTheme, (typeof BOARD_THEMES)[BoardTheme]]>)
-                .map(([value, boardStyle]) => <option key={value} value={value}>{boardStyle.label}</option>)}
-            </select>
-          </label>
-          <label>Piece style
-            <select value={pieceTheme} onChange={(event) => updatePieceTheme(event.currentTarget.value as PieceTheme)}>
-              {(Object.entries(PIECE_THEMES) as Array<[PieceTheme, (typeof PIECE_THEMES)[PieceTheme]]>)
-                .map(([value, pieceStyle]) => <option key={value} value={value}>{pieceStyle.label}</option>)}
-            </select>
-          </label>
-          <button type="button" onClick={() => setBoardOrientation((value) => value === 'white' ? 'black' : 'white')}>
-            Flip board
-          </button>
-        </div>
+        {showBoardSettings && (
+          <div className="pgn-board-settings">
+            <label>Board style
+              <select value={boardTheme} onChange={(event) => updateBoardTheme(event.currentTarget.value as BoardTheme)}>
+                {(Object.entries(BOARD_THEMES) as Array<[BoardTheme, (typeof BOARD_THEMES)[BoardTheme]]>)
+                  .map(([value, boardStyle]) => <option key={value} value={value}>{boardStyle.label}</option>)}
+              </select>
+            </label>
+            <label>Piece style
+              <select value={pieceTheme} onChange={(event) => updatePieceTheme(event.currentTarget.value as PieceTheme)}>
+                {(Object.entries(PIECE_THEMES) as Array<[PieceTheme, (typeof PIECE_THEMES)[PieceTheme]]>)
+                  .map(([value, pieceStyle]) => <option key={value} value={value}>{pieceStyle.label}</option>)}
+              </select>
+            </label>
+            <button type="button" onClick={() => setBoardOrientation((value) => value === 'white' ? 'black' : 'white')}>
+              Flip board
+            </button>
+          </div>
+        )}
       </div>
 
       <div className="pgn-score-card">

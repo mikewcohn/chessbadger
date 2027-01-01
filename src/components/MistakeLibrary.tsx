@@ -1,7 +1,6 @@
 import { showDailyReviews } from '../lib/reviewSchedule'
 import { shortDate } from '../lib/reportDates'
 import MistakeLog, { type ReviewList } from './MistakeLog'
-import { CoachFlag, Coaching } from './Coaching'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   accountChangeKey,
@@ -22,15 +21,15 @@ import {
 } from '../lib/mistakeLibrary'
 import { caption, field, LabelSelect, LibraryButton, LibraryFilters, panel } from './MistakeControls'
 import MistakeImport from './MistakeImport'
-import PracticeHistory, { seconds } from './PracticeHistory'
 import { DailyPractice, LibrarySettings, TimedPractice, type Today } from './DailyPractice'
 import { MistakeAnalysis, SessionSummary, SolutionDetails, SourceGame } from './MistakePractice'
 
 type Player = { handle: string; slug: string }
 type List = { entries: Entry[]; total: number; page: number; activePractice: boolean }
 
+const seconds = (ms: number | null) => (ms === null ? 'Time unknown' : (ms / 1000).toFixed(1) + ' s')
+
 function MistakeDetail({
-  day,
   detail,
   index,
   total,
@@ -40,7 +39,6 @@ function MistakeDetail({
   request,
   changed,
 }: {
-  day: string
   detail: Detail
   index: number
   total: number
@@ -63,20 +61,24 @@ function MistakeDetail({
     if (target === undefined) close()
     else navigate(target)
   }
-  const mutate = async (action: string) => {
+  const mutate = async (action: 'edit' | 'delete' | 'retire' | 'activate') => {
     setWorking(true)
     setError('')
     setDeleteError('')
     try {
-      await request({
-        action,
-        confirm: confirmDelete,
-        id: detail.id,
-        type,
-        thinking,
-        notes,
-        revision: detail.revision,
-      })
+      if (action === 'retire' || action === 'activate') {
+        await request({ action: 'tools', op: action, id: detail.id, revision: detail.scheduleRevision })
+      } else {
+        await request({
+          action,
+          confirm: confirmDelete,
+          id: detail.id,
+          type,
+          thinking,
+          notes,
+          revision: detail.revision,
+        })
+      }
       changed()
     } catch (caught) {
       if (action === 'delete') setDeleteError(errorMessage(caught))
@@ -97,7 +99,10 @@ function MistakeDetail({
           <LibraryButton disabled={busy || working} onClick={() => leave()}>Back to library</LibraryButton>
         </nav>
       </div>
-      <p className="text-sm">{detail.date ? shortDate(detail.date) : 'Unknown date'}</p>
+      <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+        <span>{detail.date ? shortDate(detail.date) : 'Unknown date'}</span>
+        <SourceGame detail={detail} />
+      </div>
       <div className="grid min-w-0 items-start gap-5 lg:grid-cols-2">
         <MistakeAnalysis detail={detail} />
         <SolutionDetails detail={detail}>
@@ -130,14 +135,18 @@ function MistakeDetail({
           </form>
         </SolutionDetails>
       </div>
-      <CoachFlag id={detail.id} request={request} />
-      <Coaching request={request} />
-      <SourceGame detail={detail} />
-      <PracticeHistory day={day} detail={detail} request={request} changed={changed} />
       {!confirmDelete && (
-        <LibraryButton disabled={busy || working} onClick={() => setConfirmDelete(true)}>
-          Delete mistake
-        </LibraryButton>
+        <div className="flex flex-wrap gap-2 border-t border-stone-200 pt-4">
+          <LibraryButton
+            disabled={busy || working || dirty}
+            onClick={() => void mutate(detail.retired ? 'activate' : 'retire')}
+          >
+            {detail.retired ? 'Reactivate position' : 'Retire position'}
+          </LibraryButton>
+          <LibraryButton disabled={busy || working} onClick={() => setConfirmDelete(true)}>
+            Delete mistake
+          </LibraryButton>
+        </div>
       )}
       {confirmDelete && (
         <div className="flex flex-wrap items-center gap-2 rounded-lg bg-rose-50 p-3">
@@ -382,11 +391,6 @@ function SignedInLibrary({ request, handle }: { request: LibraryRequest; handle:
   }
   const start = (mode: string, limit: number | null, positionId?: string) => {
     const active = positionId ? undefined : today?.active
-    if (
-      active &&
-      !window.confirm('End the unfinished session and start a new one? Saved attempts will stay in history.')
-    )
-      return
     void run<PracticeResult>(
       { action: 'start', mode, filters, limit, positionId, replace: active?.id, replaceRevision: active?.revision },
       (practice) => show({ practice }),
@@ -429,8 +433,8 @@ function SignedInLibrary({ request, handle }: { request: LibraryRequest; handle:
       )}
       {report && browsing && <ImportResult report={report} request={request} refresh={refreshLibrary} />}
       <MistakeLog version={revision} active={browsing && tab === 'library'} request={request} open={open} busy={busy} />
-      {browsing && tab === 'practice' && today && (
-        <DailyPractice data={today} run={options} start={start} busy={busy} />
+      {showDailyReviews && browsing && tab === 'practice' && today && (
+        <DailyPractice data={today} start={start} busy={busy} />
       )}
 
       {importing && (
@@ -448,7 +452,6 @@ function SignedInLibrary({ request, handle }: { request: LibraryRequest; handle:
       {reviewing && (
         <MistakeDetail
           key={reviewing.detail.id}
-          day={today?.day ?? ''}
           detail={reviewing.detail}
           index={reviewing.index}
           total={reviewing.list.data.total}

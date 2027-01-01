@@ -1,10 +1,10 @@
 import { shortDate } from '../lib/reportDates'
-import { CoachFlag } from './Coaching'
-import { useMemo, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
+import { useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Move } from 'chess.js'
 import { colors, mistakeTypes, thinkingErrors, type Detail } from '../lib/mistakeLibrary'
 import { legalUci } from '../lib/mistakePgn'
-import type { PracticeMove, PracticeSummary, PracticeView } from '../lib/mistakeClient'
+import type { PracticeSummary, PracticeView } from '../lib/mistakeClient'
 import { LibraryButton, panel } from './MistakeControls'
 import PgnViewer from './PgnViewer'
 import MistakePositionBoard from './MistakePositionBoard'
@@ -67,44 +67,56 @@ export function SolutionDetails({ detail, children }: { detail: Detail; children
 
 export function SourceGame({ detail }: { detail: Detail }) {
   const { metadata } = detail
+  const dialog = useRef<HTMLDialogElement>(null)
   const [open, setOpen] = useState(false)
+  const title = detail.standalone ? 'Original puzzle' : 'Source game'
   return (
-    <details
-      className="min-w-0 rounded-xl border border-stone-200 p-3"
-      onToggle={(event) => setOpen(event.currentTarget.open)}
-    >
-      <summary className="cursor-pointer font-bold">
+    <>
+      <LibraryButton
+        aria-haspopup="dialog"
+        onClick={() => {
+          setOpen(true)
+          dialog.current?.showModal()
+          dialog.current?.scrollTo(0, 0)
+        }}
+      >
         {detail.standalone ? 'View original puzzle' : 'View source game'}
-      </summary>
-      {open && (
-        <SourceGameContents
-          detail={detail}
-          title={`${metadata.white || 'Unknown'} vs. ${metadata.black || 'Unknown'}`}
-        />
+      </LibraryButton>
+      {createPortal(
+        <dialog
+          ref={dialog}
+          aria-label={title}
+          onClose={() => setOpen(false)}
+          onCancel={(event) => event.stopPropagation()}
+          className="m-auto max-h-[94dvh] w-[min(72rem,96vw)] max-w-none overscroll-contain rounded-2xl border border-stone-200 bg-surface px-3 pb-4 text-stone-900 shadow-xl backdrop:bg-black/60 sm:px-5"
+        >
+          <div className="sticky top-0 z-10 flex items-center justify-between gap-3 bg-surface py-3">
+            <h2 className="text-lg font-bold">{title}</h2>
+            <LibraryButton onClick={() => dialog.current?.close()}>Close</LibraryButton>
+          </div>
+          {open && (
+            <div className="space-y-3">
+              <p className="break-words text-sm">
+                {metadata.white || 'Unknown'} vs. {metadata.black || 'Unknown'} ·{' '}
+                {detail.date ? shortDate(detail.date) : 'Unknown date'} · {metadata.result || 'Unknown result'}
+              </p>
+              <PgnViewer
+                pgn={detail.raw}
+                initialPly={detail.gameFocus}
+                initialOrientation={detail.color === 'b' ? 'black' : 'white'}
+                showBoardSettings={false}
+              />
+              {metadata.site && <p className="break-words text-sm text-stone-600">{metadata.site}</p>}
+              <details>
+                <summary className="cursor-pointer text-sm font-bold">Source PGN</summary>
+                <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-all text-xs">{detail.raw}</pre>
+              </details>
+            </div>
+          )}
+        </dialog>,
+        document.body,
       )}
-    </details>
-  )
-}
-
-function SourceGameContents({ detail, title }: { detail: Detail; title: string }) {
-  const { metadata } = detail
-  return (
-    <div className="mt-3 min-w-0 space-y-3">
-      <p className="break-words">
-        {title} · {detail.date ? shortDate(detail.date) : 'Unknown date'} ·{' '}
-        {metadata.result || 'Unknown result'}
-      </p>
-      {metadata.site && <p className="break-words text-sm text-stone-600">{metadata.site}</p>}
-      <PgnViewer
-        pgn={detail.raw}
-        initialPly={detail.gameFocus}
-        initialOrientation={detail.color === 'b' ? 'black' : 'white'}
-      />
-      <details>
-        <summary className="cursor-pointer text-sm font-bold">Source PGN</summary>
-        <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-all text-xs">{detail.raw}</pre>
-      </details>
-    </div>
+    </>
   )
 }
 
@@ -127,52 +139,6 @@ export function MistakeAnalysis({ detail }: { detail: Detail }) {
   )
 }
 
-const moveEntry = (move: Move): PracticeMove => ({
-  uci: move.lan,
-  san: move.san,
-  color: move.color,
-  moveNumber: Number(move.before.split(' ')[5]),
-})
-
-function PracticeMoveRows({ moves }: { moves: PracticeMove[] }) {
-  const rows = new Map<number, Partial<Record<'w' | 'b', string>>>()
-  for (const move of moves) {
-    const row = rows.get(move.moveNumber) ?? {}
-    row[move.color] = move.san
-    rows.set(move.moveNumber, row)
-  }
-
-  return (
-    <table className="w-full table-fixed border-collapse text-left text-sm">
-      <caption className="mb-2 text-left font-bold">Moves</caption>
-      <thead className="bg-stone-100 text-stone-700">
-        <tr>
-          <th scope="col" className="w-12 px-2 py-2">
-            No.
-          </th>
-          <th scope="col" className="px-3 py-2">
-            White
-          </th>
-          <th scope="col" className="px-3 py-2">
-            Black
-          </th>
-        </tr>
-      </thead>
-      <tbody>
-        {[...rows].map(([number, row]) => (
-          <tr key={number} className="border-b border-stone-200">
-            <th scope="row" className="px-2 py-2 font-normal text-stone-600">
-              {number}
-            </th>
-            <td className="px-3 py-2 font-semibold">{row.w ?? '—'}</td>
-            <td className="px-3 py-2 font-semibold">{row.b ?? '—'}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  )
-}
-
 const reminders = {
   T1: 'What did my opponent’s last move threaten?',
   T2: 'What checks, captures or threats could I play?',
@@ -184,7 +150,6 @@ export default function MistakePractice({
   view,
   busy,
   step,
-  request,
   manage,
   sessionInfo,
   pause,
@@ -193,7 +158,6 @@ export default function MistakePractice({
   sessionInfo: ReactNode
   pause: ReactNode
   manage: ReactNode
-  request: import('../lib/mistakeClient').LibraryRequest
   view: PracticeView
   busy: boolean
   step: (step: string, uci?: string) => void
@@ -231,13 +195,12 @@ export default function MistakePractice({
   const baseFen = detail ? (line.at(-1)?.after ?? detail.fen) : (pending?.after ?? view.fen)
   const shown = demonstration?.before === baseFen ? demonstration : null
   const boardFen = shown?.after ?? baseFen
-  const moves = detail ? line.map(moveEntry) : pending ? [moveEntry(pending)] : view.move ? [view.move] : []
-  if (shown) moves.push(moveEntry(shown))
+  const lastMove = shown?.lan ?? (detail ? line.at(-1)?.lan : pending?.lan ?? view.move?.uci)
 
   // Demonstrations never submit a practice move or change the recorded result.
   const analysis = useBoardAnalysis(boardFen, view.color, !!detail, {
-    canUndo: !!moves.length,
-    canReset: !!moves.length,
+    canUndo: !!lastMove,
+    canReset: !!lastMove,
     undo: () => explore(shown ? line : line.slice(0, -1)),
     reset: () => explore([]),
   })
@@ -359,17 +322,17 @@ export default function MistakePractice({
     <MistakePositionBoard
       fen={boardFen}
       color={view.color}
-      lastMove={arrow ? undefined : (moves.at(-1)?.uci ?? detail?.previousMove ?? view.previousMove)}
+      lastMove={arrow ? undefined : (lastMove ?? detail?.previousMove ?? view.previousMove)}
       arrows={arrow ? [{ startSquare: arrow.from, endSquare: arrow.to, color: '#1677df' }] : undefined}
       disabled={busy || !!(view.outcome && !detail) || incorrect || complete}
-      showInput={!incorrect && !complete}
+      showInput={false}
       onMove={play}
-      renderLayout={(board, input) => (
+      renderLayout={(board) => (
         <section
           aria-label="Practice position"
           className="practice-session mx-auto grid items-center gap-4 md:grid-cols-[minmax(0,1.8fr)_minmax(19rem,1fr)] md:gap-6"
         >
-          <div className="mx-auto w-full max-w-[min(42rem,78svh)] md:sticky md:top-4">{board}</div>
+          <div className="mx-auto w-full max-w-[min(42rem,78svh)] md:sticky md:top-4 md:self-start">{board}</div>
           <div className="min-w-0 rounded-2xl border border-stone-200 bg-surface text-stone-900">
             <div className="space-y-4 px-4 py-5 text-center md:py-8">
               <div role="status" className="space-y-2 break-words [&_h2]:text-2xl [&_h2]:font-bold">
@@ -416,6 +379,11 @@ export default function MistakePractice({
               </div>
             )}
             {detail && analysis.controls}
+            {detail && (
+              <div className="border-t border-stone-200 p-3 text-center text-sm">
+                <SourceGame key={detail.id} detail={detail} />
+              </div>
+            )}
             <details className="border-t border-stone-200 p-4">
               <summary className="cursor-pointer text-sm font-semibold">
                 {!view.single && (
@@ -476,21 +444,14 @@ export default function MistakePractice({
                   </div>
                 )}
                 {!comparing && !shown && showMe}
-                {input}
-                {moves.length > 0 && <PracticeMoveRows moves={moves} />}
-
                 {detail && (
-                  <>
-                    <details>
-                      <summary className="cursor-pointer font-bold">Mistake details</summary>
-                      <div className="mt-3">
-                        <SolutionDetails detail={detail} />
-                        {manage}
-                      </div>
-                    </details>
-                    <CoachFlag key={detail.id} id={detail.id} request={request} />
-                    <SourceGame detail={detail} />
-                  </>
+                  <details>
+                    <summary className="cursor-pointer font-bold">Mistake details</summary>
+                    <div className="mt-3">
+                      <SolutionDetails detail={detail} />
+                      {manage}
+                    </div>
+                  </details>
                 )}
                 {(!view.outcome || view.number < view.total) && (
                   <div className="flex flex-wrap gap-2">

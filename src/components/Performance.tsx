@@ -3,7 +3,7 @@ import GameReview, { type ReviewData } from './GameReview'
 import { Overview, type Shortcuts } from './PerformanceOverview'
 import { emptyFilters, gameCount, libraryCount } from '../lib/mistakeLibrary'
 import { reviewDate } from '../lib/reportDates'
-import { CoachFlag, Coaching } from './Coaching'
+import { Coaching } from './Coaching'
 import { Focus, Insights } from './PerformanceInsights'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
@@ -432,26 +432,18 @@ function Dashboard({
   const today = data?.today
   const active = today?.active
   const start = (kind: string, groupKey?: number) => {
-    if (
-      kind === 'daily' &&
-      active &&
-      !window.confirm('Replace the unfinished session? Previous attempts stay in history.')
-    )
-      return
     const replace = { replace: active?.id, replaceRevision: active?.revision }
     const input =
-      kind === 'resume'
-        ? { action: 'practice', step: 'resume' }
-        : kind === 'daily'
-          ? { action: 'start', mode: 'daily', limit: Number(daily) || null, ...replace }
-          : {
-              ...evidenceInput,
-              op: 'start',
-              key: groupKey ?? selected?.key,
-              limit: groupKey ? null : Number(limit) || null,
-              includeRetired: !groupKey && includeRetired,
-              shortcut: groupKey !== undefined || !!active,
-            }
+      kind === 'daily'
+        ? { action: 'start', mode: 'daily', limit: Number(daily) || null, ...replace }
+        : {
+            ...evidenceInput,
+            op: 'start',
+            key: groupKey ?? selected?.key,
+            limit: groupKey ? null : Number(limit) || null,
+            includeRetired: !groupKey && includeRetired,
+            shortcut: groupKey !== undefined || !!active,
+          }
     run(
       () => request<PracticeResult>(input),
       (r) => {
@@ -582,11 +574,6 @@ function Dashboard({
               <a className="btn" href="/mistake-library/#practice">
                 Practice mistakes
               </a>
-              {active && (
-                <button className="btn" onClick={() => start('resume')}>
-                  Resume {active.number}/{active.total}
-                </button>
-              )}
             </div>
           ) : (
             <section className="box row spread queue">
@@ -604,11 +591,6 @@ function Dashboard({
                 )}
               </div>
               <div className="row">
-                {active && (
-                  <button className="btn" onClick={() => start('resume')}>
-                    Resume {active.number}/{active.total}
-                  </button>
-                )}
                 {detailed && (
                   <input
                     type="number"
@@ -722,7 +704,7 @@ function Dashboard({
               </div>
             )}
             <Trend training={training} data={d} open={open} update={update} />
-            <Insights d={d} open={open} update={update} request={request} changed={() => load()} />
+            <Insights d={d} open={open} update={update} />
             {!training && (
               <div className="row settings">
                 <label>
@@ -784,7 +766,6 @@ function Dashboard({
             jump={actions.review}
             close={close}
             busy={busy}
-            request={request}
           />
         ) : practice ? (
           'summary' in practice ? (
@@ -941,15 +922,6 @@ function Dashboard({
                       </div>
                       {f.move && <strong>{f.move}</strong>}
                       <p>{f.info}</p>
-                      {f.position && (
-                        <CoachFlag
-                          key={f.position}
-                          id={f.position}
-                          request={request}
-                          notes
-                          changed={() => load()}
-                        />
-                      )}
                     </article>
                   ))}
                   <div className="row">

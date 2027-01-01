@@ -1,9 +1,7 @@
 import { showDailyReviews } from '../lib/reviewSchedule'
 import { useState } from 'react'
 import { fmt, type Report, type Settings } from '../lib/performance'
-import type { LibraryRequest } from '../lib/mistakeClient'
 import { Value, type Open } from './PerformanceCharts'
-import { CoachFlag } from './Coaching'
 type Props = { d: Report; open: Open }
 export function Focus({ d, open }: Props) {
   const { focus: f, rush, current: c, comparable } = d.insights.play!
@@ -58,7 +56,7 @@ export function Focus({ d, open }: Props) {
     </section>
   )
 }
-type Extra = Props & { update: (s: Partial<Settings>) => void; request: LibraryRequest; changed: () => void }
+type Extra = Props & { update: (s: Partial<Settings>) => void }
 function delta(n: number | null, threshold: number) {
   if (n === null) return '—'
   const abs = Math.abs(n)
@@ -67,7 +65,7 @@ function delta(n: number | null, threshold: number) {
     return (n < 0 ? '−<' : '+<') + threshold
   return (n > 0 ? '+' : '') + fmt(n, 2)
 }
-export function Insights({ d, open, update, request, changed }: Extra) {
+export function Insights({ d, open, update }: Extra) {
   const [thinking, group] = useState(false),
     [page, go] = useState(0)
   const { play: p, training: t } = d.insights,
@@ -295,7 +293,7 @@ export function Insights({ d, open, update, request, changed }: Extra) {
         </form>
         <p>
           {s.recentOnly ? d.range.label : 'Lifetime'} · A miss and reveal count once. A correct move with
-          hints alone is assisted, without a wrong move. Select accuracy for history.
+          hints alone is assisted, without a wrong move.
         </p>
         {t.stubborn.slice(index * 10, index * 10 + 10).map((p) => (
           <article key={p.id}>
@@ -306,11 +304,10 @@ export function Insights({ d, open, update, request, changed }: Extra) {
               </button>
             </div>
             <div className="row">
-              <Value open={open} name={p.name + ' history'} c={p.history} /> {p.good}/{p.n} unaided ·{' '}
+              {p.good}/{p.n} unaided ·{' '}
               {p.wrong} wrong or revealed · Last {p.last}
               {showDailyReviews && ' · Due ' + p.due} · {p.labels}
             </div>
-            <CoachFlag notes id={p.id} request={request} changed={changed} />
           </article>
         ))}
         {pages > 1 && (

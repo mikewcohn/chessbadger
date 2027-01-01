@@ -1,6 +1,5 @@
 import { MistakeEditor } from './MistakeLog'
 import { shortDate, localDateTime } from '../lib/reportDates'
-import { CoachFlag } from './Coaching'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { rushLimits, type Timing } from '../lib/gameClock'
 import type { Status, AnalysisDetail } from '../../functions/lib/gameAnalysis'
@@ -91,7 +90,6 @@ function Moves({ data: d, request, refresh }: { data: AnalysisDetail; request: L
                   refresh()
                 }} /> :
               <Button disabled={!!editing} onClick={() => edit(m.ply)}>Log mistake</Button>)}
-            {m.saved && <CoachFlag id={m.saved.id} request={request} />}
             <Button aria-expanded={board === m.ply} onClick={() => setBoard(board === m.ply ? 0 : m.ply)}>
               {board === m.ply ? 'Hide board' : 'Show board'}
             </Button>
