@@ -38,7 +38,7 @@ function Events({ request, row }: { request: LibraryRequest; row: Encounter }) {
   return (
     <div className="space-y-2 p-2">
       <p>
-        {context.type || 'Unclassified'} · {context.thinking || 'Unclassified'} · Accepted{' '}
+        {context.type || 'Unclassified'} · {context.thinking || 'Unclassified'} · Saved answers{' '}
         {context.answers
           .filter((a: { points: number }) => a.points > 0)
           .map((a: { san: string }) => a.san)
@@ -57,7 +57,7 @@ function Events({ request, row }: { request: LibraryRequest; row: Encounter }) {
             <li key={i}>
               {new Date(event.at).toLocaleTimeString()} ·{' '}
               {event.kind === 'move'
-                ? v.san + ' (' + v.uci + ') ' + (v.correct ? 'correct' : 'miss')
+                ? v.san + ' (' + v.uci + ') ' + (v.alternative ? 'good alternative' : v.correct ? 'correct' : 'miss')
                 : event.kind === 'hint'
                   ? 'Hint ' + v.stage
                   : event.kind}

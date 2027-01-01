@@ -1,3 +1,4 @@
+import { reviewAttempt } from '../../src/lib/practiceReview.ts'
 import { validLayout } from '../../src/lib/coaching.ts'
 import { validSettings } from '../../src/lib/performance.ts'
 import { masteryLevels } from '../../src/lib/reviewSchedule.ts'
@@ -309,11 +310,13 @@ async function validate(data: Tables) {
     check(e && int(a.seq) && int(a.at) && ['hint', 'move', 'retry', 'reveal'].includes(a.kind) && int(v.elapsed))
     if (a.kind === 'move') {
       const c = JSON.parse(e.context)
-      check(
-        legalUci(c.fen, v.uci)?.san === v.san &&
-          typeof v.san === 'string' &&
-          v.correct === c.answers.some((x: Row) => x.uci === v.uci && x.points > 0),
-      )
+      const move = legalUci(c.fen, v.uci)
+      check(move && move.san === v.san)
+      if (v.alternative === true) {
+        check(v.correct === true && e.outcome === 'solved' &&
+          !c.answers.some((x: Row) => x.uci === v.uci) &&
+          reviewAttempt(move, c.answers, v.checks).alternative === true)
+      } else check(v.correct === c.answers.some((x: Row) => x.uci === v.uci && x.points > 0))
     }
     if (a.kind === 'hint') check([1, 2].includes(v.stage))
   }
@@ -365,6 +368,12 @@ async function validate(data: Tables) {
       )
     }
     check(active.expires_at <= Date.now() + 28800000 && s.solved + s.reveals <= data.mistake_practice_order.length)
+    if (c.review !== undefined) {
+      check(c.review && str(c.review.message, 300) &&
+        (c.review.thinking === undefined || isLabel(c.review.thinking, thinkingErrors)) &&
+        (c.review.reply === undefined || legalUci(c.shownFen, c.review.reply)) &&
+        (c.review.alternative === undefined || (c.review.alternative === true && c.outcome === 'solved')))
+    }
     if (c.shownFen !== undefined) {
       const answers = JSON.parse(pos.answers_json)
       check(

@@ -49,10 +49,12 @@ export class FixedEngine {
     })
     this.worker.postMessage('setoption name Hash value ' + profile.hashMB)
   }
-  async search(history: string[], only?: string, budget = profile.nodes): Promise<Search> {
+  async search(history: string[] | string, only?: string, budget = profile.nodes): Promise<Search> {
     this.worker.postMessage('ucinewgame')
     await this.command('isready', (line) => (line === 'readyok' ? true : undefined))
-    this.worker.postMessage('position startpos' + (history.length ? ' moves ' + history.join(' ') : ''))
+    this.worker.postMessage(typeof history === 'string'
+      ? 'position fen ' + history
+      : 'position startpos' + (history.length ? ' moves ' + history.join(' ') : ''))
     let exact: Search | undefined
     const start = performance.now()
     const answer = await this.command<Search | string>(

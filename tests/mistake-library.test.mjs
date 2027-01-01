@@ -248,7 +248,9 @@ test('all matching mistakes are shuffled without replacement, with server-gated 
     } else if (fen.includes(' b ')) {
       await step('hint')
       assert.deepEqual(view.visibleHints[0], { number: 1, text: 'Look for mate in one.' })
-      await step('move', { uci: 'b8c6' })
+      await step('move', { uci: 'b8c6', check: true })
+      assert.equal(view.review.thinking, 'T2')
+      assert.doesNotMatch(JSON.stringify(view.review), /h4/)
       assert.equal(view.outcome, '')
       assert.equal(view.detail, undefined)
       assert.equal(view.move.san, 'Nc6')
@@ -261,6 +263,7 @@ test('all matching mistakes are shuffled without replacement, with server-gated 
       })).status, 400)
       await step('retry')
       assert.equal(view.fen, fen)
+      assert.equal(view.review, undefined)
       assert.equal(view.move, undefined)
       assert.equal(view.previousMove, 'g2g4')
       await step('move', { uci: 'd8h4' })
@@ -1378,4 +1381,31 @@ test('first completed analysis adds only new errors and preserves manual notes a
   await firstBatch()
   await submit(call,await next(call))
   assert.equal((await call('log')).body.total,1)
+})
+
+test('alternative credit is atomic, survives resume and backup, and leaves saved answers unchanged', async (t) => {
+  const {call,sqlite} = database(t)
+  await call('import',{files,selection:[choice(0,'b',selected(2,'',''))]})
+  const view = (await call('start',{mode:'daily',limit:1})).body
+  const input = {step:'move',session:view.session,revision:view.revision,number:1,uci:'g8f6',elapsed:500}
+  assert.deepEqual((await call('practice',{...input,check:true})).body,{analyze:true})
+  assert.equal(sqlite.prepare('SELECT count(*) n FROM library_events').get().n,0)
+  const checks = [30000,80000].map(nodes => ({
+    best:{unit:'cp',value:40,depth:11,nodes,line:['e7e5','e2e4']},
+    played:{unit:'cp',value:30,depth:12,nodes,line:['g8f6','e2e4']},
+  }))
+  const solved = (await call('practice',{...input,checks})).body
+  assert.equal(solved.outcome,'solved')
+  assert.equal(solved.review.alternative,true)
+  assert(!solved.detail.answers.some(a=>a.uci===input.uci))
+  assert.equal((await call('practice',{step:'resume'})).body.review.alternative,true)
+  await call('practice',{...input,checks})
+  assert.equal(sqlite.prepare('SELECT count(*) n FROM library_events').get().n,1)
+  assert.equal(sqlite.prepare('SELECT streak FROM player_mistakes').get().streak,1)
+  const file = await exportFile(call)
+  const preview = await call('backup',{op:'preview',...await upload(call,file)},'two')
+  assert.equal(preview.status,200,JSON.stringify(preview.body))
+  const end = (await call('practice',{...input,step:'next',revision:solved.revision})).body
+  assert.equal(end.summary.firstTry,1)
+  assert.equal(end.summary.solved,1)
 })

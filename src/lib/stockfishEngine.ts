@@ -35,10 +35,19 @@ export const formatStockfishScore = (score: StockfishScore, sideToMove: Color, p
   return `${value > 0 ? '+' : ''}${(value / 100).toFixed(2)}`
 }
 
-const foreground = new Set<StockfishEngine>()
+const foreground = new Set<object>()
+export function interactiveSearch(engine: object) {
+  foreground.add(engine)
+  window.dispatchEvent(new CustomEvent('engine-focus', { detail: true }))
+  return () => {
+    foreground.delete(engine)
+    if (!hasInteractiveEngine()) window.dispatchEvent(new CustomEvent('engine-focus', { detail: false }))
+  }
+}
 export const hasInteractiveEngine = () => foreground.size > 0
 
 export class StockfishEngine {
+  private release: () => void
   private worker: Worker
   private readyPromise: Promise<void>
   private pendingSearch: PendingSearch | null = null
@@ -55,8 +64,7 @@ export class StockfishEngine {
     })
 
     this.worker = new Worker(STOCKFISH_WORKER_URL)
-    foreground.add(this)
-    window.dispatchEvent(new CustomEvent('engine-focus', { detail: true }))
+    this.release = interactiveSearch(this)
     this.worker.addEventListener('message', this.handleMessage)
     this.worker.addEventListener('error', this.handleError)
     this.worker.postMessage('uci')
@@ -145,7 +153,6 @@ export class StockfishEngine {
     this.worker.removeEventListener('message', this.handleMessage)
     this.worker.removeEventListener('error', this.handleError)
     this.worker.terminate()
-    foreground.delete(this)
-    if (!hasInteractiveEngine()) window.dispatchEvent(new CustomEvent('engine-focus', { detail: false }))
+    this.release()
   }
 }

@@ -1,3 +1,4 @@
+import { mateReview, reviewAttempt, type PracticeReview } from '../../src/lib/practiceReview.ts'
 import { addDays, localDay, masteryLevels, statuses, schedule, type Mode } from '../../src/lib/reviewSchedule.ts'
 import { emptyFilters } from '../../src/lib/mistakeLibrary.ts'
 import type { PracticeEnv } from './practice.ts'
@@ -323,6 +324,7 @@ export const deleteEntry = async (db: Database, owner: string, id: unknown, conf
 }
 
 type Current = {
+  review?: PracticeReview
   previousMove?: string | null
   scheduled?: boolean
   wrong?: number
@@ -449,6 +451,7 @@ const practiceView = async (
     outcome: current.outcome,
     tried: current.tried,
     feedback: current.feedback,
+    review: current.review,
     ...(current.outcome ? { detail: await getEntry(db, owner, pos.mistake_id) } : {}),
   }
 }
@@ -680,6 +683,7 @@ export const practiceAction = async (db: Database, owner: string, input: Record<
       }
     } else if (!current.outcome && input.step === 'retry') {
       current.feedback = ''
+      delete current.review
       delete current.shownFen
       delete current.shownUci
     } else if (!current.outcome && input.step === 'reveal') {
@@ -697,12 +701,21 @@ export const practiceAction = async (db: Database, owner: string, input: Record<
       if (!move) throw new LibraryError('Choose a legal move.')
       current.shownFen = move.after
       current.shownUci = move.lan
-      const answer = (JSON.parse(pos.answers_json) as Question['answers']).find((item) => item.uci === move.lan)
-      if (answer && answer.points > 0) {
+      const answers = JSON.parse(pos.answers_json) as Question['answers']
+      const answer = answers.find((item) => item.uci === move.lan)
+      if (!answer || answer.points <= 0) {
+        // Ask for local analysis before recording a miss or scheduling a review.
+        // Never send the stored answers or hints with this request.
+        if (input.check === true) {
+          current.review = mateReview(move, !!answer)
+          if (!current.review) return { analyze: true }
+        } else current.review = reviewAttempt(move, answers, input.checks)
+      }
+      if ((answer && answer.points > 0) || current.review?.alternative) {
         state.solved += 1
         if (!current.tried && !current.hintStage) state.firstTry += 1
         current.outcome = 'solved'
-        current.feedback = answer.feedback
+        current.feedback = answer?.feedback ?? ''
       } else {
         current.tried = true
         current.feedback = 'Choose Retry to return to the starting position.'
@@ -718,6 +731,10 @@ export const practiceAction = async (db: Database, owner: string, input: Record<
     if (input.step === 'move') {
       const move = legalUci(pos.fen, input.uci)!
       Object.assign(event, { uci: move.lan, san: move.san, correct: c.outcome === 'solved' })
+      if (c.review?.alternative) {
+        event.alternative = true
+        if (!move.san.endsWith('#')) event.checks = input.checks
+      }
       if (!c.outcome) {
         state.wrong = (state.wrong ?? 0) + 1
         c.wrong = (c.wrong ?? 0) + 1

@@ -1,3 +1,4 @@
+import { checkAttempt } from '../lib/practiceEngine'
 import { reviewDate, shortDate } from '../lib/reportDates'
 import { useEffect, useRef, useState } from 'react'
 import { field, caption, panel, LibraryButton as Button } from './MistakeControls'
@@ -147,6 +148,8 @@ export function TimedPractice({
   const [error, setError] = useState('')
   const [retired, retire] = useState(false)
   const pending = useRef(false)
+  const analysis = useRef<AbortController | null>(null)
+  useEffect(() => () => analysis.current?.abort(), [])
   const last = useRef(performance.now())
   const activity = useRef(performance.now())
   const retry = useRef<() => void>(() => {})
@@ -159,6 +162,16 @@ export function TimedPractice({
       if (input.action === 'tools') {
         await request(input)
         retire(true)
+      } else if (input.step === 'move') {
+        const controller = new AbortController()
+        analysis.current = controller
+        const result = await request<PracticeResult | { analyze: true }>({ ...input, check: true }, controller.signal)
+        if ('analyze' in result) {
+          if (controller.signal.aborted) return
+          const checks = await checkAttempt(view.fen, String(input.uci), controller.signal).catch(() => null)
+          if (controller.signal.aborted) return
+          apply(await request<PracticeResult>({ ...input, checks }, controller.signal))
+        } else apply(result)
       } else apply(await request<PracticeResult>(input))
     } catch (e) {
       setError(errorMessage(e))

@@ -95,10 +95,17 @@ function PracticeMoveRows({ moves }: { moves: PracticeMove[] }) {
   </table>
 }
 
+const reminders = {
+  T1: 'What did my opponent’s last move threaten?',
+  T2: 'What checks, captures or threats could I play?',
+  T3: 'After I move, what is my opponent’s strongest reply?',
+}
+
 export default function MistakePractice({ view, busy, step, request }: {
   request:import("../lib/mistakeClient").LibraryRequest
   view: PracticeView; busy: boolean; step: (step: string, uci?: string) => void
 }) {
+  const [showReply, setShowReply] = useState(false)
   const [pendingMove, setPendingMove] = useState<{ revision: number; move: Move } | null>(null)
   const [exploredMoves, setExploredMoves] = useState<Move[] | null>(null)
   const detail = view.outcome ? view.detail : undefined
@@ -111,9 +118,13 @@ export default function MistakePractice({ view, busy, step, request }: {
   const best = useMemo(() => originalFen ? legalUci(originalFen, bestUci) : null, [originalFen, bestUci])
   const analysisMoves = exploredMoves ?? (openingMove ? [openingMove] : [])
   const pending = busy && pendingMove?.revision === view.revision ? pendingMove.move : null
-  const boardFen = detail ? analysisMoves.at(-1)?.after ?? detail.fen : pending?.after ?? view.fen
-  const moves = detail ? analysisMoves.map(moveEntry) : pending ? [moveEntry(pending)] : view.move ? [view.move] : []
   const incorrect = !view.outcome && Boolean(view.feedback)
+  const review = view.review
+  const reply = incorrect ? legalUci(view.fen, review?.reply) : null
+  const shown = showReply && reply
+  const boardFen = detail ? analysisMoves.at(-1)?.after ?? detail.fen : shown ? shown.after : pending?.after ?? view.fen
+  const moves = detail ? analysisMoves.map(moveEntry) : pending ? [moveEntry(pending)] : view.move ? [view.move] : []
+  if (shown) moves.push(moveEntry(shown))
   const analysisComplete = Boolean(detail && new Chess(boardFen).isGameOver())
   const play = (uci: string) => {
     const move = legalUci(boardFen, uci)
@@ -127,6 +138,7 @@ export default function MistakePractice({ view, busy, step, request }: {
   }
   const act = (action: string) => {
     setPendingMove(null)
+    setShowReply(false)
     step(action)
   }
 
@@ -145,32 +157,43 @@ export default function MistakePractice({ view, busy, step, request }: {
       </div>
       <div className="min-w-0 space-y-4">
         <div role="status" className="space-y-1">
-          {view.outcome === 'solved' && <p className="rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-2xl font-black text-emerald-950">Correct!</p>}
+          {view.outcome === 'solved' && <p className="rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-2xl font-black text-emerald-950">{review?.alternative ? review.message : 'Correct!'}</p>}
+          {review?.alternative && <p className="text-sm">Compare your move {openingMove?.san} with the saved move {best?.san} on the board.</p>}
           {view.outcome === 'revealed' && <p className="rounded-xl border border-stone-200 bg-stone-50 px-4 py-3 text-xl font-bold">Solution revealed</p>}
           {incorrect && <div className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-amber-950">
-            <p className="text-lg font-bold">That move misses the solution</p>
-            <p className="text-sm">Retry to return to the starting position.</p>
+            <p className="text-lg font-bold">{review?.message ?? 'That move misses the solution'}</p>
+            {review?.thinking && <p className="mt-2 text-sm">
+              <strong>{review.thinking} · {thinkingErrors[review.thinking]}</strong><br />
+              {reminders[review.thinking]}
+            </p>}
+            {shown && <p className="mt-2 font-semibold">{colors[shown.color]} replies {shown.san}</p>}
           </div>}
-          {!view.outcome && !incorrect && <>
+          {pending && <p className="font-semibold">Checking {pending.san}…</p>}
+          {!view.outcome && !incorrect && !pending && <>
             <p className="text-lg font-bold">{colors[view.color]} to move</p>
             <p className="text-sm">Find a good move from this position.</p>
           </>}
         </div>
-        {moves.length > 0 && <PracticeMoveRows moves={moves} />}
         {!view.outcome && <>
           {view.visibleHints.map((hint) => <p key={hint.number} className="break-words rounded-lg bg-amber-50 p-3 text-sm"><strong>Hint {hint.number}</strong> · {hint.text}</p>)}
           <div className="flex flex-wrap gap-2">
+            {reply && <LibraryButton disabled={busy} onClick={() => setShowReply(!showReply)}>
+              {shown ? 'Back to my move' : 'Show me'}
+            </LibraryButton>}
             {incorrect && <LibraryButton primary disabled={busy} onClick={() => act('retry')}>Retry</LibraryButton>}
             {view.nextHint !== null && <LibraryButton disabled={busy} onClick={() => act('hint')}>Hint {view.nextHint}</LibraryButton>}
             <LibraryButton disabled={busy} onClick={() => act('reveal')}>Show solution</LibraryButton>
           </div>
         </>}
+        {moves.length > 0 && <PracticeMoveRows moves={moves} />}
         {view.outcome && <>
           {detail && <div className="space-y-2" aria-label="Analysis controls">
             <div className="flex flex-wrap gap-2">
-              {originalPlayed && originalPlayed.lan !== best?.lan &&
+              {review?.alternative && openingMove &&
+                <LibraryButton onClick={() => setExploredMoves([openingMove])}>My move {openingMove.san}</LibraryButton>}
+              {originalPlayed && originalPlayed.lan !== best?.lan && originalPlayed.lan !== (review?.alternative ? openingMove?.lan : undefined) &&
                 <LibraryButton onClick={() => setExploredMoves([originalPlayed])}>Played {originalPlayed.san}</LibraryButton>}
-              {best && <LibraryButton onClick={() => setExploredMoves([best])}>Best {best.san}</LibraryButton>}
+              {best && <LibraryButton onClick={() => setExploredMoves([best])}>{review?.alternative ? 'Saved' : 'Best'} {best.san}</LibraryButton>}
             </div>
             <div className="flex flex-wrap gap-2">
               <LibraryButton disabled={!analysisMoves.length} onClick={() => setExploredMoves(analysisMoves.slice(0, -1))}>Undo</LibraryButton>

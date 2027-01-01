@@ -20,7 +20,7 @@ export function reviewKind({ best, played }: Comparison) {
 }
 
 const points = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 }
-const names = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' }
+export const pieceNames = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' }
 const gain = (move: Move) => (move.captured ? points[move.captured] : 0) +
   (move.promotion ? points[move.promotion] - 1 : 0)
 
@@ -39,7 +39,7 @@ function label(move: Move) {
   return move.before.split(' ')[5] + (move.color === 'w' ? '.' : '...') + move.san
 }
 
-function outcome(fen: string, search: Search) {
+export function captureOutcome(fen: string, search: Pick<Search, 'line'>) {
   const move = legalUci(fen, search.line[0])
   if (!move) throw Error('Invalid analysis move')
   const reply = legalUci(move.after, search.line[1])
@@ -80,17 +80,17 @@ function materialReason(fen: string, pair: Comparison, answer: string) {
   const { best, played } = pair
   if (best.unit !== 'cp' || played.unit !== 'cp' || best.value <= played.value ||
     best.line[0] === played.line[0]) return
-  const alternative = outcome(fen, best)
-  const actual = outcome(fen, played)
+  const alternative = captureOutcome(fen, best)
+  const actual = captureOutcome(fen, played)
   if (!alternative || !actual || alternative.safeGain <= actual.net) return
   const take = alternative.move
   if (take.lan === answer && take.captured && alternative.safeGain > 0 &&
       gain(take) > gain(alternative.reply)) {
-    return { ...classifyTactic(take), explanation: `Missed ${label(take)}, taking the ${names[take.captured]} on ${take.to}.` }
+    return { ...classifyTactic(take), explanation: `Missed ${label(take)}, taking the ${pieceNames[take.captured]} on ${take.to}.` }
   }
   const { move, reply } = actual
   if (actual.net < 0 && alternative.safeGain >= 0 && reply.captured) {
-    return { ...classifyTactic(move, reply), explanation: `${label(move)} allows ${label(reply)}, taking your ${names[reply.captured]} on ${reply.to}.` }
+    return { ...classifyTactic(move, reply), explanation: `${label(move)} allows ${label(reply)}, taking your ${pieceNames[reply.captured]} on ${reply.to}.` }
   }
 }
 
