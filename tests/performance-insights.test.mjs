@@ -4,7 +4,6 @@ import { report } from '../functions/lib/performanceReport.ts'
 import { leading, reading, rushing, exposures, gap, stubborn } from '../functions/lib/performanceInsights.ts'
 import { defaults } from '../src/lib/performance.ts'
 import { localDay, modes } from '../src/lib/reviewSchedule.ts'
-import { encodeCSV, dropdown, initialLayout, validLayout } from '../src/lib/coaching.ts'
 const day = '2026-12-30',
   prior = '2026-11-29'
 const array = (n, fn) => Array.from({ length: n }, (_, i) => fn(i))
@@ -199,17 +198,4 @@ test('pattern ranks distinct games then count and code, rush fractions use only 
   assert.equal(rushing(moves)[0].n, 3)
   moves[0].rush = null
   assert.equal(rushing(moves), undefined)
-})
-test('exact dropdown text, ordered CSV fields, UTF-8, escaping and formula guards', () => {
-  assert.deepEqual(Object.values(dropdown), [
-    "Tactical Mistake 1: Missed the opponent's threat",
-    'Tactical Mistake 2: Missed my own opportunity',
-    "Tactical Mistake 3: Missed the opponent's reply",
-  ])
-  const layout = { headers: false, fields: ['Opponent', 'Date played'] }
-  assert.ok(validLayout(layout))
-  assert.ok(!validLayout({ ...initialLayout, fields: ['FEN', 'FEN'] }))
-  assert.equal(encodeCSV(layout, [['2026-12-01', 'Zoë, "♞"\nCafé']]), '"Zoë, ""♞""\nCafé","2026-12-01"\r\n')
-  for (const v of ['=1', '+1', '-1', '\t1', ' @name', '\uFEFF=1'])
-    assert.ok(encodeCSV(layout, [['', v]]).startsWith('"' + String.fromCharCode(39)))
 })

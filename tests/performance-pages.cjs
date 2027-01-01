@@ -61,6 +61,7 @@ const base = 'http://127.0.0.1:8793',
       await ready()
       console.log(kind, Date.now() - t, 'ms', await p.locator('.cards').innerText())
       await width()
+      assert.doesNotMatch(await p.locator('body').innerText(), /coach/i)
       await shot(kind)
       await shot(kind + '-full', true)
       if (kind === 'playing') {
@@ -71,54 +72,6 @@ const base = 'http://127.0.0.1:8793',
         await p.locator('.transfer tbody button.pv').first().press('Enter')
         await btn('Review game').waitFor()
         await btn('Back to report').click()
-        await ready()
-        const api = { action: 'performance', dashboard: 'playing' }
-        const weekly = await post({ ...api, op: 'coach' })
-        for (const [k, f] of weekly.choices.slice(0, 3).entries()) {
-          const { version } = await post({ ...api, op: 'readFlag', id: f.id })
-          await post({
-            ...api,
-            op: 'flag',
-            version,
-            id: f.id,
-            state: 'open',
-            question: [
-              'How do I spot the threat earlier?',
-              'What candidate moves did I miss?',
-              'When should I pause to calculate?',
-            ][k],
-          })
-        }
-        await btn('Prepare for Coaching').tap()
-        await p.locator('.planner .lessonSheet').waitFor()
-        assert.equal(await p.locator('.planner .lessonSheet section').count(), 3)
-        await btn('Review game 1').click()
-        await btn('Back to coaching').click()
-        await shot('coaching')
-        if (out)
-          await p.pdf({
-            path: out + '/lesson.pdf',
-            format: 'Letter',
-            margin: { top: '0.5in', bottom: '0.5in', left: '0.5in', right: '0.5in' },
-          })
-        const dl = p.waitForEvent('download')
-        await p.getByRole('button', { name: /Download CSV/ }).click()
-        const file = await dl
-        if (out) await file.saveAs(out + '/example.csv')
-        await p.locator('summary').filter({ hasText: 'Choose and order' }).click()
-        await p.getByLabel('Include header row').uncheck()
-        await btn('Save layout').click()
-        await p.locator('.planner fieldset:not([disabled])').waitFor()
-        await btn('Close coaching').click()
-        await ready()
-        await btn('Prepare for Coaching').click()
-        await p.locator('summary').filter({ hasText: 'Choose and order' }).click()
-        assert.equal(await p.getByLabel('Include header row').isChecked(), false)
-        await p.setViewportSize({ width: 390, height: 844 })
-        await width()
-        assert(await p.locator('.planner').evaluate((e) => e.scrollWidth <= e.clientWidth))
-        await btn('Close coaching').click()
-        await p.setViewportSize({ width: 1440, height: 1100 })
         await ready()
       } else {
         const calendar = p.locator('.box').filter({ has: p.locator('.activityMonth') })
@@ -305,11 +258,9 @@ const base = 'http://127.0.0.1:8793',
     assert.equal(today.fresh, 2)
     const second = await fresh.newPage()
     await second.goto(base + '/players/' + user)
-    await button('Prepare for Coaching').click()
-    await tab.locator('.planner .lessonSheet').waitFor()
     await second.getByRole('button', { name: 'Sign out' }).click()
     await tab.getByText('Sign in or claim a name').waitFor()
-    assert.equal(await tab.locator('.cards,.planner,.lessonPrint').count(), 0)
+    assert.equal(await tab.locator('.cards').count(), 0)
     console.log('Real PGN → Stockfish → filtered practice → training → logout passed')
 
     assert.deepEqual(errors, [])

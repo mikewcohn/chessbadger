@@ -3,7 +3,6 @@ import GameReview, { type ReviewData } from './GameReview'
 import { Overview, type Shortcuts } from './PerformanceOverview'
 import { emptyFilters, gameCount, libraryCount } from '../lib/mistakeLibrary'
 import { reviewDate } from '../lib/reportDates'
-import { Coaching } from './Coaching'
 import { Focus, Insights } from './PerformanceInsights'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
@@ -347,7 +346,6 @@ function Dashboard({
       if (
         !document.hidden &&
         !dialog.current?.open &&
-        !document.querySelector('.planner[open]') &&
         !document.querySelector(
           '.performance input:focus,.performance select:focus,.dashboard[aria-busy=true]',
         )
@@ -534,7 +532,6 @@ function Dashboard({
               Detailed Analysis
             </button>
           </div>
-          {detailed && <Coaching request={request} changed={() => load()} />}
           <button className="refresh" onClick={() => load()}>
             {busy ? 'Updating…' : '↻ Refresh'}
           </button>

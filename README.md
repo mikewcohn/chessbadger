@@ -211,11 +211,7 @@ matched. PGN answers stay intact and practice-only questions are exempt.
 If checking stops, retry or continue with the remaining moves unchecked.
 
 Search matches opponents, comments and moves. Date filters include both
-endpoints. The coaching sheet
-counts manual mistakes from fully reviewed eligible games. Engine-identified
-entries can be flagged for discussion without changing those counts. Coaching CSV
-exports include one row per mistake, with private comments only when selected.
-Version 3 backups retain sources. Older files with multiple entries per move
+endpoints. Version 3 backups retain sources. Older files with multiple entries per move
 keep the first classification and combine comments into a single note.
 After deploying this version, apply 0099 to merge existing notes and remove
 the obsolete view and column. Earlier Functions depend on both.
@@ -544,34 +540,12 @@ PGN. The default comparison is the last 30 days against the previous 30.
   one failed encounter. A correct hinted first move is assisted. Open
   Game & practice for the original position.
 
-#### Preparing for a lesson
+#### Backup compatibility
 
-Open Prepare for Coaching from Detailed Analysis on either dashboard.
-Coaching questions are kept within that tool. Its own window covers all game contexts for the last seven
-calendar days by default. Use From and Through to choose an inclusive date range.
-Older unresolved flags are optional and do not affect statistics.
-Coverage and T1/T2/T3 counts use the selected period, with counts restricted
-to full reviews. Suggestions take one example per game, prioritizing open
-flags, then the leading pattern, then stubborn positions. Remove choices
-and browse the remaining records to substitute examples.
-
-Review the preview, optionally include answers and print on US Letter or
-save a PDF. Long questions continue on a separate page. CSV can include
-all matching dated manual entries (including partial reviews), open flags
-or selected examples. The same eligible human-game exclusions apply.
-Check the row count and ordered fields. Choose and reorder columns, toggle
-headers and save the layout. Private notes are opt-in. Missing
-values are blank. Only explicit external HTTP(S) game links without
-credentials, fragments or query strings are included. CSV uses UTF-8,
-quoted fields and a protective apostrophe for formula-like text.
-No file is shared automatically. Keep backups and downloads private.
-
-Apply additive migration 0097 after 0096. Version 3 backups include
-coach_flags, coach_settings and the extra view settings. Earlier v3 files
-are checked against their original checksum and counts. They supply no
-coaching data. Merge remaps flags to the matching saved position and
-honors conflict preferences. Replace requires the existing safety copy.
-Reports are recalculated. Use a 3.2 reader for new archives.
+Deploy updated Functions before applying 0102. This migration removes obsolete
+lesson data and groups previously attributed manual entries under Manually
+identified. Version 3 restores verify the original checksum before discarding
+retired collections. Mistake comments and practice attempts are retained.
 
 #### Local verification and later rollout
 

@@ -21,7 +21,7 @@ const normalChoices = [choice(0, 'b', selected(4)), choice(1, 'w', selected(5))]
 function database(t, migrate = true) {
   const sqlite = new DatabaseSync(':memory:')
   t.after(() => sqlite.close())
-  for (const name of ['0001_d1_schema', '0004_players', '0027_add_practice_sessions', '0093_add_private_mistake_library', '0094_game_analysis', '0095_daily_practice','0096_performance','0097_coaching','0098_mistake_log', ...(migrate ? ['0099_one_mistake_per_move'] : []), '0100_import_analysis','0101_game_review_days']) {
+  for (const name of ['0001_d1_schema', '0004_players', '0027_add_practice_sessions', '0093_add_private_mistake_library', '0094_game_analysis', '0095_daily_practice','0096_performance','0097_coaching','0098_mistake_log', ...(migrate ? ['0099_one_mistake_per_move'] : []), '0100_import_analysis','0101_game_review_days', ...(migrate ? ['0102_remove_coaching'] : [])]) {
     sqlite.exec(readFileSync(new URL(`../migrations/${name}.sql`, import.meta.url), 'utf8'))
   }
   for (const token of ['one', 'two']) {
@@ -1052,22 +1052,6 @@ test('weekly review at scale, paged evidence and blind selection across pages', 
   const page = (await call('performance', { ...group, op: 'evidence', page: 31 })).body
   assert.equal(page.rows.length, 20)
   assert.equal(page.eligible, 104)
-  const coach = { dashboard: 'playing', from: addDays(today, -150), to: today }
-  const lesson = (await call('performance', { ...coach, op: 'coach', page: 5 })).body
-  assert.equal(lesson.total, 108)
-  assert.equal(lesson.choices.length, 20)
-  const downloaded = (
-    await call('performance', {
-      ...coach,
-      op: 'export',
-      scope: 'all',
-      layout: initialLayout,
-      ids: [],
-      version: lesson.version,
-    })
-  ).body
-  assert.equal(downloaded.count, 108)
-  assert.equal(new Set(downloaded.csv.trim().split('\r\n')).size, 109)
   if (process.env.CB_PERFORMANCE_FIXTURE)
     writeFileSync(process.env.CB_PERFORMANCE_FIXTURE, json(await exportFile(call)))
   const start = (await call('performance', { ...group, op: 'start', limit: null })).body
@@ -1076,129 +1060,29 @@ test('weekly review at scale, paged evidence and blind selection across pages', 
   assert.equal(sqlite.prepare('SELECT count(distinct mistake_id) n FROM mistake_practice_order').get().n, 104)
 })
 
-import { initialLayout } from '../src/lib/coaching.ts'
-test('private coaching, two flags per game, resolved state, older flags, CSV and portable recovery', async (t) => {
-  const { call, sqlite, list } = database(t)
-  const coach = (op, args = {}, owner = 'one') => call('performance', { op, dashboard: 'playing', ...args }, owner)
-  const input = {
-    files: [{ name: 'review.pgn', pgn: fixture.replace('2 practice ? ?', '2 log MT T2') }],
-    selection: [choice(0, 'b', selected(2), selected(4)), normalChoices[1]],
-  }
-  assert.equal((await call('import', input)).body.positionsSaved, 3)
-  sqlite.exec("UPDATE game_analysis SET coverage='fully reviewed'")
-  const entries = (await list()).entries
-  const pos = entries[0]
-  await call('edit', { ...pos, notes: 'private ♞' })
-  const before = (await exportFile(call)).data
-  const period = { from: '2026-11-01', to: '2026-11-02' }
-  const read = async (id) => (await coach('readFlag', { id })).body
-  const flag = async (id, state) =>
-    coach('flag', { id, state, question: '=SUM(1,2)', version: (await read(id)).version })
-  assert.equal((await coach('coach', period, '')).status, 401)
-  assert.equal((await coach('readFlag', { id: pos.id }, 'two')).status, 400)
-  assert.equal((await coach('flag', { id: pos.id, version: 0, state: 'open', question: '' }, 'two')).status, 400)
-  for (const { id } of entries) assert.equal((await flag(id, 'open')).status, 200)
-  const r = await coach('coach', period)
-  assert.equal(r.cache, 'private, no-store')
-  assert.equal(r.body.examples.length, 2)
-  assert.equal(r.body.flagged, 3)
-  const exp = {
-    ...period,
-    layout: initialLayout,
-    scope: 'all',
-    ids: r.body.examples.map((p) => p.id),
-    version: r.body.version,
-  }
-  const download = await coach('export', exp)
-  assert.equal(download.body.count, 3)
-  assert.match(download.body.csv, /"2026-11-01","Guest","Black","2","Nc6","Qh4#"/)
-  assert.ok(download.body.csv.includes("'=SUM"))
-  assert.ok(!download.body.csv.includes('private'))
-  assert.equal((await coach('export', { ...exp, scope: 'selected' })).body.count, 2)
-  assert.equal((await coach('export', { ...exp, ids: ['other'] })).status, 400)
-  assert.equal((await coach('export', exp, 'two')).status, 400)
-  const narrow = { from: period.to, to: period.to }
-  const base = (await coach('coach', narrow)).body,
-    older = (await coach('coach', { ...narrow, older: true })).body
-  assert.equal(older.total, 3)
-  assert.equal(base.total, 1)
-  assert.deepEqual(base.counts, older.counts)
-  assert.equal(older.examples.filter((p) => p.older).length, 1)
-  await flag(pos.id, 'discussed')
-  assert.equal((await read(pos.id)).state, 'discussed')
-  assert.equal((await coach('export', exp)).status, 400)
-  await flag(pos.id, 'open')
-  assert.equal((await read(pos.id)).state, 'open')
-  await flag(pos.id, 'discussed')
-  const layout = { fields: ['Opponent', 'FEN'], headers: false }
-  await coach('preferences', { layout, version: (await read(pos.id)).version })
-  await coach('save', {
-    name: 'Recent',
-    settings: { ...reportDefaults(true), minAttempts: 8, ceiling: 35 },
-    dashboard: 'training',
-  })
-  const file = await exportFile(call)
-  assert.deepEqual(file.data.player_mistakes, before.player_mistakes)
-  assert.deepEqual(file.data.library_encounters, before.library_encounters)
-  assert.equal(file.data.coach_flags.length, 3)
-  const restore = async (replace = false) => {
-    const parts = await upload(call, file)
-    const input = { ...parts, ...(replace ? { replace, ack: true, confirm: 'REPLACE' } : {}) }
-    const backup = (op, args = {}) => call('backup', { op, ...input, ...args }, 'two')
-    const { ticket } = (await backup('preview')).body
-    const safety = replace ? (await backup('export', { ticket })).body.safety : undefined
-    const result = await backup('commit', { ticket, safety })
-    assert.equal(result.status, 200, JSON.stringify(result.body))
-    assert.deepEqual((await exportFile(call, 'two')).data, file.data)
-  }
-  await restore()
-  await restore()
-  await restore(true)
-  const recovered = (await coach('coach', period, 'two')).body
-  assert.equal(recovered.from, period.from)
-  assert.deepEqual(recovered.layout, layout)
-  await flag(pos.id, '')
-  assert.equal((await read(pos.id)).question, '')
-})
-
-test('reimport and merge into a library with different position IDs preserve one flag per game and ply', async (t) => {
-  const { call, list } = database(t)
-  for (const owner of ['one', 'two']) await call('import', { files, selection: normalChoices }, owner)
-  const a = (await list({ color: ['b'] })).entries[0],
-    b = (await list({ color: ['b'] }, 'two')).entries[0]
-  assert.notEqual(a.id, b.id)
-  const req = { dashboard: 'playing', op: 'readFlag', id: a.id }
-  const { version } = (await call('performance', req)).body
-  const flagged = await call('performance', {
-    ...req,
-    op: 'flag',
-    state: 'open',
-    version,
-    question: 'How do I anticipate mate?',
-  })
-  assert.equal(flagged.status, 200)
+test('retired API operations are rejected and old backups restore only library data', async (t) => {
+  const { call } = database(t)
   await call('import', { files, selection: normalChoices })
-  const snapshot = await exportFile(call)
-  assert.equal(snapshot.data.coach_flags.length, 1)
-  const legacy = structuredClone(snapshot)
-  for (const key of ['coach_flags', 'coach_settings']) {
-    delete legacy.data[key]
-    delete legacy.counts[key]
+  for (const op of ['coach', 'flag', 'readFlag', 'preferences', 'export']) {
+    assert.equal((await call('performance', { op, dashboard: 'playing' })).status, 400)
   }
+  const legacy = await exportFile(call)
+  const position = legacy.data.player_mistakes[0]
+  position.identified_by = 'coach'
+  position.notes = 'Keep the comment'
+  legacy.data.coach_flags = [{ mistake_id: position.id, state: 'open', question: 'Discard this' }]
+  legacy.data.coach_settings = [{ lesson: '', layout: '{}' }]
+  legacy.counts.coach_flags = legacy.counts.coach_settings = 1
   const { checksum, ...payload } = legacy
   legacy.checksum = createHash('sha256').update(JSON.stringify(payload)).digest('hex')
-  for (const file of [legacy, snapshot, snapshot, legacy]) {
-    const parts = await upload(call, file)
-    const preview = await call('backup', { op: 'preview', ...parts }, 'two')
-    assert.equal(preview.status, 200, preview.body.error)
-    const result = await call('backup', { op: 'commit', ...parts, ticket: preview.body.ticket }, 'two')
-    assert.equal(result.status, 200, result.body.error)
-  }
+  const stage = await upload(call, legacy)
+  const preview = await call('backup', { op: 'preview', ...stage }, 'two')
+  assert.equal(preview.status, 200, preview.body.error)
+  const result = await call('backup', { op: 'commit', ...stage, ticket: preview.body.ticket }, 'two')
+  assert.equal(result.status, 200, result.body.error)
   const restored = await exportFile(call, 'two')
-  assert.equal(restored.data.player_mistakes.length, 2)
-  assert.deepEqual(restored.data.coach_flags, [
-    { mistake_id: b.id, state: 'open', question: 'How do I anticipate mate?' },
-  ])
+  assert.doesNotMatch(JSON.stringify(restored), /coach|Discard this/)
+  assert.equal(restored.data.player_mistakes.find(m => m.notes === position.notes).identified_by, 'self')
 })
 
 test('four standalone positions linked to one reviewed game count once across library reports', async (t) => {
@@ -1296,7 +1180,7 @@ test('one mistake per move, stable category totals and filtered log rows', async
   const row = first.entries.find(e => e.color === 'b')
   assert.equal(row.moveNumber, 2)
   assert.equal(row.played, 'Nc6')
-  const value = { type: 'FT', thinking: 'T1', notes: 'Missed the fork', source: 'coach' }
+  const value = { type: 'FT', thinking: 'T1', notes: 'Missed the fork', source: 'engine' }
   const change = { id: row.id, revision: row.revision, ...value }
   assert.equal((await call('edit', change, 'two')).status, 404)
   assert.equal((await call('edit', change)).status, 200)
@@ -1310,17 +1194,11 @@ test('one mistake per move, stable category totals and filtered log rows', async
   assert.equal(threats.entries[0].id, row.id)
   assert.equal(threats.page, 1)
   assert.equal((await log({thinking:'T3'})).total, 0)
-  assert.equal((await log({search:'fork',source:'coach',color:'b',thinking:'T1',type:'FT'})).total, 1)
+  assert.equal((await log({search:'fork',source:'engine',color:'b',thinking:'T1',type:'FT'})).total, 1)
   assert.deepEqual((await log({source:'self',thinking:'T1'})).counts,{total:1,T1:0,T2:1,T3:0})
   assert.equal((await log({}, 'two')).total, 0)
   assert.equal((await log({from:'2026-11-02',to:'2026-11-02'})).total, 1)
   sqlite.exec("UPDATE game_analysis SET coverage='fully reviewed'")
-  const period = {dashboard:'playing',from:'2026-11-01',to:'2026-11-02'}
-  const sheet = (await call('performance',{op:'coach',...period})).body
-  assert.deepEqual(sheet.counts,[1,1,0])
-  const csv = (await call('performance',{op:'export',...period,version:sheet.version,ids:[],scope:'all',layout:initialLayout})).body
-  assert.equal(csv.count,2)
-  assert.ok(!csv.csv.includes(value.notes))
   const file = await exportFile(call)
   const stage = await upload(call,file)
   const { ticket } = (await call('backup',{op:'preview',...stage},'two')).body
@@ -1341,6 +1219,10 @@ test('migration and older backups keep the primary category and combine comments
   const {checksum, ...payload} = file
   file.checksum = createHash('sha256').update(JSON.stringify(payload)).digest('hex')
   sqlite.exec(readFileSync(new URL('../migrations/0099_one_mistake_per_move.sql',import.meta.url),'utf8'))
+  sqlite.exec("UPDATE player_mistakes SET identified_by='coach'")
+  sqlite.exec("INSERT INTO coach_flags SELECT player_id,id,'open','Discard this' FROM player_mistakes")
+  sqlite.exec(readFileSync(new URL('../migrations/0102_remove_coaching.sql',import.meta.url),'utf8'))
+  assert.equal(sqlite.prepare("SELECT count(*) n FROM sqlite_master WHERE name LIKE '%coach%'").get().n, 0)
   const stage = await upload(call,file)
   const { ticket } = (await call('backup',{op:'preview',...stage},'two')).body
   assert.equal((await call('backup',{op:'commit',...stage,ticket},'two')).status,200)
@@ -1366,7 +1248,7 @@ test('analyzed moves can be individually saved with a comment', async (t) => {
   assert.equal(log.entries[0].notes,value.notes)
 })
 
-test('first completed analysis adds only new errors and preserves manual notes and coaching totals', async (t) => {
+test('first completed analysis adds only new errors and preserves manual notes', async (t) => {
   const { call, sqlite } = database(t)
   await analysis(call, 'default', { value: 'fully reviewed' })
   const input = batch('[Date "2026.11.01"]\n' + ordinary.replace('e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 Nf6 5. O-O', 'e4 f5 2. a3 a6 3. b3 b6 4. h3 h6 5. d3'))
@@ -1403,9 +1285,6 @@ test('first completed analysis adds only new errors and preserves manual notes a
   assert.deepEqual(saved.map(r => [r.mistake_type, r.thinking_error]), [['MT','T2'],['MC','T2'],['MC','T2']])
   assert.equal(JSON.parse(saved[1].answers_json)[0].uci, 'e4f5')
   sqlite.exec("UPDATE player_mistakes SET thinking_error='T1' WHERE identified_by='engine'")
-  const sheet = (await call('performance',{op:'coach',dashboard:'playing',from:'2026-11-01',to:'2026-11-02'})).body
-  assert.deepEqual(sheet.counts,[0,1,0])
-  assert.equal(sheet.total,1)
   assert.equal((await call('log',{source:'engine'})).body.total,2)
   sqlite.exec("DELETE FROM player_mistakes WHERE identified_by='engine'")
   await analysis(call,'again',{id:ids[0]})

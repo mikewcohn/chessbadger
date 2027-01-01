@@ -100,7 +100,7 @@ export type Detail = Entry & {
   metadata: ReviewGame['metadata']
 }
 
-export const sources = { self: 'Self-identified', coach: 'Coach-identified', engine: 'Engine-identified' }
+export const sources = { self: 'Manually identified', engine: 'Engine-identified' }
 export const categories = { T1: 'Missed threat', T2: 'Missed opportunity', T3: 'Missed reply' }
 export type MistakeFields = {
   source: keyof typeof sources

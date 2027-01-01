@@ -1,7 +1,6 @@
 import { trainingOverview, type PuzzleAttemptRow } from './trainingOverview.ts'
 import { shortDate } from '../../src/lib/reportDates.ts'
 import { exposures } from './performanceInsights.ts'
-import { coachAction } from './coach.ts'
 import type { PracticeEnv } from './practice.ts'
 import { LibraryError } from './mistakeImport.ts'
 import { getEntry, practiceTools, startPractice, preferences } from './mistakeLibrary.ts'
@@ -145,8 +144,6 @@ const pageSize = 20
 export async function performanceAction(db: DB, owner: string, i: Row) {
   check(['playing', 'training'].includes(i.dashboard))
   const training = i.dashboard === 'training'
-  if (['flag', 'readFlag', 'preferences'].includes(i.op))
-    return coachAction(db, owner, i, await revision(db, owner))
   if (i.op === 'reviewGame') {
     const detail = await getEntry(db, owner, i.id)
     if (!detail) throw new LibraryError('Mistake unavailable.')
@@ -186,10 +183,9 @@ export async function performanceAction(db: DB, owner: string, i: Row) {
       .run()
     return { ok: true }
   }
-  const coaching = ['coach', 'export'].includes(i.op)
-  check(coaching || ['report', 'evidence', 'start'].includes(i.op))
+  check(['report', 'evidence', 'start'].includes(i.op))
   const version = await revision(db, owner)
-  if (!coaching && i.op !== 'report')
+  if (i.op !== 'report')
     check(
       i.version === version && Number.isSafeInteger(i.key) && i.key > 0,
       'Your library changed. Refresh the report and choose the group again.',
@@ -200,9 +196,7 @@ export async function performanceAction(db: DB, owner: string, i: Row) {
       .bind(owner, i.dashboard)
       .all<{ id: string; name: string; settings: string }>()
   ).results
-  const s: Settings = coaching
-    ? defaults(false)
-    : (i.settings ?? JSON.parse(views.find((v) => !v.name)?.settings ?? 'null') ?? defaults(training))
+  const s: Settings = i.settings ?? JSON.parse(views.find((v) => !v.name)?.settings ?? 'null') ?? defaults(training)
   check(validSettings(s, training))
   if (training && !showDailyReviews) {
     // Ignore hidden criteria without rewriting the player's saved views.
@@ -300,27 +294,21 @@ export async function performanceAction(db: DB, owner: string, i: Row) {
         attempts: e.wrong + Number(e.outcome === 'solved'),
       })
     }
-    if (!coaching)
-      for (const h of await rows(
-        'SELECT mistake_id,at,kind,category,thinking,level FROM performance_history WHERE player_id=? ORDER BY at,id',
-      )) {
-        history.push({
-          ...pos.get(h.mistake_id)!,
-          date: dateFormat.format(h.at),
-          kind: h.kind,
-          type: h.category || 'Unclassified',
-          thinking: h.thinking || 'Unclassified',
-          level: h.level,
-        })
-      }
+    for (const h of await rows(
+      'SELECT mistake_id,at,kind,category,thinking,level FROM performance_history WHERE player_id=? ORDER BY at,id',
+    )) {
+      history.push({
+        ...pos.get(h.mistake_id)!,
+        date: dateFormat.format(h.at),
+        kind: h.kind,
+        type: h.category || 'Unclassified',
+        thinking: h.thinking || 'Unclassified',
+        level: h.level,
+      })
+    }
     const baseline = new Set(history.filter((f) => f.kind === 'baseline').map((f) => f.position))
     for (const f of encounters) f.baseline = baseline.has(f.position)
     if (training) exposures(encounters)
-  }
-  if (coaching) {
-    const result = await coachAction(db, owner, i, version, { day, all, positions, encounters, rows })
-    check((await revision(db, owner)) === version, 'Your library changed. Refresh coaching.')
-    return result
   }
   if (!training) {
     const { now: curr, prior } = sets(s, all, day, false)

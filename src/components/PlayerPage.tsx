@@ -152,7 +152,7 @@ function AccountForm() {
         </button>
         <p className="text-sm text-stone-500">
           {mode === 'claim'
-            ? 'Use at least 8 characters. Share your progress link with a coach or friend—never your passphrase. There is no email recovery yet.'
+            ? 'Use at least 8 characters. You can share your progress link. Keep your passphrase private. There is no email recovery yet.'
             : 'There is no email recovery yet. Ask the site owner if you forget your PIN.'}
         </p>
       </form>

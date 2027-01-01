@@ -136,7 +136,7 @@ export default function LibraryRecovery({
   return (
     <fieldset className="space-y-3 border-t border-stone-200 pt-3 text-sm" disabled={!!status}>
       <p>
-        Backups contain unencrypted private games, notes, coaching questions and history. Store a copy securely outside your account.
+        Backups contain unencrypted private games, notes and history. Store a copy securely outside your account.
       </p>
       <div className="flex flex-wrap items-center gap-2">
         <Button onClick={() => download()}>Back Up Library</Button>
