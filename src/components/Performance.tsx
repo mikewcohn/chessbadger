@@ -432,7 +432,7 @@ function Dashboard({
   const active = today?.active
   const start = (kind: string, groupKey?: number) => {
     if (
-      kind !== 'resume' &&
+      kind === 'daily' &&
       active &&
       !window.confirm('Replace the unfinished session? Previous attempts stay in history.')
     )
@@ -449,7 +449,7 @@ function Dashboard({
               key: groupKey ?? selected?.key,
               limit: groupKey ? null : Number(limit) || null,
               includeRetired: !groupKey && includeRetired,
-              ...replace,
+              shortcut: groupKey !== undefined || !!active,
             }
     run(
       () => request<PracticeResult>(input),

@@ -21,7 +21,7 @@ const assert = require('node:assert/strict')
         '/api/players/claim',
       )
       const pgn =
-        '[Event "Training"]\n[Date "2026.12.20"]\n[TimeControl "900+10"]\n[White "Player"]\n[Black "Guest"]\n[Result "*"]\n\n1. e4 e5 2. h3 Nc6 3. a3 Nf6 *'
+        '[Event "Training"]\n[Date "2026.12.20"]\n[TimeControl "900+10"]\n[White "Player"]\n[Black "Guest"]\n[Result "*"]\n\n1. e4 e5 2. h3 Nc6 3. a3 Nf6 4. b3 d6 5. d3 Be7 *'
       const saved = await post({
         action: 'import',
         files: [{ name: 'demo.pgn', pgn }],
@@ -32,14 +32,21 @@ const assert = require('node:assert/strict')
             rows: [
               { ply: 3, type: 'MC', thinking: 'T2', answer: 'g1f3' },
               { ply: 5, type: 'MC', thinking: 'T2', answer: 'f1c4' },
+              { ply: 7, type: 'MC', thinking: 'T2', answer: 'g1f3' },
+              { ply: 9, type: 'MC', thinking: 'T2', answer: 'g1f3' },
             ],
           },
         ],
       })
-      assert.equal(saved.positionsSaved, 2, JSON.stringify(saved))
+      assert.equal(saved.positionsSaved, 4, JSON.stringify(saved))
+      const daily = await post({ action: 'start', mode: 'daily', limit: 4 })
       const p = await ctx.newPage()
       p.setDefaultTimeout(9000)
       const errors = []
+      p.on('dialog', async (dialog) => {
+        errors.push(dialog.message())
+        await dialog.dismiss()
+      })
       p.on('pageerror', (e) => errors.push(e.message))
       p.on('console', (m) => {
         if (['error', 'warning'].includes(m.type())) errors.push(m.text().slice(0, 160))
@@ -99,14 +106,21 @@ const assert = require('node:assert/strict')
         await btn('Back to report').click()
         await p.locator('.dashboard[aria-busy=false]').waitFor()
         assert.equal((await post({ action: 'tools', op: 'today' })).fresh, before)
-        await btn('Practice 2').click()
-        await p.getByText('Find the best move').waitFor()
-        await btn('Show answer').click()
-        await btn('Next position').click()
-        await btn('Show answer').click()
-        await btn('Finish').click()
+        await btn('Review games').click()
+        await row.getByRole('button', { name: 'Review game' }).click()
+        await btn('Better Nf3').waitFor()
+        await btn('Back to report').click()
+        await btn('Practice 4').click()
+        for (let n = 1; n <= 4; n++) {
+          await p.getByText('Position ' + n + ' of 4').waitFor()
+          await p.getByText('Find the best move').waitFor()
+          if (n === 1) await shot('shortcut')
+          await btn('Show answer').click()
+          await btn(n === 4 ? 'Finish' : 'Next position').click()
+        }
         await p.getByText('Practice summary').waitFor()
-        assert.equal((await post({ action: 'tools', op: 'today' })).fresh, before)
+        assert.equal((await post({ action: 'tools', op: 'today' })).fresh, before - 2)
+        assert.deepEqual(await post({ action: 'practice', step: 'resume' }), daily)
         assert.deepEqual(errors, [])
         console.log('Passed shortcuts, review, rehearsal, practice', width)
       } catch (e) {

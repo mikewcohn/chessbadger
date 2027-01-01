@@ -1558,3 +1558,35 @@ test('reviewing an answer protects that position until local midnight, including
   assert.equal(tomorrow.detail.streak, 1)
   assert.equal(tomorrow.detail.due, '2027-01-08')
 })
+
+test('dashboard shortcuts leave the resumable queue alone even when abandoned partway through', async (t) => {
+  const { call, sqlite } = database(t)
+  await call('import', { files, selection: normalChoices })
+  const api = { dashboard: 'playing', settings: { ...reportDefaults(false), period: 'all', compare: 'off' } }
+  const shortcut = async () => {
+    const report = (await call('performance', { ...api, op: 'report' })).body
+    const result = await call('performance', {
+      ...api, op: 'start', shortcut: true, key: report.patterns[0].cells[0].key,
+      version: report.version, limit: null,
+    })
+    assert.equal(result.status, 200, result.body.error)
+    return result.body
+  }
+  const step = async (v, step) => (await call('practice', {
+    session: v.session, number: v.number, revision: v.revision, step,
+  })).body
+  const first = await shortcut()
+  assert.equal(first.total, 2)
+  const next = await step(await step(first, 'reveal'), 'next')
+  assert.equal(next.number, 2)
+  assert.equal(next.total, 2)
+  assert.notEqual(next.fen, first.fen)
+  assert.equal((await call('practice', { step: 'resume' })).status, 404)
+  const daily = (await call('start', { mode: 'daily', limit: 1 })).body
+  const paused = await step(daily, 'hint')
+  const another = await shortcut()
+  assert.notEqual(another.session, first.session)
+  assert.equal((await step(another, 'end')).breakdown.unfinished, 2)
+  assert.deepEqual((await call('practice', { step: 'resume' })).body, paused)
+  assert.equal(sqlite.prepare('SELECT count(*) n FROM library_encounters WHERE outcome=?').get('revealed').n, 1)
+})

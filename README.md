@@ -428,7 +428,9 @@ retry a failed game or correct its side. The dashboard can set coverage for
 future imports or selected games in a drill-down.
 
 On Playing Performance, **Most Common Mistakes** lets you practice all
-active positions in a category in random order. **Review games** expands
+active positions in a category in random order. The shortcut saves attempts
+as you go. Leaving it ends the set and keeps any existing resumable session
+in place. **Review games** expands
 the game list. Use **Practice** to test yourself on one position or
 **Review game** to start just before the mistake. Step through the game,
 compare moves, jump between mistakes or try a different line. Practice

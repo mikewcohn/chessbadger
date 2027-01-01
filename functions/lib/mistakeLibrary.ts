@@ -337,6 +337,7 @@ type Current = {
   shownUci?: string
 }
 type PracticeState = {
+  remaining?: string[]
   mode?: Mode
   retired?: boolean
   wrong?: number
@@ -479,17 +480,17 @@ function presentation(db: Database, owner: string, session: string, number: numb
 export const guard = (db: Database, condition: string, ...params: Inputs) =>
   db.prepare('INSERT INTO library_guard SELECT 0 WHERE NOT (' + condition + ')').bind(...params)
 
-// A single position is a standalone history entry. Its last save is its end time,
-// so leaving the page never creates an unfinished queue or blocks a backup.
-const singlePosition = (db: Database, owner: string, id: string) =>
+// Dashboard shortcuts and individual positions keep their state on the current
+// encounter. They never claim or replace the player's resumable practice queue.
+const shortcutPosition = (db: Database, owner: string, id: string) =>
   db.prepare(`SELECT ${opponent} AS opponent,g.played_date,m.mistake_type,m.due,m.streak,m.rule,
-    m.retired,m.schedule_revision,1 AS number,m.id AS mistake_id,m.fen,g.side,m.hints_json,m.answers_json,
+    m.retired,m.schedule_revision,e.number,m.id AS mistake_id,m.fen,g.side,m.hints_json,m.answers_json,
     CASE WHEN NOT g.standalone AND json_type(e.context,'$.single.current.previousMove') IS NULL THEN g.pgn END AS pgn,
     e.session_id AS id,json_extract(e.context,'$.revision') AS revision,json_extract(e.context,'$.single') AS state_json
     ${join} JOIN library_encounters e ON e.player_id=m.player_id AND e.mistake_id=m.id
     JOIN library_sessions s ON s.player_id=e.player_id AND s.id=e.session_id
-    WHERE e.player_id=? AND e.session_id=? AND e.number=1 AND s.mode='custom' AND s.ended IS NOT NULL
-      AND s.expires>? AND json_type(e.context,'$.single')='object'`)
+    WHERE e.player_id=? AND e.session_id=? AND s.mode='custom' AND s.ended IS NOT NULL
+      AND s.expires>? AND json_type(e.context,'$.single')='object' ORDER BY e.number DESC LIMIT 1`)
     .bind(owner,id,Date.now()).first<PracticePosition & Session>()
 
 export const startPractice = async (
@@ -498,7 +499,7 @@ export const startPractice = async (
   filters: unknown,
   limit: unknown,
   input: Record<string, unknown> = {},
-  selection?: { ids: string[]; version: number },
+  selection?: { ids: string[]; version: number; shortcut?: boolean },
 ) => {
   const mode: Mode = input.mode === 'daily' ? 'daily' : 'custom'
   const now = Date.now(),
@@ -535,11 +536,21 @@ export const startPractice = async (
     retries: 0,
     elapsed: 0,
   }
+  if (selection?.shortcut) {
+    const { results } = await db.prepare(`SELECT m.id ${join} ${where} ORDER BY random() LIMIT ?`)
+      .bind(...params, limit === null ? -1 : (limit as number)).all<{ id: string }>()
+    if (!results.length) throw new LibraryError('No active linked positions.')
+    state.remaining = results.slice(1).map((row) => row.id)
+    where = 'WHERE m.player_id=? AND m.id=?'
+    params = [owner, results[0].id]
+  }
   const session = { id: crypto.randomUUID(), revision: 0, state_json: JSON.stringify(state) }
   const expires = now + 8 * 3600000
-  if (input.positionId !== undefined) {
+  if (input.positionId !== undefined || selection?.shortcut) {
     try {
       await db.batch([
+        ...(selection ? [guard(db, 'EXISTS(SELECT 1 FROM library_versions WHERE player_id=? AND version=?)',
+          owner, selection.version)] : []),
         db.prepare("INSERT INTO library_sessions VALUES(?,?,'custom',?,?,?)")
           .bind(owner, session.id, now, expires, now),
         db.prepare(`INSERT INTO library_encounters(player_id,id,session_id,mistake_id,number,started,activity,day,context)
@@ -551,9 +562,9 @@ export const startPractice = async (
     } catch {
       throw new LibraryError('This position is unavailable. Refresh the matches and try again.')
     }
-    const pos = await singlePosition(db, owner, session.id)
+    const pos = await shortcutPosition(db, owner, session.id)
     if (!pos) throw new LibraryError('This position is no longer available.')
-    return practiceView(db, owner, { ...session, single: true }, state, pos, 1)
+    return practiceView(db, owner, { ...session, single: state.remaining === undefined }, state, pos, 1 + (state.remaining?.length ?? 0))
   }
   const replace = typeof input.replace === 'string' ? input.replace : ''
   const priority = daily
@@ -629,20 +640,21 @@ export const practiceAction = async (db: Database, owner: string, input: Record<
     )
     .bind(owner, Date.now(), ...(resume ? [] : [input.session as string]))
     .first<Session>()
-  const single = !resume && !queue ? await singlePosition(db, owner, input.session as string) : null
-  const session = single ? { ...single, single: true } : queue
+  const shortcut = !resume && !queue ? await shortcutPosition(db, owner, input.session as string) : null
+  const session = shortcut ?? queue
   if (!session) return null
   const state: PracticeState = JSON.parse(session.state_json)
-  if (single) {
+  if (shortcut) {
     state.mode = 'custom'
-    state.current.number = 1
+    session.single = state.remaining === undefined
+    state.current.number = shortcut.number
   }
-  const total = single ? 1 : await sessionCount(db, owner, session.id)
+  const total = shortcut ? shortcut.number + (state.remaining?.length ?? 0) : await sessionCount(db, owner, session.id)
   const now = Date.now(),
     day = localDay((await preferences(db, owner)).zone, now)
-  const statements = single ? [
-    guard(db, `EXISTS(SELECT 1 FROM library_encounters WHERE player_id=? AND session_id=? AND number=1
-      AND json_extract(context,'$.revision')=?)`, owner, session.id, session.revision),
+  const statements = shortcut ? [
+    guard(db, `EXISTS(SELECT 1 FROM library_encounters WHERE player_id=? AND session_id=? AND number=?
+      AND json_extract(context,'$.revision')=?)`, owner, session.id, shortcut.number, session.revision),
     db.prepare('UPDATE library_sessions SET ended=? WHERE player_id=? AND id=?').bind(now, owner, session.id),
   ] : [
     guard(
@@ -666,11 +678,11 @@ export const practiceAction = async (db: Database, owner: string, input: Record<
       throw new LibraryError('Save failed or session changed. Resume to check progress before retrying.')
     }
   }
+  const clearShortcut = () => db.prepare(`UPDATE library_encounters SET context=json_remove(context,'$.single','$.revision')
+    WHERE player_id=? AND session_id=? AND number=?`).bind(owner, session.id, state.current.number)
   const finish = async () => {
-    if (single) {
-      statements.push(db.prepare(`UPDATE library_encounters SET context=json_remove(context,'$.single','$.revision')
-        WHERE player_id=? AND session_id=? AND number=1`).bind(owner, session.id))
-    } else statements.push(
+    if (shortcut) statements.push(clearShortcut())
+    else statements.push(
       db
         .prepare('UPDATE library_sessions SET ended=? WHERE player_id=? AND id=?')
         .bind(Date.now(), owner, session.id),
@@ -707,7 +719,7 @@ export const practiceAction = async (db: Database, owner: string, input: Record<
     }
     return finish()
   }
-  let pos = single ?? await nextPosition(db, owner, session.id, state.current.number)
+  let pos = shortcut ?? await nextPosition(db, owner, session.id, state.current.number)
   if (!pos) return finish()
   const previousNumber = state.current.number
   const firstAttempt = !state.current.tried && !state.current.outcome
@@ -729,7 +741,25 @@ export const practiceAction = async (db: Database, owner: string, input: Record<
   } else {
     const current = state.current
     if (input.step === 'next' && current.outcome) {
-      if (single) return finish()
+      if (shortcut) {
+        if (!state.remaining?.length) return finish()
+        const id = state.remaining.shift()!
+        statements.push(clearShortcut())
+        state.current = initialPosition(current.number + 1)
+        statements.push(
+          db.prepare(`INSERT INTO library_encounters(player_id,id,session_id,mistake_id,number,started,activity,day,context)
+            SELECT ?,?,?,m.id,?,?,?,?,json_set(${encounterContext},'$.single',json(?),'$.revision',?)
+            FROM player_mistakes m WHERE m.player_id=? AND m.id=? AND (m.retired=0 OR ?=1)`)
+            .bind(owner, crypto.randomUUID(), session.id, state.current.number, now, now, day,
+              JSON.stringify(state), session.revision + 1, owner, id, Number(state.retired)),
+          guard(db, 'EXISTS(SELECT 1 FROM library_encounters WHERE player_id=? AND session_id=? AND number=?)',
+            owner, session.id, state.current.number),
+        )
+        await commit()
+        const next = await shortcutPosition(db, owner, session.id)
+        if (!next) throw new LibraryError('Position unavailable. Return to the report and try again.')
+        return practiceView(db, owner, next, state, next, total)
+      }
       pos = await nextPosition(db, owner, session.id, current.number + 1)
       if (!pos) return finish()
       state.current = initialPosition(pos.number)
@@ -786,7 +816,7 @@ export const practiceAction = async (db: Database, owner: string, input: Record<
     }
   }
   const c = state.current
-  if (!single) statements.push(presentation(db, owner, session.id, pos.number, day, now))
+  if (!shortcut) statements.push(presentation(db, owner, session.id, pos.number, day, now))
   if (pos.number === previousNumber) {
     const event: Record<string, unknown> = { elapsed: delta }
     if (input.step === 'move') {
@@ -877,9 +907,9 @@ export const practiceAction = async (db: Database, owner: string, input: Record<
   }
   // Cache only the preceding move so timer ticks don't reload and replay the entire game.
   if (state.current.previousMove === undefined) state.current.previousMove = previousMove(pos.pgn, pos.fen) ?? null
-  if (single) {
+  if (shortcut) {
     statements.push(db.prepare(`UPDATE library_encounters SET context=json_set(context,'$.single',json(?),'$.revision',?)
-      WHERE player_id=? AND session_id=? AND number=1`).bind(JSON.stringify(state), session.revision + 1, owner, session.id))
+      WHERE player_id=? AND session_id=? AND number=?`).bind(JSON.stringify(state), session.revision + 1, owner, session.id, shortcut.number))
   } else statements.push(
     db
       .prepare('UPDATE mistake_practice_sessions SET state_json=?,revision=revision+1 WHERE player_id=? AND id=?')

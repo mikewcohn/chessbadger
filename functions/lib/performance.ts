@@ -402,7 +402,7 @@ export async function performanceAction(db: DB, owner: string, i: Row) {
       includeRetired ? { ...emptyFilters, status: ['Retired', 'Due now', 'Scheduled later'] } : emptyFilters,
       i.limit,
       { mode: 'custom', replace: i.replace, replaceRevision: i.replaceRevision },
-      { ids, version },
+      { ids, version, shortcut: i.shortcut === true },
     )
   }
   check(Number.isSafeInteger(i.page) && i.page >= 1 && i.page <= 100000)
