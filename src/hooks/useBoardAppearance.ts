@@ -5,6 +5,7 @@ import { isPieceTheme, PIECE_THEME_STORAGE_KEY, type PieceTheme } from '../lib/p
 export function useBoardAppearance() {
   const [boardTheme, setBoardTheme] = useState<BoardTheme>('green')
   const [pieceTheme, setPieceTheme] = useState<PieceTheme>('default')
+  const [isReady, setIsReady] = useState(false)
 
   useEffect(() => {
     const read = (event?: StorageEvent) => {
@@ -20,9 +21,10 @@ export function useBoardAppearance() {
     }
 
     read()
+    setIsReady(true)
     window.addEventListener('storage', read)
     return () => window.removeEventListener('storage', read)
   }, [])
 
-  return { boardTheme, pieceTheme, setBoardTheme, setPieceTheme }
+  return { boardTheme, pieceTheme, setBoardTheme, setPieceTheme, isReady }
 }

@@ -7,11 +7,11 @@ import { announceAccountChange } from '../lib/mistakeClient'
 
 type Player = { handle: string; slug: string }
 
-const control = 'min-h-11 rounded-lg border border-stone-300 bg-surface px-3 py-2 font-semibold text-stone-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700'
+const control = 'min-h-11 rounded-lg border border-stone-300 bg-surface px-3 py-2 font-semibold text-stone-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700 disabled:opacity-60'
 const accountAction = 'inline-flex min-h-11 w-fit items-center rounded-lg border border-stone-300 px-4 py-2 text-sm font-bold text-stone-700 hover:border-amber-700 hover:text-amber-900'
 
 export default function Settings() {
-  const { boardTheme, pieceTheme, setBoardTheme, setPieceTheme } = useBoardAppearance()
+  const { boardTheme, pieceTheme, setBoardTheme, setPieceTheme, isReady } = useBoardAppearance()
   const [player, setPlayer] = useState<Player | null>()
   const [signingOut, setSigningOut] = useState(false)
   const [accountError, setAccountError] = useState('')
@@ -65,7 +65,7 @@ export default function Settings() {
           </div>
           <label className="grid gap-1 text-sm font-bold text-stone-700">
             Board color
-            <select className={control} value={boardTheme} onChange={(event) => {
+            <select className={control} value={boardTheme} disabled={!isReady} onChange={(event) => {
               const value = event.currentTarget.value as BoardTheme
               setBoardTheme(value)
               saveAppearance(BOARD_THEME_STORAGE_KEY, value)
@@ -75,7 +75,7 @@ export default function Settings() {
           </label>
           <label className="grid gap-1 text-sm font-bold text-stone-700">
             Piece style
-            <select className={control} value={pieceTheme} onChange={(event) => {
+            <select className={control} value={pieceTheme} disabled={!isReady} onChange={(event) => {
               const value = event.currentTarget.value as PieceTheme
               setPieceTheme(value)
               saveAppearance(PIECE_THEME_STORAGE_KEY, value)
