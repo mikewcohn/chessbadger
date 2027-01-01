@@ -349,16 +349,6 @@ h3 {
   padding: 0.75rem 0.25rem 0;
 }
 
-.pgn-board-settings label {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  color: var(--secondary);
-  font-size: 0.875rem;
-  font-weight: 700;
-}
-
-.pgn-board-settings select,
 .pgn-board-settings button {
   cursor: pointer;
   border: 1px solid var(--control-border);
@@ -369,7 +359,6 @@ h3 {
   font-weight: 700;
 }
 
-.pgn-board-settings select:focus-visible,
 .pgn-board-settings button:focus-visible,
 .pgn-controls button:focus-visible,
 .pgn-score button:focus-visible {

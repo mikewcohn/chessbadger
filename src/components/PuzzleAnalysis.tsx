@@ -1,3 +1,4 @@
+import FlipBoardButton from './FlipBoardButton'
 import type { Promotion } from '../lib/pseudoLegalMove'
 import PromotionDialog, { type PendingPromotion } from './PromotionDialog'
 import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react'
@@ -45,6 +46,7 @@ type PuzzleAnalysisProps = {
   boardTheme: BoardTheme
   pieceTheme: PieceTheme
   boardOrientation: 'white' | 'black'
+  onFlipBoard?: () => void
   prefersReducedMotion: boolean
   onExit: () => void
   sourceLabel?: string
@@ -68,6 +70,7 @@ export default function PuzzleAnalysis({
   boardTheme,
   pieceTheme,
   boardOrientation,
+  onFlipBoard,
   prefersReducedMotion,
   onExit,
   sourceLabel,
@@ -339,6 +342,7 @@ export default function PuzzleAnalysis({
             <Chessboard />
           </div>
         </ChessboardProvider>
+        {onFlipBoard ? <div className="px-1 pt-2"><FlipBoardButton onFlip={onFlipBoard} /></div> : null}
       </div>
 
       <aside className="flex flex-col rounded-2xl border border-stone-200 bg-surface p-4 shadow-sm sm:p-6">

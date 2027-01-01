@@ -1,10 +1,10 @@
-import TrainingBoardSettings from './TrainingBoardSettings'
+import { useBoardAppearance } from '../hooks/useBoardAppearance'
 import PromotionDialog, { type PendingPromotion } from './PromotionDialog'
 import { useEffect, useId, useMemo, useState, type ReactNode } from 'react'
 import { Chess, type Square } from 'chess.js'
 import { Chessboard, ChessboardProvider, type Arrow } from 'react-chessboard'
-import { BOARD_SQUARE_STYLES, BOARD_THEMES, BOARD_THEME_STORAGE_KEY, type BoardTheme } from '../lib/boardThemes'
-import { isPieceTheme, PIECE_THEMES, PIECE_THEME_STORAGE_KEY, type PieceTheme } from '../lib/pieceThemes'
+import { BOARD_SQUARE_STYLES, BOARD_THEMES } from '../lib/boardThemes'
+import { PIECE_THEMES } from '../lib/pieceThemes'
 import { isUci, legalUci } from '../lib/mistakePgn'
 import type { Color } from '../lib/mistakeLibrary'
 import { caption, field, LibraryButton } from './MistakeControls'
@@ -38,8 +38,7 @@ function ParallelArrows({ id, arrows, color }: { id: string; arrows: Arrow[]; co
   </svg>
 }
 
-export default function MistakePositionBoard({ fen, color, disabled = false, showInput = true, showSettings = false, evaluation, renderLayout, arrows, lastMove, highlight, onMove }: {
-  showSettings?: boolean
+export default function MistakePositionBoard({ fen, color, disabled = false, showInput = true, evaluation, renderLayout, arrows, lastMove, highlight, onMove }: {
   evaluation?: ReactNode
   highlight?: 'last' | 'miss' | 'correct'
   renderLayout?: (board: ReactNode, input: ReactNode) => ReactNode
@@ -50,18 +49,9 @@ export default function MistakePositionBoard({ fen, color, disabled = false, sho
   const [promotion, setPromotion] = useState<PendingPromotion | null>(null)
   const [notation, setNotation] = useState('')
   const [error, setError] = useState('')
-  const [board, setBoard] = useState<BoardTheme>('green')
-  const [pieces, setPieces] = useState<PieceTheme>('default')
+  const { boardTheme: board, pieceTheme: pieces } = useBoardAppearance()
   const canMove = !disabled
   const game = useMemo(() => new Chess(fen), [fen])
-  useEffect(() => {
-    try {
-      const theme = localStorage.getItem(BOARD_THEME_STORAGE_KEY)
-      if (theme && Object.hasOwn(BOARD_THEMES, theme)) setBoard(theme as BoardTheme)
-      const pieceTheme = localStorage.getItem(PIECE_THEME_STORAGE_KEY)
-      if (isPieceTheme(pieceTheme)) setPieces(pieceTheme)
-    } catch { /* Use site defaults. */ }
-  }, [])
   useEffect(() => {
     setSelected('')
     setPromotion(null)
@@ -122,9 +112,6 @@ export default function MistakePositionBoard({ fen, color, disabled = false, sho
       <LibraryButton type="submit" disabled={disabled || !notation.trim()}>Play move</LibraryButton>
     </form>
 
-  const savePreference = (key: string, value: string) => {
-    try { localStorage.setItem(key, value) } catch { /* Keep the in-page setting. */ }
-  }
   const boardView = <div className="w-full min-w-0 space-y-3">
     <div className="flex items-stretch gap-2">
       {evaluation}
@@ -147,18 +134,6 @@ export default function MistakePositionBoard({ fen, color, disabled = false, sho
         {parallel && <ParallelArrows id={id} arrows={parallel} color={color} />}
       </div>
     </div>
-    {showSettings && <TrainingBoardSettings
-      boardTheme={board}
-      pieceTheme={pieces}
-      updateBoardTheme={(theme) => {
-        setBoard(theme)
-        savePreference(BOARD_THEME_STORAGE_KEY, theme)
-      }}
-      updatePieceTheme={(theme) => {
-        setPieces(theme)
-        savePreference(PIECE_THEME_STORAGE_KEY, theme)
-      }}
-    />}
     {promotion && <PromotionDialog move={promotion} theme={pieces} onCancel={() => setPromotion(null)}
       onChoose={(piece) => submit(promotion.from + promotion.to + piece)} />}
     {error && <p role="alert" className="text-sm text-rose-800">{error}</p>}

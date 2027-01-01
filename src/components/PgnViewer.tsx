@@ -1,22 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Chessboard, ChessboardProvider, type Arrow } from 'react-chessboard'
-import {
-  BOARD_THEMES,
-  BOARD_SQUARE_STYLES,
-  BOARD_THEME_STORAGE_KEY,
-  type BoardTheme,
-} from '../lib/boardThemes'
-import {
-  isPieceTheme,
-  PIECE_THEMES,
-  PIECE_THEME_STORAGE_KEY,
-  type PieceTheme,
-} from '../lib/pieceThemes'
+import { useBoardAppearance } from '../hooks/useBoardAppearance'
+import { BOARD_THEMES, BOARD_SQUARE_STYLES } from '../lib/boardThemes'
+import { PIECE_THEMES } from '../lib/pieceThemes'
 import { parsePgn, type ParsedLine, type ParsedMove } from '../lib/pgn'
 
 type PgnViewerProps = {
   pgn: string
-  showBoardSettings?: boolean
+  showFlipBoard?: boolean
   initialPly?: number
   initialOrientation?: 'white' | 'black'
   onMainlinePlyChange?: (ply: number, fen: string) => void
@@ -127,7 +118,7 @@ function MoveLine({ line, activeMoveId, onSelect, depth = 0 }: {
 
 export default function PgnViewer({
   pgn,
-  showBoardSettings = true,
+  showFlipBoard = true,
   initialPly = 0,
   initialOrientation = 'white',
   onMainlinePlyChange,
@@ -136,8 +127,7 @@ export default function PgnViewer({
   const parsed = useMemo(() => parsePgn(pgn), [pgn])
   const [activeLineId, setActiveLineId] = useState('main')
   const [activeIndex, setActiveIndex] = useState(() => Math.max(-1, initialPly - 1))
-  const [boardTheme, setBoardTheme] = useState<BoardTheme>('green')
-  const [pieceTheme, setPieceTheme] = useState<PieceTheme>('default')
+  const { boardTheme, pieceTheme } = useBoardAppearance()
   const [boardOrientation, setBoardOrientation] = useState<'white' | 'black'>(initialOrientation)
 
   const activeLine = parsed.lines.get(activeLineId) ?? parsed.mainline
@@ -153,19 +143,6 @@ export default function PgnViewer({
   const activeComments = activeMove ? [...activeMove.commentsBefore, ...activeMove.commentsAfter] : []
 
   useEffect(() => {
-    try {
-      const savedTheme = window.localStorage.getItem(BOARD_THEME_STORAGE_KEY)
-      if (savedTheme === 'green' || savedTheme === 'blue' || savedTheme === 'wood' || savedTheme === 'plain') {
-        setBoardTheme(savedTheme)
-      }
-      const savedPieceTheme = window.localStorage.getItem(PIECE_THEME_STORAGE_KEY)
-      if (isPieceTheme(savedPieceTheme)) setPieceTheme(savedPieceTheme)
-    } catch {
-      // Keep the in-page default when browser storage is unavailable.
-    }
-  }, [])
-
-  useEffect(() => {
     setActiveLineId('main')
     setActiveIndex(Math.min(parsed.mainline.moves.length - 1, Math.max(-1, initialPly - 1)))
   }, [initialPly, parsed])
@@ -173,20 +150,6 @@ export default function PgnViewer({
   useEffect(() => {
     setBoardOrientation(initialOrientation)
   }, [initialOrientation])
-
-  const updateBoardTheme = (theme: BoardTheme) => {
-    setBoardTheme(theme)
-    try { window.localStorage.setItem(BOARD_THEME_STORAGE_KEY, theme) } catch {
-      // Keep the in-page preference when browser storage is unavailable.
-    }
-  }
-
-  const updatePieceTheme = (theme: PieceTheme) => {
-    setPieceTheme(theme)
-    try { window.localStorage.setItem(PIECE_THEME_STORAGE_KEY, theme) } catch {
-      // Keep the in-page preference when browser storage is unavailable.
-    }
-  }
 
   const selectMove = (move: ParsedMove) => {
     setActiveLineId(move.lineId)
@@ -254,20 +217,8 @@ export default function PgnViewer({
           <div className="pgn-board"><Chessboard /></div>
         </ChessboardProvider>
 
-        {showBoardSettings && (
+        {showFlipBoard && (
           <div className="pgn-board-settings">
-            <label>Board style
-              <select value={boardTheme} onChange={(event) => updateBoardTheme(event.currentTarget.value as BoardTheme)}>
-                {(Object.entries(BOARD_THEMES) as Array<[BoardTheme, (typeof BOARD_THEMES)[BoardTheme]]>)
-                  .map(([value, boardStyle]) => <option key={value} value={value}>{boardStyle.label}</option>)}
-              </select>
-            </label>
-            <label>Piece style
-              <select value={pieceTheme} onChange={(event) => updatePieceTheme(event.currentTarget.value as PieceTheme)}>
-                {(Object.entries(PIECE_THEMES) as Array<[PieceTheme, (typeof PIECE_THEMES)[PieceTheme]]>)
-                  .map(([value, pieceStyle]) => <option key={value} value={value}>{pieceStyle.label}</option>)}
-              </select>
-            </label>
             <button type="button" onClick={() => setBoardOrientation((value) => value === 'white' ? 'black' : 'white')}>
               Flip board
             </button>

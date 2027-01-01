@@ -1,4 +1,4 @@
-import { trainingLayout, trainingBoardCard } from './TrainingBoardSettings'
+import { trainingLayout, trainingBoardCard } from '../lib/trainingLayout'
 import { shortDate } from '../lib/reportDates'
 import { createPortal } from 'react-dom'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -107,7 +107,7 @@ export function SourceGame({ detail, quiet }: { detail: Detail; quiet?: boolean 
                 pgn={detail.raw}
                 initialPly={detail.gameFocus}
                 initialOrientation={detail.color === 'b' ? 'black' : 'white'}
-                showBoardSettings={false}
+                showFlipBoard={false}
               />
               {metadata.site && <p className="break-words text-sm text-stone-600">{metadata.site}</p>}
               <details>
@@ -353,7 +353,6 @@ export default function MistakePractice({
       highlight={analyzing ? 'last' : incorrect ? 'miss' : solved ? 'correct' : 'last'}
       disabled={blocked || complete}
       showInput={false}
-      showSettings
       evaluation={
         analyzing && (
           <EvaluationBar score={evaluation.score} advantage={evaluation.advantage} color={view.color} />

@@ -1,9 +1,8 @@
+import { useBoardAppearance } from '../hooks/useBoardAppearance'
 import { shortDate, localDate } from '../lib/reportDates'
 import { useEffect, useMemo, useState, type SyntheticEvent } from 'react'
 import PgnViewer from './PgnViewer'
 import PuzzleAnalysis from './PuzzleAnalysis'
-import { BOARD_THEME_STORAGE_KEY, type BoardTheme } from '../lib/boardThemes'
-import { isPieceTheme, PIECE_THEME_STORAGE_KEY, type PieceTheme } from '../lib/pieceThemes'
 import { parsePgn, readPgnHeaders } from '../lib/pgn'
 
 type Player = { handle: string; slug: string }
@@ -125,19 +124,10 @@ function Metadata({ insight }: { insight: Insight }) {
 function InsightReader({ insight, onDelete }: { insight: Insight; onDelete: () => Promise<void> }) {
   const [analysisFen, setAnalysisFen] = useState<string | null>(null)
   const [deleting, setDeleting] = useState(false)
-  const [boardTheme, setBoardTheme] = useState<BoardTheme>('green')
-  const [pieceTheme, setPieceTheme] = useState<PieceTheme>('default')
+  const { boardTheme, pieceTheme } = useBoardAppearance()
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(false)
 
   useEffect(() => {
-    try {
-      const savedBoard = window.localStorage.getItem(BOARD_THEME_STORAGE_KEY)
-      if (savedBoard === 'green' || savedBoard === 'blue' || savedBoard === 'wood' || savedBoard === 'plain') setBoardTheme(savedBoard)
-      const savedPieces = window.localStorage.getItem(PIECE_THEME_STORAGE_KEY)
-      if (isPieceTheme(savedPieces)) setPieceTheme(savedPieces)
-    } catch {
-      // The defaults remain usable when storage is unavailable.
-    }
     setPrefersReducedMotion(window.matchMedia('(prefers-reduced-motion: reduce)').matches)
   }, [])
 

@@ -94,6 +94,7 @@ const isCurrent = (href: string) => Astro.url.pathname === href || Astro.url.pat
               </a>
             ))}
             <a class="px-4 py-2.5 hover:bg-stone-50 hover:text-stone-950" href="/players">Player account</a>
+            <a class="px-4 py-2.5 hover:bg-stone-50 hover:text-stone-950" href="/settings">Settings</a>
           </nav>
         </details>
       </div>
@@ -106,6 +107,7 @@ const isCurrent = (href: string) => Astro.url.pathname === href || Astro.url.pat
     <footer class="mt-20 border-t border-stone-200 bg-surface">
       <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-6 py-8 text-sm text-stone-500">
         <span>© {new Date().getFullYear()} ChessBadger</span>
+        <a href="/settings" class="hover:text-stone-800">Settings</a>
         <a href="/piece-credits" class="hover:text-stone-800">Chess piece credits</a>
         <a href="/admin" rel="nofollow" class="hover:text-stone-800">Admin</a>
       </div>

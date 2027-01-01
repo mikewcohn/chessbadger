@@ -1,4 +1,6 @@
-import TrainingBoardSettings, { trainingLayout, trainingBoardCard, trainingSideCard } from './TrainingBoardSettings'
+import { trainingLayout, trainingBoardCard, trainingSideCard } from '../lib/trainingLayout'
+import FlipBoardButton from './FlipBoardButton'
+import { useBoardAppearance } from '../hooks/useBoardAppearance'
 import PromotionDialog, { type PendingPromotion } from './PromotionDialog'
 import { localDateTime } from '../lib/reportDates'
 import { useEffect, useMemo, useRef, useState, type SubmitEvent } from 'react'
@@ -40,19 +42,8 @@ import {
   isPseudoLegalMove,
   pseudoLegalMoveContextFromFen,
 } from '../lib/pseudoLegalMove'
-import {
-  BOARD_THEMES,
-  BOARD_SQUARE_STYLES,
-  BOARD_THEME_STORAGE_KEY,
-  WHITE_ON_BOTTOM_STORAGE_KEY,
-  type BoardTheme,
-} from '../lib/boardThemes'
-import {
-  isPieceTheme,
-  PIECE_THEMES,
-  PIECE_THEME_STORAGE_KEY,
-  type PieceTheme,
-} from '../lib/pieceThemes'
+import { BOARD_THEMES, BOARD_SQUARE_STYLES, WHITE_ON_BOTTOM_STORAGE_KEY } from '../lib/boardThemes'
+import { PIECE_THEMES } from '../lib/pieceThemes'
 import ResetAttempts from './ResetAttempts'
 import PuzzleNoteField, { type PuzzleNoteFieldHandle } from './PuzzleNoteField'
 import { getCachedPuzzleNotes, type PuzzleNotes } from '../lib/puzzleNotes'
@@ -327,9 +318,9 @@ export default function PuzzleTrainer({
   const [isResponding, setIsResponding] = useState(false)
   const [isShowingLastMove, setIsShowingLastMove] = useState(false)
   const [boardRevision, setBoardRevision] = useState(0)
-  const [alwaysWhiteOnBottom, setAlwaysWhiteOnBottom] = useState(true)
-  const [boardTheme, setBoardTheme] = useState<BoardTheme>('green')
-  const [pieceTheme, setPieceTheme] = useState<PieceTheme>('default')
+  const [whiteOnBottomByDefault, setWhiteOnBottomByDefault] = useState(true)
+  const [boardFlipped, setBoardFlipped] = useState(false)
+  const { boardTheme, pieceTheme } = useBoardAppearance()
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(false)
   const [attemptHistory, setAttemptHistory] = useState<Record<string, Attempt[]>>({})
   const [puzzleNotes, setPuzzleNotes] = useState<PuzzleNotes>({})
@@ -438,7 +429,9 @@ export default function PuzzleTrainer({
       : puzzle.sideToMove
       ? puzzle.sideToMove === 'white' ? 'White' : 'Black'
       : new Chess(puzzleAnswerPosition).turn() === 'w' ? 'White' : 'Black'
-  const boardOrientation = alwaysWhiteOnBottom || sideToMove !== 'Black' ? 'white' : 'black'
+  const startsWithWhiteOnBottom = whiteOnBottomByDefault || sideToMove !== 'Black'
+  const boardOrientation = startsWithWhiteOnBottom !== boardFlipped ? 'white' : 'black'
+  const flipBoard = () => setBoardFlipped((flipped) => !flipped)
   const analysisEligible = useMemo(() => {
     if (
       puzzle.type === 'placement'
@@ -542,23 +535,10 @@ export default function PuzzleTrainer({
 
   useEffect(() => {
     try {
-      const savedPreference = window.localStorage.getItem(WHITE_ON_BOTTOM_STORAGE_KEY)
-      if (savedPreference === 'true' || savedPreference === 'false') {
-        setAlwaysWhiteOnBottom(savedPreference === 'true')
-      }
-      const savedBoardTheme = window.localStorage.getItem(BOARD_THEME_STORAGE_KEY)
-      if (
-        savedBoardTheme === 'green'
-        || savedBoardTheme === 'blue'
-        || savedBoardTheme === 'wood'
-        || savedBoardTheme === 'plain'
-      ) {
-        setBoardTheme(savedBoardTheme)
-      }
-      const savedPieceTheme = window.localStorage.getItem(PIECE_THEME_STORAGE_KEY)
-      if (isPieceTheme(savedPieceTheme)) setPieceTheme(savedPieceTheme)
+      // Keep the starting orientation chosen before the flip button was introduced.
+      setWhiteOnBottomByDefault(localStorage.getItem(WHITE_ON_BOTTOM_STORAGE_KEY) !== 'false')
     } catch {
-      // The setting still works for this page when browser storage is unavailable.
+      // Start with White on bottom when browser storage is unavailable.
     }
   }, [])
 
@@ -569,33 +549,6 @@ export default function PuzzleTrainer({
     mediaQuery.addEventListener('change', updatePreference)
     return () => mediaQuery.removeEventListener('change', updatePreference)
   }, [])
-
-  const updateBoardOrientationPreference = (checked: boolean) => {
-    setAlwaysWhiteOnBottom(checked)
-    try {
-      window.localStorage.setItem(WHITE_ON_BOTTOM_STORAGE_KEY, String(checked))
-    } catch {
-      // Keep the in-page preference when browser storage is unavailable.
-    }
-  }
-
-  const updateBoardTheme = (theme: BoardTheme) => {
-    setBoardTheme(theme)
-    try {
-      window.localStorage.setItem(BOARD_THEME_STORAGE_KEY, theme)
-    } catch {
-      // Keep the in-page preference when browser storage is unavailable.
-    }
-  }
-
-  const updatePieceTheme = (theme: PieceTheme) => {
-    setPieceTheme(theme)
-    try {
-      window.localStorage.setItem(PIECE_THEME_STORAGE_KEY, theme)
-    } catch {
-      // Keep the in-page preference when browser storage is unavailable.
-    }
-  }
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
@@ -745,6 +698,7 @@ export default function PuzzleTrainer({
     }
     document.title = `${nextPuzzle.title} | ${sectionName} | ChessBadger`
     setPromotion(null)
+    if (nextIndex !== puzzleIndex) setBoardFlipped(false)
     setPuzzleIndex(nextIndex)
     setPosition(initialPositionForPuzzle(nextPuzzle))
     setAttemptedMove(null)
@@ -1502,26 +1456,7 @@ export default function PuzzleTrainer({
           >
             <div className="overflow-hidden rounded-xl"><Chessboard /></div>
           </ChessboardProvider>
-          <div className="flex flex-wrap items-center justify-between gap-3 px-1 pt-3">
-            <div className="flex flex-wrap items-center gap-3">
-              <label className="flex items-center gap-2 text-sm font-bold text-stone-700">
-                Board style
-                <select value={boardTheme} onChange={(event) => updateBoardTheme(event.currentTarget.value as BoardTheme)} className="cursor-pointer rounded-lg border border-stone-300 bg-surface px-2.5 py-1.5 font-semibold text-stone-900 outline-none focus:border-amber-700 focus:ring-2 focus:ring-amber-200">
-                  {(Object.entries(BOARD_THEMES) as Array<[BoardTheme, (typeof BOARD_THEMES)[BoardTheme]]>).map(([value, theme]) => <option key={value} value={value}>{theme.label}</option>)}
-                </select>
-              </label>
-              <label className="flex items-center gap-2 text-sm font-bold text-stone-700">
-                Piece style
-                <select value={pieceTheme} onChange={(event) => updatePieceTheme(event.currentTarget.value as PieceTheme)} className="cursor-pointer rounded-lg border border-stone-300 bg-surface px-2.5 py-1.5 font-semibold text-stone-900 outline-none focus:border-amber-700 focus:ring-2 focus:ring-amber-200">
-                  {(Object.entries(PIECE_THEMES) as Array<[PieceTheme, (typeof PIECE_THEMES)[PieceTheme]]>).map(([value, theme]) => <option key={value} value={value}>{theme.label}</option>)}
-                </select>
-              </label>
-            </div>
-            <label className="flex cursor-pointer items-center gap-2 text-sm font-bold text-stone-700">
-              <input type="checkbox" checked={alwaysWhiteOnBottom} onChange={(event) => updateBoardOrientationPreference(event.currentTarget.checked)} className="size-4 cursor-pointer accent-amber-800" />
-              Always show White on bottom
-            </label>
-          </div>
+          <div className="px-1 pt-2"><FlipBoardButton onFlip={flipBoard} /></div>
         </div>
 
         <div className="rounded-2xl border border-stone-200 bg-surface p-5 shadow-sm sm:p-6">
@@ -1642,6 +1577,7 @@ export default function PuzzleTrainer({
         boardTheme={boardTheme}
         pieceTheme={pieceTheme}
         boardOrientation={boardOrientation}
+        onFlipBoard={flipBoard}
         prefersReducedMotion={prefersReducedMotion}
         onExit={exitAnalysisMode}
       />
@@ -1908,16 +1844,7 @@ export default function PuzzleTrainer({
             <Chessboard />
           </div>
 
-          {!focusMode && (
-            <TrainingBoardSettings
-              boardTheme={boardTheme}
-              pieceTheme={pieceTheme}
-              alwaysWhiteOnBottom={alwaysWhiteOnBottom}
-              updateBoardTheme={updateBoardTheme}
-              updatePieceTheme={updatePieceTheme}
-              updateBoardOrientationPreference={updateBoardOrientationPreference}
-            />
-          )}
+          <div className="px-1 pt-2"><FlipBoardButton onFlip={flipBoard} /></div>
 
           {puzzle.type === 'placement' && !attemptedMove && !answerVisible ? (
             <div className="flex min-h-20 items-center justify-between gap-3 px-2 pt-2 sm:min-h-24" aria-label={`Piece to place: ${pieceNames[puzzle.piece]}`}>

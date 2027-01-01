@@ -17,6 +17,7 @@ export default defineConfig({
       filter: (page) => ![
         '/admin/',
         '/player-shell/',
+        '/settings/',
         '/insights-shell/',
         '/mistake-library/',
         '/performance/',
