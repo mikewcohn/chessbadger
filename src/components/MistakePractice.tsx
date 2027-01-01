@@ -1,3 +1,4 @@
+import { trainingLayout, trainingBoardCard } from './TrainingBoardSettings'
 import { shortDate } from '../lib/reportDates'
 import { createPortal } from 'react-dom'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -9,7 +10,7 @@ import { LibraryButton } from './MistakeControls'
 import PgnViewer from './PgnViewer'
 import MistakePositionBoard from './MistakePositionBoard'
 import MistakeReviewBoard from './MistakeReviewBoard'
-import { useBoardAnalysis } from './MistakePositionEvaluation'
+import { EvaluationBar, useBoardAnalysis } from './MistakePositionEvaluation'
 import { pieceNames } from '../lib/importCriteria'
 
 export function SolutionDetails({ detail, children }: { detail: Detail; children?: ReactNode }) {
@@ -65,7 +66,7 @@ export function SolutionDetails({ detail, children }: { detail: Detail; children
   )
 }
 
-export function SourceGame({ detail }: { detail: Detail }) {
+export function SourceGame({ detail, quiet }: { detail: Detail; quiet?: boolean }) {
   const { metadata } = detail
   const dialog = useRef<HTMLDialogElement>(null)
   const [open, setOpen] = useState(false)
@@ -73,6 +74,7 @@ export function SourceGame({ detail }: { detail: Detail }) {
   return (
     <>
       <LibraryButton
+        quiet={quiet}
         aria-haspopup="dialog"
         onClick={() => {
           setOpen(true)
@@ -224,19 +226,23 @@ export default function MistakePractice({
 
   // Demonstrations never submit a practice move or change the recorded result.
   const analysis = useBoardAnalysis(boardFen, view.color, analyzing && !!detail, {
+    flat: true,
+    playBest: (uci) => play(uci),
     canUndo: !!lastMove,
     canReset: !!lastMove,
     undo: () => explore(shown ? line : line.slice(0, -1)),
     reset: () => explore([]),
   })
-  const { complete, arrow, suggestion, evaluation } = analysis
+  const { complete, suggestion, evaluation } = analysis
   const canReply = !shown && analysis.turn !== view.color && !complete
   const reply = (attempt && comparing && !shown && legalUci(baseFen, review?.reply)) || suggestion
   const showMe = shown ? (
-    <LibraryButton onClick={() => explore(line)}>Back to my move</LibraryButton>
+    <LibraryButton quiet onClick={() => explore(line)}>
+      Back to my move
+    </LibraryButton>
   ) : canReply && detail ? (
     <LibraryButton
-      primary={!!detail && comparing}
+      quiet
       disabled={!reply || busy}
       onClick={() => {
         analysis.clear()
@@ -300,8 +306,7 @@ export default function MistakePractice({
     if (!answered)
       return (
         <>
-          <h2>{colors[view.color]} to move</h2>
-          <p>Find the best move</p>
+          <h2>Find the best move</h2>
         </>
       )
     if (solved)
@@ -339,7 +344,6 @@ export default function MistakePractice({
     history.pushState({ ...history.state, practiceAnalysis: analysisKey.current }, '')
     setAnalyzing(true)
   }
-  const suggestionArrow = analyzing && arrow
   const blocked = busy || (analyzing ? !detail : answered)
   return (
     <MistakePositionBoard
@@ -347,25 +351,34 @@ export default function MistakePractice({
       color={view.color}
       lastMove={lastMove ?? view.previousMove}
       highlight={analyzing ? 'last' : incorrect ? 'miss' : solved ? 'correct' : 'last'}
-      arrows={
-        suggestionArrow
-          ? [{ startSquare: suggestionArrow.from, endSquare: suggestionArrow.to, color: '#1677df' }]
-          : undefined
-      }
       disabled={blocked || complete}
       showInput={false}
+      showSettings
+      evaluation={
+        analyzing && (
+          <EvaluationBar score={evaluation.score} advantage={evaluation.advantage} color={view.color} />
+        )
+      }
       onMove={play}
       renderLayout={(board) => (
-        <section
-          aria-label="Practice position"
-          className="practice-session mx-auto grid items-center gap-4 md:grid-cols-[minmax(0,1.8fr)_minmax(19rem,1fr)] md:gap-6"
-        >
-          <div className="mx-auto w-full max-w-[min(42rem,78svh)] md:sticky md:top-4 md:self-start">
+        <section aria-label="Practice position" className={`practice-session ${trainingLayout}`}>
+          <div className={trainingBoardCard}>
+            <p className="flex min-h-11 items-center justify-center gap-2 pb-2 text-sm font-bold text-stone-800 sm:text-base">
+              <span
+                aria-hidden="true"
+                className={`size-3.5 border border-stone-700 ${analysis.turn === 'w' ? 'bg-white' : 'bg-stone-950'}`}
+              />
+              {colors[analysis.turn]} to move
+            </p>
             {board}
           </div>
-          <div className="min-w-0 rounded-2xl border border-stone-200 bg-surface text-center text-stone-900">
-            <div className="space-y-4 px-4 py-5 md:py-8">
-              <div role="status" className="space-y-2 break-words [&_h2]:text-2xl [&_h2]:font-bold">
+          <div className="flex min-w-0 flex-col gap-5 rounded-2xl bg-surface p-4 text-stone-900 sm:p-6 xl:p-8">
+            <div className="space-y-5">
+              <div
+                role="status"
+                className="space-y-2 break-words [&_h2]:text-2xl [&_h2]:font-bold sm:[&_h2]:text-3xl"
+              >
+                {!analyzing && context && <p className="text-sm font-semibold text-amber-800">{context}</p>}
                 {analyzing && !detail
                   ? failed
                     ? 'Could not load analysis.'
@@ -374,54 +387,66 @@ export default function MistakePractice({
               </div>
               {analyzing ? (
                 detail && (
-                  <div className="space-y-3">
-                    <div
-                      className="flex flex-wrap justify-center gap-2 [&_button[aria-pressed=true]]:border-amber-800 [&_button[aria-pressed=true]]:bg-amber-50"
-                      role="group"
-                      aria-label="Compare moves"
-                    >
-                      {openingMove && openingMove.lan !== best?.lan && openingMove.lan !== playedUci && (
-                        <LibraryButton
-                          aria-pressed={!shown && !!attempt}
-                          onClick={() => explore([openingMove])}
-                        >
-                          My move {openingMove.san}
-                        </LibraryButton>
-                      )}
-                      {originalPlayed && originalPlayed.lan !== best?.lan && (
-                        <LibraryButton
-                          aria-pressed={!shown && current?.lan === playedUci}
-                          onClick={() => explore([originalPlayed])}
-                        >
-                          Played {originalPlayed.san}
-                        </LibraryButton>
-                      )}
-                      {best && (
-                        <LibraryButton
-                          aria-pressed={!shown && current?.lan === best.lan}
-                          onClick={() => explore([best])}
-                        >
-                          {review?.alternative ? 'Saved' : 'Best'} {best.san}
-                        </LibraryButton>
-                      )}
-                    </div>
+                  <div
+                    className="flex flex-wrap items-center gap-x-5"
+                    role="group"
+                    aria-label="Compare moves"
+                  >
+                    {openingMove && openingMove.lan !== best?.lan && openingMove.lan !== playedUci && (
+                      <LibraryButton
+                        quiet
+                        aria-pressed={!shown && !!attempt}
+                        onClick={() => explore([openingMove])}
+                      >
+                        My move {openingMove.san}
+                      </LibraryButton>
+                    )}
+                    {originalPlayed && originalPlayed.lan !== best?.lan && (
+                      <LibraryButton
+                        quiet
+                        aria-pressed={!shown && current?.lan === playedUci}
+                        onClick={() => explore([originalPlayed])}
+                      >
+                        Played {originalPlayed.san}
+                      </LibraryButton>
+                    )}
+                    {best && (
+                      <LibraryButton
+                        quiet
+                        aria-pressed={!shown && current?.lan === best.lan}
+                        onClick={() => explore([best])}
+                      >
+                        {review?.alternative ? 'Saved' : 'Best'} {best.san}
+                      </LibraryButton>
+                    )}
                     {showMe}
                   </div>
                 )
               ) : (
-                <div className="flex flex-wrap items-center justify-center gap-2">
+                <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
                   {incorrect && (
                     <LibraryButton primary disabled={busy} onClick={() => act('retry')}>
                       Try again
                     </LibraryButton>
                   )}
                   {!view.outcome && (
-                    <LibraryButton disabled={busy} onClick={() => act('reveal')}>
+                    <LibraryButton
+                      primary={!incorrect}
+                      quiet={incorrect}
+                      className={!incorrect ? 'min-h-11 px-5' : undefined}
+                      disabled={busy}
+                      onClick={() => act('reveal')}
+                    >
                       Show answer
                     </LibraryButton>
                   )}
                   {answered && !view.single && (
-                    <LibraryButton primary={!incorrect} disabled={busy} onClick={() => act('next')}>
+                    <LibraryButton
+                      primary={!incorrect}
+                      quiet={incorrect}
+                      disabled={busy}
+                      onClick={() => act('next')}
+                    >
                       {view.number < view.total ? 'Next position' : 'Finish'}
                     </LibraryButton>
                   )}
@@ -431,48 +456,49 @@ export default function MistakePractice({
             {analyzing ? (
               <>
                 {detail && analysis.controls}
-                <div className="flex flex-wrap justify-center gap-2 border-t border-stone-200 p-3">
-                  {detail && <SourceGame detail={detail} />}
+                <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2">
+                  {detail && <SourceGame detail={detail} quiet />}
                   <LibraryButton primary onClick={() => history.back()}>
                     Return to practice
                   </LibraryButton>
                 </div>
               </>
             ) : (
-              <div className="flex flex-wrap items-center justify-between gap-x-3 border-t border-stone-200 px-4 py-2 text-sm text-stone-600">
-                {answered ? (
-                  <>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={openAnalysis}
-                      className="inline-flex min-h-11 cursor-pointer items-center gap-2 font-bold hover:underline"
-                    >
-                      <svg
-                        aria-hidden="true"
-                        width="18"
-                        height="18"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2.5"
+              (answered || !view.single) && (
+                <div className="flex flex-wrap items-center justify-between gap-x-4 text-sm text-stone-600">
+                  {answered ? (
+                    <>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={openAnalysis}
+                        className="inline-flex min-h-11 cursor-pointer items-center gap-2 font-bold hover:underline"
                       >
-                        <circle cx="10" cy="10" r="7" />
-                        <path d="m15 15 6 6" />
-                      </svg>
-                      Analyze
-                    </button>
-                    {manage}
-                  </>
-                ) : (
-                  <span className="min-w-0 break-words py-2">{context}</span>
-                )}
-                {!view.single && (
-                  <span className="py-2 tabular-nums">
-                    <span className="sr-only">Position </span>{view.number} of {view.total}
-                  </span>
-                )}
-              </div>
+                        <svg
+                          aria-hidden="true"
+                          width="18"
+                          height="18"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2.5"
+                        >
+                          <circle cx="10" cy="10" r="7" />
+                          <path d="m15 15 6 6" />
+                        </svg>
+                        Analyze
+                      </button>
+                      {manage}
+                    </>
+                  ) : null}
+                  {!view.single && (
+                    <span className="py-2 tabular-nums">
+                      <span className="sr-only">Position </span>
+                      {view.number} of {view.total}
+                    </span>
+                  )}
+                </div>
+              )
             )}
           </div>
         </section>

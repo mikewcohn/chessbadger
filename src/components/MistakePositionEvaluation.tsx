@@ -74,6 +74,7 @@ function usePositionEvaluation(fen: string, color: Color, enabled: boolean) {
     }
   }, [enabled, fen, terminal])
 
+  const engineScore = result?.fen === fen ? result.score : null
   const score =
     terminal ??
     (result?.fen === fen
@@ -82,11 +83,65 @@ function usePositionEvaluation(fen: string, color: Color, enabled: boolean) {
         : 'Unavailable'
       : 'Analyzing…')
 
+  // Express the advantage from the bottom player's perspective.
+  const playerScore = engineScore && (turn === color ? engineScore.value : -engineScore.value)
+  const advantage = game.isCheckmate()
+    ? turn === color
+      ? -1
+      : 1
+    : terminal || playerScore === null
+      ? 0
+      : engineScore?.unit === 'mate'
+        ? Math.sign(playerScore)
+        : 0.9 * Math.tanh(playerScore / 400)
   return {
     score,
+    advantage,
     game,
     bestMove: enabled && result?.fen === fen && !terminal ? result.move : undefined,
   }
+}
+
+export function EvaluationBar({
+  score,
+  advantage,
+  color,
+}: {
+  score: string
+  advantage: number
+  color: Color
+}) {
+  const bottomShare = (1 + advantage) * 50
+  const bottomColor = color === 'w' ? 'bg-[#f5f2eb]' : 'bg-[#272522]'
+  const topColor = color === 'w' ? 'bg-[#272522]' : 'bg-[#f5f2eb]'
+  const compactScore = score.startsWith('Mate in ')
+    ? 'M' + score.split(' ')[2]
+    : score === 'Draw'
+      ? '½'
+      : Number.isFinite(Number(score))
+        ? Number(score)
+            .toFixed(1)
+            .replace(/^-0\.0$/, '0.0')
+        : '—'
+  return (
+    <div
+      className={`relative w-7 shrink-0 overflow-hidden rounded-md border border-stone-400 sm:w-9 ${topColor}`}
+    >
+      <div
+        aria-hidden="true"
+        className={`absolute inset-x-0 bottom-0 ${bottomColor}`}
+        style={{ height: bottomShare + '%' }}
+      />
+      <output
+        aria-label="Stockfish evaluation"
+        title={score}
+        className="absolute inset-x-0 top-0 bg-[#272522] py-1 text-center text-[10px] font-bold tabular-nums text-white sm:text-xs"
+      >
+        <span aria-hidden="true">{compactScore}</span>
+        <span className="sr-only">{score}</span>
+      </output>
+    </div>
+  )
 }
 
 export function EvaluationScore({ score, color }: { score: string; color: Color }) {
@@ -113,19 +168,28 @@ export function useBoardAnalysis(
   enabled: boolean,
   {
     canUndo,
+    flat = false,
+    playBest,
     canReset,
     undo,
     reset,
-  }: { canUndo: boolean; canReset: boolean; undo: () => void; reset: () => void },
+  }: {
+    flat?: boolean
+    playBest?: (uci: string) => void
+    canUndo: boolean
+    canReset: boolean
+    undo: () => void
+    reset: () => void
+  },
 ) {
   const [showBest, setShowBest] = useState(false)
   const evaluation = usePositionEvaluation(fen, color, enabled)
   const game = evaluation.game
   const complete = game.isGameOver()
   const suggestion = legalUci(fen, evaluation.bestMove)
-  const arrow = showBest && suggestion
+  const arrow = !playBest && showBest && suggestion
   const controls = (
-    <div className="space-y-3 border-t border-stone-200 p-4 text-center">
+    <div className={flat ? 'space-y-1' : 'space-y-3 border-t border-stone-200 p-4 text-center'}>
       <p className="text-sm font-semibold" aria-live="polite">
         {complete
           ? 'Game over'
@@ -133,20 +197,34 @@ export function useBoardAnalysis(
             ? colors[game.turn()] + ' · ' + arrow.san
             : 'Play either side · ' + colors[game.turn()] + ' to move'}
       </p>
-      <div className="flex flex-wrap justify-center gap-2">
-        {!complete && (
-          <LibraryButton disabled={!suggestion} aria-pressed={!!arrow} onClick={() => setShowBest(!showBest)}>
-            {arrow ? 'Hide arrow' : 'Show best move'}
-          </LibraryButton>
-        )}
-        <LibraryButton disabled={!canUndo} onClick={undo}>
+      <div className={flat ? 'flex flex-wrap gap-x-5' : 'flex flex-wrap justify-center gap-2'}>
+        {!complete &&
+          (playBest ? (
+            <LibraryButton
+              quiet={flat}
+              disabled={!suggestion}
+              onClick={() => suggestion && playBest(suggestion.lan)}
+            >
+              Play best move
+            </LibraryButton>
+          ) : (
+            <LibraryButton
+              quiet={flat}
+              disabled={!suggestion}
+              aria-pressed={!!arrow}
+              onClick={() => setShowBest(!showBest)}
+            >
+              {arrow ? 'Hide arrow' : 'Show best move'}
+            </LibraryButton>
+          ))}
+        <LibraryButton quiet={flat} disabled={!canUndo} onClick={undo}>
           Undo
         </LibraryButton>
-        <LibraryButton disabled={!canReset} onClick={reset}>
+        <LibraryButton quiet={flat} disabled={!canReset} onClick={reset}>
           Reset
         </LibraryButton>
       </div>
-      <EvaluationScore score={evaluation.score} color={color} />
+      {!flat && <EvaluationScore score={evaluation.score} color={color} />}
     </div>
   )
   return {

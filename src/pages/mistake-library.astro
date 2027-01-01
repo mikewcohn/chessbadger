@@ -13,7 +13,13 @@ import MistakeLibrary from '../components/MistakeLibrary'
 
 <style is:global>
   .mistake-library:has(.practice-session) {
-    padding-block: 1rem;
+    max-width: 96rem;
+    padding: 0.75rem 0.5rem;
+  }
+  @media (min-width: 640px) {
+    .mistake-library:has(.practice-session) {
+      padding: 1.75rem 1.5rem;
+    }
   }
   .mistake-library:has(.practice-session) > h1 {
     position: absolute;

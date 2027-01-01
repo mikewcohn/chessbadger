@@ -446,6 +446,11 @@ body:has(.performance) {
   box-shadow: 0 20px 100px #10101144;
   overscroll-behavior: contain;
 }
+.performance dialog:has(.practice-session) {
+  width: min(96rem, 98vw);
+  max-height: 96dvh;
+  padding: clamp(0.5rem, 1.5vw, 1.5rem);
+}
 .performance dialog::backdrop {
   background: #18140fd0;
 }

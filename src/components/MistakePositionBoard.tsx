@@ -1,3 +1,4 @@
+import TrainingBoardSettings from './TrainingBoardSettings'
 import PromotionDialog, { type PendingPromotion } from './PromotionDialog'
 import { useEffect, useId, useMemo, useState, type ReactNode } from 'react'
 import { Chess, type Square } from 'chess.js'
@@ -37,7 +38,9 @@ function ParallelArrows({ id, arrows, color }: { id: string; arrows: Arrow[]; co
   </svg>
 }
 
-export default function MistakePositionBoard({ fen, color, disabled = false, showInput = true, renderLayout, arrows, lastMove, highlight, onMove }: {
+export default function MistakePositionBoard({ fen, color, disabled = false, showInput = true, showSettings = false, evaluation, renderLayout, arrows, lastMove, highlight, onMove }: {
+  showSettings?: boolean
+  evaluation?: ReactNode
   highlight?: 'last' | 'miss' | 'correct'
   renderLayout?: (board: ReactNode, input: ReactNode) => ReactNode
   fen: string; color: Color; disabled?: boolean; showInput?: boolean; arrows?: Arrow[]; lastMove?: string; onMove: (uci: string) => void
@@ -119,25 +122,43 @@ export default function MistakePositionBoard({ fen, color, disabled = false, sho
       <LibraryButton type="submit" disabled={disabled || !notation.trim()}>Play move</LibraryButton>
     </form>
 
+  const savePreference = (key: string, value: string) => {
+    try { localStorage.setItem(key, value) } catch { /* Keep the in-page setting. */ }
+  }
   const boardView = <div className="w-full min-w-0 space-y-3">
-    <div role="group" aria-label={moveArrow ? `Interactive chessboard, last move ${moveArrow.startSquare} to ${moveArrow.endSquare}` : 'Interactive chessboard'} className="relative overflow-hidden rounded-xl">
-      <ChessboardProvider options={{
-        id, position: fen, boardOrientation: color === 'b' ? 'black' : 'white',
-        allowDragging: canMove, allowDrawingArrows: false, arrows: boardArrows, animationDurationInMs: 0,
-        canDragPiece: ({ square }) => Boolean(canMove && square && game.get(square as Square)?.color === game.turn()),
-        squareStyles: { ...BOARD_SQUARE_STYLES[board], ...highlights, ...(selected ? { [selected]: { boxShadow: 'inset 0 0 0 4px #b45309' } } : {}) },
-        pieces: PIECE_THEMES[pieces].pieces, lightSquareStyle: theme.light, darkSquareStyle: theme.dark,
-        lightSquareNotationStyle: { color: theme.lightNotation }, darkSquareNotationStyle: { color: theme.darkNotation },
-        onPieceDrop: ({ sourceSquare, targetSquare }) => moveTo(sourceSquare, targetSquare),
-        onSquareClick: ({ square }) => {
-          if (!canMove) return
-          if (square === selected) setSelected('')
-          else if (game.get(square as Square)?.color === game.turn()) setSelected(square)
-          else if (selected) moveTo(selected, square)
-        },
-      }}><Chessboard /></ChessboardProvider>
-      {parallel && <ParallelArrows id={id} arrows={parallel} color={color} />}
+    <div className="flex items-stretch gap-2">
+      {evaluation}
+      <div role="group" aria-label={moveArrow ? `Interactive chessboard, last move ${moveArrow.startSquare} to ${moveArrow.endSquare}` : 'Interactive chessboard'} className="relative min-w-0 flex-1 overflow-hidden rounded-xl">
+        <ChessboardProvider options={{
+          id, position: fen, boardOrientation: color === 'b' ? 'black' : 'white',
+          allowDragging: canMove, allowDrawingArrows: false, arrows: boardArrows, animationDurationInMs: 0,
+          canDragPiece: ({ square }) => Boolean(canMove && square && game.get(square as Square)?.color === game.turn()),
+          squareStyles: { ...BOARD_SQUARE_STYLES[board], ...highlights, ...(selected ? { [selected]: { boxShadow: 'inset 0 0 0 4px #b45309' } } : {}) },
+          pieces: PIECE_THEMES[pieces].pieces, lightSquareStyle: theme.light, darkSquareStyle: theme.dark,
+          lightSquareNotationStyle: { color: theme.lightNotation }, darkSquareNotationStyle: { color: theme.darkNotation },
+          onPieceDrop: ({ sourceSquare, targetSquare }) => moveTo(sourceSquare, targetSquare),
+          onSquareClick: ({ square }) => {
+            if (!canMove) return
+            if (square === selected) setSelected('')
+            else if (game.get(square as Square)?.color === game.turn()) setSelected(square)
+            else if (selected) moveTo(selected, square)
+          },
+        }}><Chessboard /></ChessboardProvider>
+        {parallel && <ParallelArrows id={id} arrows={parallel} color={color} />}
+      </div>
     </div>
+    {showSettings && <TrainingBoardSettings
+      boardTheme={board}
+      pieceTheme={pieces}
+      updateBoardTheme={(theme) => {
+        setBoard(theme)
+        savePreference(BOARD_THEME_STORAGE_KEY, theme)
+      }}
+      updatePieceTheme={(theme) => {
+        setPieces(theme)
+        savePreference(PIECE_THEME_STORAGE_KEY, theme)
+      }}
+    />}
     {promotion && <PromotionDialog move={promotion} theme={pieces} onCancel={() => setPromotion(null)}
       onChoose={(piece) => submit(promotion.from + promotion.to + piece)} />}
     {error && <p role="alert" className="text-sm text-rose-800">{error}</p>}

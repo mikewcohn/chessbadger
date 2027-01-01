@@ -98,7 +98,7 @@ const { chromium } = require('playwright-core'),
         assert.equal(await p.getByLabel('Opponent', { exact: true }).inputValue(), 'Gue')
         await btn('Practice this position').click()
       }
-      const review = p.locator('.practice-session summary').first()
+      const review = p.locator('.practice-session').getByText('Review', { exact: true })
       await p.locator('.practice-session').waitFor()
       const category = p.getByRole('status').getByText('Hanging a piece')
       await p.getByText('Find the best move', { exact: true }).waitFor()
@@ -122,7 +122,7 @@ const { chromium } = require('playwright-core'),
       assert.doesNotMatch(await p.locator('.practice-session').innerText(), /Pause|End session/)
       assert.equal(await category.count(), 0)
       assert.equal(await btn('Show me').count(), 0)
-      assert.equal(await btn('Show best move').count(), 0)
+      assert.equal(await btn('Play best move').count(), 0)
       assert.doesNotMatch(await p.locator('.practice-session').innerText(), /Bc4|T3|Nxa6/)
       await btn('Analyze').click()
       await btn('Best Bc4').waitFor()
@@ -140,23 +140,36 @@ const { chromium } = require('playwright-core'),
       await btn('Retired · Undo').click()
       await btn('Retire position').waitFor()
       await btn('Analyze').click()
-      await btn('Show best move').waitFor()
+      await btn('Play best move').waitFor()
       const board = p.locator('.practice-session')
       const pieces = () => board.locator('[data-piece]').evaluateAll(nodes =>
         nodes.map(n => n.closest('[data-square]').dataset.square + n.dataset.piece).sort())
+      const evaluation = board.getByLabel('Stockfish evaluation')
+      await evaluation.waitFor()
+      assert.equal(await board.getByText(/Eval from your side/).count(), 0)
+      assert.equal(await board.getByLabel('Always show White on bottom').count(), 0)
       const before = await pieces()
-      const arrow = board.locator('[stroke="#1677df"]')
-      await btn('Show best move').click()
-      await arrow.first().waitFor()
-      assert.deepEqual(await pieces(), before)
-      await shot('arrow')
+      await btn('Play best move').click()
+      await p.getByText('Play either side · White to move').waitFor()
+      await p.waitForFunction((initial) => {
+        const pieces = [...document.querySelectorAll('.practice-session [data-piece]')]
+          .map(node => node.closest('[data-square]').dataset.square + node.dataset.piece).sort()
+        return JSON.stringify(pieces) !== JSON.stringify(initial)
+      }, before)
+      await shot('engine-move')
+      await btn('Undo').click()
+      await p.getByText('Play either side · Black to move').waitFor()
+      await p.waitForFunction((initial) => {
+        const pieces = [...document.querySelectorAll('.practice-session [data-piece]')]
+          .map(node => node.closest('[data-square]').dataset.square + node.dataset.piece).sort()
+        return JSON.stringify(pieces) === JSON.stringify(initial)
+      }, before)
       await move('a7a6')
       await p.getByText('Play either side · White to move').waitFor()
-      assert.equal(await arrow.count(), 0)
-      await btn('Show best move').click()
-      await arrow.first().waitFor()
-      await btn('Hide arrow').click()
-      assert.equal(await arrow.count(), 0)
+      await btn('Play best move').click()
+      await p.getByText('Play either side · Black to move').waitFor()
+      await btn('Undo').click()
+      await p.getByText('Play either side · White to move').waitFor()
       await move('d2d4')
       await p.getByText('Play either side · Black to move').waitFor()
       await btn('Undo').click()
@@ -183,7 +196,7 @@ const { chromium } = require('playwright-core'),
       await p.getByText('Starting position', { exact: true }).waitFor()
       await btn('Return to practice').click()
       await btn('Analyze').waitFor()
-      assert.equal(await btn('Show best move').count(), 0)
+      assert.equal(await btn('Play best move').count(), 0)
       if (training) {
         await btn('Finish').click()
         await btn('Start practice').waitFor()
@@ -220,6 +233,24 @@ const { chromium } = require('playwright-core'),
         assert.equal(await p.getByLabel('Opponent', { exact: true }).inputValue(), 'Gue')
         await p.goBack()
         await p.waitForURL('http://127.0.0.1:8793/')
+      }
+      if (!training && width === 1280) {
+        const blackPgn =
+          '[Event "Orientation"]\n[White "Orientation test"]\n[Black "Player"]\n[Result "*"]\n\n1. d4 e5 *'
+        const black = await post({
+          action: 'import',
+          files: [{ name: 'orientation.pgn', pgn: blackPgn }],
+          selection: [{ index: 0, side: 'b', rows: [{ ply: 2, type: 'HP', thinking: 'T3', answer: 'd7d5' }] }],
+        })
+        assert.equal(black.positionsSaved, 1)
+        await p.addInitScript(() => localStorage.setItem('chessbadger.always-white-on-bottom.v1', 'true'))
+        await p.goto('/mistake-library/#practice')
+        const row = p.locator('li').filter({ hasText: 'Orientation test' })
+        await row.getByRole('button', { name: 'Practice this position' }).click()
+        const board = p.locator('.practice-session')
+        await board.locator('[data-square="h1"]').waitFor()
+        assert.equal(await board.locator('[data-square]').first().getAttribute('data-square'), 'h1')
+        assert.equal(await board.getByLabel('Always show White on bottom').count(), 0)
       }
       assert.deepEqual(errors, [])
       console.log('Practice review passed', training ? 'training' : 'library', width)

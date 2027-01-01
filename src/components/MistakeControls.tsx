@@ -8,17 +8,20 @@ export const caption = 'block text-sm font-bold text-stone-700'
 
 export function LibraryButton({
   primary,
+  quiet,
   className = '',
   ...props
-}: ButtonHTMLAttributes<HTMLButtonElement> & { primary?: boolean }) {
+}: ButtonHTMLAttributes<HTMLButtonElement> & { primary?: boolean; quiet?: boolean }) {
   return (
     <button
       type="button"
       {...props}
-      className={`cursor-pointer rounded-lg border px-3 py-2 text-sm font-bold disabled:cursor-default disabled:opacity-50 ${
+      className={`cursor-pointer rounded-lg text-sm font-bold disabled:cursor-default disabled:opacity-50 ${
         primary
-          ? 'border-amber-800 bg-amber-800 text-white enabled:hover:bg-amber-700'
-          : 'border-stone-300 bg-surface text-stone-800 enabled:hover:border-amber-800'
+          ? 'border px-3 py-2 border-amber-800 bg-amber-800 text-white enabled:hover:bg-amber-700'
+          : quiet
+            ? 'min-h-11 text-amber-800 underline-offset-4 enabled:hover:underline aria-pressed:underline'
+            : 'border px-3 py-2 border-stone-300 bg-surface text-stone-800 enabled:hover:border-amber-800'
       } ${className}`}
     />
   )

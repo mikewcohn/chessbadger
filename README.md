@@ -176,7 +176,7 @@ Each practice set starts fresh. Individual attempts stay in history even if you 
 
 Yellow squares show the previous move. After a miss, try again, reveal the
 answer or move on. **Analyze** lets you play both sides on the same board.
-**Show best move** draws an arrow without playing the move. Browser Back
+**Play best move** plays the engine’s suggestion, and **Undo** takes it back. Browser Back
 returns to your attempt, then to the list, report or game where you started.
 Moving to the next position adds no browser history. After solving or
 revealing the answer, **Retire position** removes it from ordinary practice.
