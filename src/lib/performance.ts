@@ -217,7 +217,7 @@ export function change(v: number | null, b: number | null, pct = false) {
     sign = delta > 0 ? '+' : ''
   return sign + fmt(delta) + (pct ? ' pp' : b ? ' (' + sign + fmt((delta / b) * 100) + '%)' : '')
 }
-export type Cell = { text: string; key?: number; value?: number | null; n?: number }
+export type Cell = { active?: number; text: string; key?: number; value?: number | null; n?: number }
 export type Line = { label: string; cells: Cell[] }
 export type Section = { title: string; note: string; columns: string[]; rows: Line[]; style: string }
 export type Point = { label: string; cell: Cell }
@@ -248,5 +248,5 @@ export type Evidence = {
   total: number
   eligible: number
   retired: number
-  rows: { game: string; standalone: boolean; position?: string; ply?: number; name: string; info: string; move?: string }[]
+  rows: { active?: boolean; game: string; standalone: boolean; position?: string; ply?: number; name: string; info: string; move?: string }[]
 }

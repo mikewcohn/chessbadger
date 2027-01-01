@@ -136,6 +136,7 @@ export function DailyPractice({
 }
 
 export function TimedPractice({
+  singleLabel,
   day,
   view,
   request,
@@ -143,6 +144,7 @@ export function TimedPractice({
   close,
 }: {
   day: string
+  singleLabel?: string
   view: PracticeView
   request: LibraryRequest
   apply: (v: PracticeResult) => void
@@ -250,6 +252,7 @@ export function TimedPractice({
       )}
       {!paused && (
         <MistakePractice
+          singleLabel={singleLabel}
           sessionInfo={
             view.detail && view.mode === 'daily' && (
               <span>Next review {view.detail.due ? reviewDate(view.detail.due, day) : 'now'}</span>

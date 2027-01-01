@@ -259,7 +259,10 @@ export function playInsights(
   const focus = top && {
     code: top.code,
     cue: top.cue,
-    examples: cell(top.rows, top.count, '', top.rows.length + ' examples in ' + top.count + ' games'),
+    examples: {
+      ...cell(top.rows, top.count, '', top.rows.length + ' examples in ' + top.count + ' games'),
+      active: top.rows.filter((f) => f.status === 'Active').length,
+    },
     comparison: compare(
       top.code,
       (f) => f.thinking === top.rows[0].thinking && (!top.pair || f.type === top.rows[0].type),

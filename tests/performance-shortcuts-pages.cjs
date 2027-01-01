@@ -1,0 +1,120 @@
+// Run only against an isolated local Pages database.
+const { chromium } = require('playwright-core')
+const assert = require('node:assert/strict')
+;(async () => {
+  const browser = await chromium.launch({ channel: 'chrome' })
+  try {
+    for (const width of [1280, 390]) {
+      const ctx = await browser.newContext({
+        baseURL: 'http://127.0.0.1:8793',
+        viewport: { width, height: 900 },
+        colorScheme: width === 390 ? 'dark' : 'light',
+      })
+      const post = async (data, url = '/api/mistakes') => {
+        const r = await ctx.request.post(url, { data })
+        const v = await r.json()
+        assert(r.ok(), v.error)
+        return v
+      }
+      await post(
+        { handle: 'rook' + String(Date.now()).slice(-7), pin: crypto.randomUUID() },
+        '/api/players/claim',
+      )
+      const pgn =
+        '[Event "Training"]\n[Date "2026.12.20"]\n[TimeControl "900+10"]\n[White "Player"]\n[Black "Guest"]\n[Result "*"]\n\n1. e4 e5 2. h3 Nc6 3. a3 Nf6 *'
+      const saved = await post({
+        action: 'import',
+        files: [{ name: 'demo.pgn', pgn }],
+        selection: [
+          {
+            index: 0,
+            side: 'w',
+            rows: [
+              { ply: 3, type: 'MC', thinking: 'T2', answer: 'g1f3' },
+              { ply: 5, type: 'MC', thinking: 'T2', answer: 'f1c4' },
+            ],
+          },
+        ],
+      })
+      assert.equal(saved.positionsSaved, 2, JSON.stringify(saved))
+      const p = await ctx.newPage()
+      p.setDefaultTimeout(9000)
+      const errors = []
+      p.on('pageerror', (e) => errors.push(e.message))
+      p.on('console', (m) => {
+        if (['error', 'warning'].includes(m.type())) errors.push(m.text().slice(0, 160))
+      })
+      const btn = (name) => p.getByRole('button', { name, exact: true }).first()
+      const shot = async (label) => {
+        assert(
+          await p.evaluate(() =>
+            [document.documentElement, ...document.querySelectorAll('dialog[open]')].every(
+              (el) => el.scrollWidth <= el.clientWidth + 1,
+            ),
+          ),
+        )
+        if (process.env.CB_SHOTS)
+          await p.screenshot({ path: process.env.CB_SHOTS + '/' + label + width + '.png' })
+      }
+      const move = async (uci) => {
+        for (const square of [uci.slice(0, 2), uci.slice(2)])
+          await p.locator('[data-square="' + square + '"]').click()
+      }
+      try {
+        await p.goto('/performance/')
+        await btn('Review games').click()
+        await btn('Review game').waitFor()
+        await shot('expanded')
+        const before = (await post({ action: 'tools', op: 'today' })).fresh
+        const row = p.locator('.gameList > .row').filter({ hasText: 'Move 2' })
+        await row.getByRole('button', { name: 'Review game' }).click()
+        await btn('Better Nf3').waitFor()
+        await shot('review')
+        await btn('Previous move').click()
+        await btn('Next move').click()
+        await btn('Played h3').click()
+        await p.locator('[data-square=h3] [data-piece=wP]').waitFor()
+        await btn('Better Nf3').click()
+        await btn('Show best move').click()
+        await p.locator('[stroke="#1677df"]').first().waitFor()
+        await move('a7a6')
+        await btn('Undo').click()
+        await btn('Reset').click()
+        await btn('Next mistake').click()
+        await btn('Better Bc4').waitFor()
+        await btn('Previous mistake').click()
+        await btn('Better Nf3').waitFor()
+        await btn('Practice this position').click()
+        await p.getByText('Find the best move').waitFor()
+        await move('g1f3')
+        await p.getByText('Correct!').waitFor()
+        await btn('Back to game').click()
+        await btn('Back to report').click()
+        await p.locator('.dashboard[aria-busy=false]').waitFor()
+        assert.equal((await post({ action: 'tools', op: 'today' })).fresh, before)
+        await row.getByRole('button', { name: 'Practice' }).click()
+        await p.getByText('Find the best move').waitFor()
+        await move('g1f3')
+        await p.getByText('Correct!').waitFor()
+        await btn('Back to report').click()
+        await p.locator('.dashboard[aria-busy=false]').waitFor()
+        assert.equal((await post({ action: 'tools', op: 'today' })).fresh, before - 1)
+        await btn('Practice 2').click()
+        await p.getByText('Find the best move').waitFor()
+        await btn('Show answer').click()
+        await btn('Next position').click()
+        await btn('Show answer').click()
+        await btn('Finish').click()
+        await p.getByText('Practice summary').waitFor()
+        assert.deepEqual(errors, [])
+        console.log('Passed shortcuts, review, rehearsal, practice', width)
+      } catch (e) {
+        console.log((await p.locator('body').innerText()).slice(-950), errors)
+        throw e
+      }
+      await ctx.close()
+    }
+  } finally {
+    await browser.close()
+  }
+})()

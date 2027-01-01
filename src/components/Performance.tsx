@@ -1,5 +1,6 @@
-import { Overview } from './PerformanceOverview'
-import { gameCount, libraryCount } from '../lib/mistakeLibrary'
+import GameReview, { type ReviewData } from './GameReview'
+import { Overview, type Shortcuts } from './PerformanceOverview'
+import { emptyFilters, gameCount, libraryCount } from '../lib/mistakeLibrary'
 import { reviewDate } from '../lib/reportDates'
 import { CoachFlag, Coaching } from './Coaching'
 import { Focus, Insights } from './PerformanceInsights'
@@ -285,6 +286,8 @@ function Dashboard({
   const [selected, pick] = useState<Picked>()
   const [evidence, list] = useState<Evidence>()
   const [source, view] = useState<Source>()
+  const [gameReview, setReview] = useState<ReviewData>()
+  const [expanded, expand] = useState<Shortcuts['expanded']>()
   const [practice, play] = useState<PracticeResult>()
   const [limit, size] = useState('')
   const [includeRetired, retired] = useState(false)
@@ -327,6 +330,11 @@ function Dashboard({
         })
       },
       (r) => {
+        expand((previous) =>
+          !detailed && previous?.version === r.version && previous.period === r.settings.period
+            ? previous
+            : undefined,
+        )
         mode.current = detailed
         set({ ...r, detailed })
         count(String(r.today.daily || ''))
@@ -373,6 +381,7 @@ function Dashboard({
     list(undefined)
     view(undefined)
     play(undefined)
+    setReview(undefined)
     dialog.current?.close()
     requestAnimationFrame(() => window.scrollTo(0, scroll.current))
   }
@@ -421,7 +430,7 @@ function Dashboard({
   const value = (c: Cell, name: string) => <Value c={c} open={open} name={name} />
   const today = data?.today
   const active = today?.active
-  const start = (kind: string) => {
+  const start = (kind: string, groupKey?: number) => {
     if (
       kind !== 'resume' &&
       active &&
@@ -437,9 +446,9 @@ function Dashboard({
           : {
               ...evidenceInput,
               op: 'start',
-              key: selected?.key,
-              limit: Number(limit) || null,
-              includeRetired,
+              key: groupKey ?? selected?.key,
+              limit: groupKey ? null : Number(limit) || null,
+              includeRetired: !groupKey && includeRetired,
               ...replace,
             }
     run(
@@ -449,6 +458,41 @@ function Dashboard({
         play(r)
       },
     )
+  }
+  const actions: Shortcuts = {
+    expanded,
+    busy,
+    group: (key) => start('group', key),
+    expand: (key, page) => {
+      if (!page) return expand(undefined)
+      run(
+        () => request<Evidence>({ ...evidenceInput, op: 'evidence', key, page }),
+        (evidence) => expand({ key, page, evidence, version: data!.version, period: data!.settings.period }),
+      )
+    },
+    practice: (id) =>
+      run(
+        () =>
+          request<PracticeResult>({
+            action: 'start',
+            mode: 'custom',
+            positionId: id,
+            filters: emptyFilters,
+            limit: 1,
+          }),
+        (result) => {
+          present()
+          play(result)
+        },
+      ),
+    review: (id) =>
+      run(
+        () => request<ReviewData>({ ...api, op: 'reviewGame', id }),
+        (result) => {
+          present()
+          setReview(result)
+        },
+      ),
   }
   const notice = error && (
     <p role="alert">
@@ -589,7 +633,7 @@ function Dashboard({
           )
         )}
         {!detailed ? (
-          <Overview data={d} open={open} update={update} />
+          <Overview actions={actions} data={d} open={open} update={update} />
         ) : (
           <>
             {manage && <GameAnalysis slug={slug} request={request} onLogged={() => load()} />}
@@ -719,7 +763,16 @@ function Dashboard({
         }}
       >
         {notice}
-        {practice ? (
+        {gameReview ? (
+          <GameReview
+            key={gameReview.detail.id}
+            data={gameReview}
+            jump={actions.review}
+            close={close}
+            busy={busy}
+            request={request}
+          />
+        ) : practice ? (
           'summary' in practice ? (
             <SessionSummary summary={practice.summary} close={close} label="Back to report" />
           ) : (
@@ -728,7 +781,8 @@ function Dashboard({
               key={practice.session + practice.number}
               view={practice}
               request={request}
-              apply={play}
+              singleLabel="Back to report"
+              apply={(result) => (practice.single && 'summary' in result ? close() : play(result))}
               close={close}
             />
           )

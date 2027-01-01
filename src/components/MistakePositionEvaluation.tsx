@@ -1,9 +1,11 @@
+import { legalUci } from '../lib/mistakePgn'
+import { LibraryButton } from './MistakeControls'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Chess } from 'chess.js'
 import { colors, type Color } from '../lib/mistakeLibrary'
 import { formatStockfishScore, StockfishEngine, type StockfishScore } from '../lib/stockfishEngine'
 
-export function usePositionEvaluation(fen: string, color: Color, enabled: boolean) {
+function usePositionEvaluation(fen: string, color: Color, enabled: boolean) {
   const engine = useRef<StockfishEngine | null>(null)
   const [result, setResult] = useState<{
     fen: string
@@ -82,6 +84,7 @@ export function usePositionEvaluation(fen: string, color: Color, enabled: boolea
 
   return {
     score,
+    game,
     bestMove: enabled && result?.fen === fen && !terminal ? result.move : undefined,
   }
 }
@@ -102,4 +105,57 @@ export function EvaluationScore({ score, color }: { score: string; color: Color 
 export default function MistakePositionEvaluation({ fen, color }: { fen: string; color: Color }) {
   const { score } = usePositionEvaluation(fen, color, true)
   return <EvaluationScore score={score} color={color} />
+}
+
+export function useBoardAnalysis(
+  fen: string,
+  color: Color,
+  enabled: boolean,
+  {
+    canUndo,
+    canReset,
+    undo,
+    reset,
+  }: { canUndo: boolean; canReset: boolean; undo: () => void; reset: () => void },
+) {
+  const [showBest, setShowBest] = useState(false)
+  const evaluation = usePositionEvaluation(fen, color, enabled)
+  const game = evaluation.game
+  const complete = game.isGameOver()
+  const suggestion = legalUci(fen, evaluation.bestMove)
+  const arrow = showBest && suggestion
+  const controls = (
+    <div className="space-y-3 border-t border-stone-200 p-4 text-center">
+      <p className="text-sm font-semibold" aria-live="polite">
+        {complete
+          ? 'Game over'
+          : arrow
+            ? colors[game.turn()] + ' · ' + arrow.san
+            : 'Play either side · ' + colors[game.turn()] + ' to move'}
+      </p>
+      <div className="flex flex-wrap justify-center gap-2">
+        {!complete && (
+          <LibraryButton disabled={!suggestion} aria-pressed={!!arrow} onClick={() => setShowBest(!showBest)}>
+            {arrow ? 'Hide arrow' : 'Show best move'}
+          </LibraryButton>
+        )}
+        <LibraryButton disabled={!canUndo} onClick={undo}>
+          Undo
+        </LibraryButton>
+        <LibraryButton disabled={!canReset} onClick={reset}>
+          Reset
+        </LibraryButton>
+      </div>
+      <EvaluationScore score={evaluation.score} color={color} />
+    </div>
+  )
+  return {
+    complete,
+    turn: game.turn(),
+    suggestion,
+    evaluation,
+    arrow,
+    controls,
+    clear: () => setShowBest(false),
+  }
 }

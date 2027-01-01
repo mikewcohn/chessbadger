@@ -729,3 +729,19 @@ body:has(.performance) {
 .performance .tabs .row select:only-child {
   max-width: 100%;
 }
+
+.performance .mistakeGroup {
+  border-top: 1px solid var(--edge);
+  margin-top: 12px;
+  padding-top: 12px;
+  overflow-wrap: anywhere;
+}
+.performance .gameList {
+  margin-top: 10px;
+  padding: 0 14px;
+  background: var(--track);
+  border-radius: 10px;
+}
+.performance .gameList > .row { padding: 12px 0; }
+.performance .gameList > .row + .row { border-top: 1px solid var(--edge); }
+.performance .gameList span { flex: 1 1 300px; min-width: 0; }

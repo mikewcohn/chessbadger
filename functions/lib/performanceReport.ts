@@ -272,7 +272,10 @@ export function report(
       b = cohort(prior)
     for (const [code, label] of Object.entries(mistakeTypes)) {
       const examples = subset(filtered(a.logged), 'type', code)
-      if (examples.length) patterns.push(lines(label, cell(examples)))
+      if (examples.length) patterns.push(lines(label, {
+        ...cell(examples),
+        active: examples.filter((f) => f.status === 'Active').length,
+      }))
     }
     patterns.sort((x, y) => y.cells[0].n! - x.cells[0].n!)
     sample = a.complete.length

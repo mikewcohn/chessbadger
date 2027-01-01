@@ -727,7 +727,7 @@ test('validation rejects corruption, broken references, expired staging and stal
   assert.deepEqual((await exportFile(call)).data, original.data)
 })
 
-test('queue priority, manual override, hint-only end, practice only, retirement and stale revisions', async (t) => {
+test('queue priority, manual override, hint-only end, custom practice, retirement and stale revisions', async (t) => {
   const { call, list, sqlite } = database(t)
   t.mock.method(Date, 'now', () => Date.parse('2026-12-31T16:00Z'))
   await call('import', { files, selection: [choice(0, 'b', selected(2), selected(4)), normalChoices[1]] })
@@ -753,7 +753,7 @@ test('queue priority, manual override, hint-only end, practice only, retirement 
   const filters = { ...emptyFilters, status: ['Scheduled later'] }
   v = (await call('start', { filters, limit: null })).body
   v = (await action(v, 'reveal')).body
-  assert.equal(v.detail.due, '2027-02-01')
+  assert.equal(v.detail.due, '2027-01-01')
   await action(v, 'next')
   v = (await call('start', { mode: 'review', filters, limit: null })).body
   assert.equal(v.mode, 'custom')
@@ -771,11 +771,11 @@ test('queue priority, manual override, hint-only end, practice only, retirement 
     1,
   )
   const later = (await list({ status: ['Scheduled later'] })).entries[0]
-  assert.equal(later.scheduleRevision, 1)
-  assert.equal(later.due, '2027-02-01')
-  await call('tools', { op: 'retire', id: m.id, revision: 1 })
+  assert.equal(later.scheduleRevision, 2)
+  assert.equal(later.due, '2027-01-01')
+  await call('tools', { op: 'retire', id: m.id, revision: 2 })
   assert.equal((await list()).total, 2)
-  await call('tools', { op: 'activate', id: m.id, revision: 2 })
+  await call('tools', { op: 'activate', id: m.id, revision: 3 })
   assert.equal((await list({ status: ['Due now'] })).total, 3)
 })
 
@@ -1417,7 +1417,7 @@ test('alternative credit is atomic, survives resume and backup, and leaves saved
   assert.equal(end.summary.solved,1)
 })
 
-test('single-position shortcut selects only the requested match and preserves schedules and unrelated sessions', async (t) => {
+test('single-position practice schedules only the requested match and preserves unrelated sessions', async (t) => {
   const { call, list, sqlite } = database(t)
   await call('import', { files, selection: normalChoices })
   const [white] = (await list({ color: ['w'] })).entries
@@ -1456,5 +1456,72 @@ test('single-position shortcut selects only the requested match and preserves sc
   assert.deepEqual((await call('practice', {step:'resume'})).body, daily)
   assert.equal((await call('tools', {op:'today'})).body.active.id, daily.session)
   assert.equal((await call('start', {mode:'daily',limit:1})).status, 400)
-  assert.equal(sqlite.prepare('SELECT sum(schedule_revision) n FROM player_mistakes').get().n, 0)
+  assert.equal(sqlite.prepare('SELECT sum(schedule_revision) n FROM player_mistakes').get().n, 1)
+})
+
+test('one schedule change per local day across single, custom and daily practice, including midnight retries', async (t) => {
+  const {call, list, sqlite} = database(t)
+  let now = Date.parse('2027-01-01T06:50Z')
+  t.mock.method(Date, 'now', () => now)
+  await call('tools', {op:'zone', value:'America/Denver'})
+  await call('import', {files, selection: [normalChoices[1]]})
+  const [white] = (await list()).entries
+  const single = () => call('start', {filters:emptyFilters, mode:'custom', positionId:white.id, limit:1})
+  const act = async (v,step,uci) => {
+    const r = await call('practice', {session:v.session,revision:v.revision,number:1,step,uci})
+    assert.equal(r.status,200,r.body.error)
+    return r.body
+  }
+  const daily = (await call('start',{mode:'daily', limit:1})).body
+  const miss = await act((await single()).body,'move','b1c3')
+  const solved = await act(daily,'move','d1h5')
+  assert.equal(solved.detail.due,'2027-01-01')
+  assert.equal(solved.detail.streak,0)
+  assert.equal(solved.detail.scheduleRevision,1)
+  await act(solved,'next')
+  now += 20 * 60 * 1000
+  const retried = await act(await act(miss,'retry'),'move','d1h5')
+  assert.equal(retried.detail.scheduleRevision,1)
+  const custom = (await call('start',{mode:'custom',filters:emptyFilters,limit:null})).body
+  const success = await act(custom,'move','d1h5')
+  assert.equal(success.detail.streak,1)
+  assert.equal(success.detail.due,'2027-01-08')
+  const repeat = await act((await single()).body,'move','b1c3')
+  const reveal = await act(repeat,'reveal')
+  assert.equal(reveal.detail.scheduleRevision,2)
+  assert.equal(reveal.detail.due,success.detail.due)
+  assert.equal(sqlite.prepare('SELECT count(schedule) n FROM library_encounters').get().n,2)
+})
+
+test('game review is private, starts before the selected move and finds other mistakes without recording practice', async (t) => {
+  const {call, list, sqlite} = database(t)
+  const pgn = '[Event "Review"]\n[Date "2026.12.20"]\n[TimeControl "900+10"]\n[White "Player"]\n[Black "Guest"]\n[Result "*"]\n\n1. e4 e5 2. h3 Nc6 3. a3 Nf6 *'
+  const imported = await call('import',{files:[{name:'review.pgn',pgn}],selection:[choice(0,'w',
+    {...selected(3),answer:'g1f3'}, {...selected(5),answer:'f1c4'})]})
+  assert.equal(imported.body.positionsSaved,2,JSON.stringify(imported.body))
+  const entries = (await list()).entries.sort((a,b)=>a.ply-b.ply)
+  const params={dashboard:'playing',op:'reviewGame',id:entries[1].id}
+  assert.equal((await call('performance',params,'two')).status,400)
+  const review=(await call('performance',params)).body
+  assert.deepEqual(review.mistakes, entries.map(m=>m.id))
+  assert.equal(review.detail.gameFocus,4)
+  assert.equal(review.detail.playedSan,'a3')
+  assert.equal(sqlite.prepare('SELECT count(*) n FROM library_encounters').get().n,0)
+  assert.equal(sqlite.prepare('SELECT sum(schedule_revision) n FROM player_mistakes').get().n,0)
+
+  await call('tools',{op:'retire',id:entries[1].id,revision:0})
+  const settings={...reportDefaults(false),period:'all',compare:'off'}
+  const api={dashboard:'playing',settings}
+  const report=(await call('performance',{...api,op:'report',overview:true})).body
+  const cell=report.patterns[0].cells[0]
+  assert.equal(cell.n,2)
+  assert.equal(cell.active,1)
+  const group={...api,key:cell.key,version:report.version}
+  const rows=(await call('performance',{...group,op:'evidence',page:1})).body.rows
+  assert.deepEqual(rows.map(r=>[r.ply,r.active]),[[3,true],[5,false]])
+  const view=(await call('performance',{...group,op:'start',limit:null})).body
+  assert.equal(view.total,1)
+  const solved=(await call('practice',{session:view.session,revision:view.revision,number:1,step:'move',uci:'g1f3'})).body
+  assert.equal(solved.detail.scheduleRevision,1)
+  assert.equal(solved.detail.id,entries[0].id)
 })

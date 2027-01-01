@@ -1,8 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { loadResumeCatalog, summarizePractice, type ResumeProgress } from '../lib/continuePracticing'
-import { fmt, type Report } from '../lib/performance'
+import { fmt, type Evidence, type Report } from '../lib/performance'
 import { formatPracticeTime } from '../lib/playerDashboard'
-import { Trend, Value, type Open } from './PerformanceCharts'
+import { Trend, Value } from './PerformanceCharts'
 
 function Metrics({ items }: { items: [string, ReactNode][] }) {
   return (
@@ -40,11 +40,64 @@ function ResumePuzzles() {
   )
 }
 
+export type Shortcuts = {
+  busy: boolean
+  group: (key: number) => void
+  practice: (id: string) => void
+  review: (id: string) => void
+  expand: (key: number, page: number) => void
+  expanded?: { version: number; period: string; key: number; page: number; evidence: Evidence }
+}
+
+function GameList({ actions, group }: { actions: Shortcuts; group: number }) {
+  const { expanded, busy, practice, review, expand } = actions
+  if (expanded?.key !== group) return null
+  const { page, evidence } = expanded
+  return (
+    <div className="gameList">
+      {evidence.rows.map(
+        (row) =>
+          row.position && (
+            <div key={row.position} className="row spread">
+              <span>{row.name}</span>
+              <div className="row">
+                {row.active && (
+                  <button disabled={busy} className="btn" onClick={() => practice(row.position!)}>
+                    Practice
+                  </button>
+                )}
+                <button disabled={busy} className="btn" onClick={() => review(row.position!)}>
+                  Review game
+                </button>
+              </div>
+            </div>
+          ),
+      )}
+      {evidence.total > 20 && (
+        <div className="row">
+          <button className="btn" disabled={busy || page === 1} onClick={() => expand(group, page - 1)}>
+            Previous
+          </button>
+          Page {page} of {Math.ceil(evidence.total / 20)}
+          <button
+            className="btn"
+            disabled={busy || page * 20 >= evidence.total}
+            onClick={() => expand(group, page + 1)}
+          >
+            Next
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}
+
 export function Overview({
   data: d,
   open,
   update,
-}: Pick<Parameters<typeof Trend>[0], 'data' | 'open' | 'update'>) {
+  actions,
+}: Pick<Parameters<typeof Trend>[0], 'data' | 'open' | 'update'> & { actions: Shortcuts }) {
   const card = (label: string) => {
     const c = d.cards.find((row) => row.label === label)?.cells[0]
     return c ? <Value c={c} name={label} open={open} /> : '—'
@@ -113,7 +166,7 @@ export function Overview({
       </>
     )
   return d.insights.play ? (
-    <Playing d={d} open={open} card={card}>
+    <Playing d={d} actions={actions} card={card}>
       {showTrend && <Trend data={d} training={false} open={open} update={update} compact />}
     </Playing>
   ) : null
@@ -121,12 +174,12 @@ export function Overview({
 
 function Playing({
   d,
-  open,
+  actions,
   card,
   children,
 }: {
   d: Report
-  open: Open
+  actions: Shortcuts
   card: (label: string) => ReactNode
   children: ReactNode
 }) {
@@ -144,9 +197,9 @@ function Playing({
               ? 'When I have time, can I pause to check my move?'
               : 'Before moving, check what your opponent can take or threaten.')}
         </strong>
-        {examples?.key ? (
-          <button className="link" onClick={() => open(examples.key!, focus ? 'Focus examples' : top.label)}>
-            Review and practice {focus ? examples.text : examples.n === 1 ? 'this mistake' : 'these mistakes'}
+        {examples?.key && examples.active ? (
+          <button className="link" disabled={actions.busy} onClick={() => actions.group(examples.key!)}>
+            Practice {examples.active === 1 ? 'this mistake' : 'these ' + examples.active + ' mistakes'}
           </button>
         ) : (
           <a className="link" href="/mistake-library">
@@ -179,12 +232,34 @@ function Playing({
         <h2>Most Common Mistakes</h2>
         {top ? (
           d.patterns.slice(0, 3).map(({ label, cells: [c] }) => (
-            <button key={label} className="overviewItem" onClick={() => open(c.key!, label)}>
-              <span>{label}</span>
-              <strong>
-                {c.n} {c.n === 1 ? 'mistake' : 'mistakes'} →
-              </strong>
-            </button>
+            <div key={label} className="mistakeGroup">
+              <div className="row spread">
+                <span>
+                  {label}
+                  {c.active !== c.n && ' · ' + c.n + (c.n === 1 ? ' mistake' : ' mistakes')}
+                </span>
+                <div className="row">
+                  {!!c.active && (
+                    <button
+                      disabled={actions.busy}
+                      className="btn solid"
+                      onClick={() => actions.group(c.key!)}
+                    >
+                      Practice {c.active}
+                    </button>
+                  )}
+                  <button
+                    className="btn"
+                    disabled={actions.busy}
+                    aria-expanded={actions.expanded?.key === c.key}
+                    onClick={() => actions.expand(c.key!, actions.expanded?.key === c.key ? 0 : 1)}
+                  >
+                    {actions.expanded?.key === c.key ? 'Hide games' : 'Review games'}
+                  </button>
+                </div>
+              </div>
+              <GameList actions={actions} group={c.key!} />
+            </div>
           ))
         ) : (
           <p>No classified mistakes in these games yet.</p>

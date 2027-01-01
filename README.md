@@ -345,10 +345,12 @@ is reconstructed from an old summary.
 - Set your time zone once. **Start Today's Practice** chooses overdue positions,
   then positions due today, then new ones. It shuffles within equal priorities
   and again for presentation. A manual future date defers even a new position.
-- Only **Today’s Practice** automatically updates review dates and streaks.
-  Custom practice, individual positions and dashboard selections record
-  attempts in history. Choose **Retired** in Review status to include retired
-  entries in custom practice.
+- Today’s Practice, custom practice, individual positions and dashboard
+  practice share a schedule. Only the first grade for each active position
+  on a local calendar day updates its review date and streak. Repeated
+  sessions still appear in history. Retired positions stay retired.
+  Review, practice launched inside game review and exploring variations
+  leave the schedule unchanged.
 - Filter by game date and last practice separately. Select multiple values
   within a field for alternatives. Different fields narrow the matches.
   Relative months use your saved zone. Previously saved sets remain in backups.
@@ -358,8 +360,8 @@ is reconstructed from an old summary.
   containing it. Active time saves on actions and about every 15 seconds.
   It pauses on hidden tabs, manual pause, inactivity for five minutes and
   the solution. A sudden disconnect can lose the last unsaved seconds.
-- Rule 1 adds calendar days in the player's zone. Any wrong legal move or
-  reveal resets the streak and sets tomorrow, even after a successful retry.
+- Rule 1 adds calendar days in the player's zone. If the first grade is a wrong
+  legal move or a reveal, it resets the streak and sets tomorrow, even after a successful retry.
   A correct first move after two hints adds 2 days, after one adds 4. Both
   reset the streak. Unaided successes add 7, 21, 60, then 120 days each.
   A hint alone leaves the schedule unchanged. After the first grade, streaks
@@ -423,6 +425,13 @@ to the existing private API loads reports. Opening the pages does not start
 a Stockfish worker. Use **Manage analysis** to resume background processing,
 retry a failed game or correct its side. The dashboard can set coverage for
 future imports or selected games in a drill-down.
+
+On Playing Performance, **Most Common Mistakes** lets you practice all
+active positions in a category in random order. **Review games** expands
+the game list. Use **Practice** to test yourself on one position or
+**Review game** to start just before the mistake. Step through the game,
+compare moves, jump between mistakes or try a different line. Practice
+inside game review stays local because the answer was already shown.
 
 **Reading a report.** Choose a period, comparison and filters. A saved name
 stores the criteria, including relative periods, for that dashboard. Saving
@@ -502,7 +511,7 @@ PGN. The default comparison is the last 30 days against the previous 30.
   Zero-log games count. Practice-only decisions and engine-only findings
   do not. Select a number to inspect its records or open a game. Use
   Practice positions and confirm Practice These Positions to start a
-  shuffled selection across all pages. The default leaves scheduling alone.
+  shuffled selection across all pages.
 - A direction needs two non-overlapping calendar periods, each with
   10 full reviews, 10 scored category encounters and 5 distinct practiced
   positions. A gain of at least 5 percentage points or a decrease of at

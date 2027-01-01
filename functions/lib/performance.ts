@@ -4,7 +4,7 @@ import { exposures } from './performanceInsights.ts'
 import { coachAction } from './coach.ts'
 import type { PracticeEnv } from './practice.ts'
 import { LibraryError } from './mistakeImport.ts'
-import { practiceTools, startPractice, preferences } from './mistakeLibrary.ts'
+import { getEntry, practiceTools, startPractice, preferences } from './mistakeLibrary.ts'
 import { emptyFilters } from '../../src/lib/mistakeLibrary.ts'
 import { modes, mastery, localDay, type Mode } from '../../src/lib/reviewSchedule.ts'
 import { phase, policy, profile } from '../../src/lib/gameAnalysis.ts'
@@ -138,6 +138,15 @@ export async function performanceAction(db: DB, owner: string, i: Row) {
   const training = i.dashboard === 'training'
   if (['flag', 'readFlag', 'preferences'].includes(i.op))
     return coachAction(db, owner, i, await revision(db, owner))
+  if (i.op === 'reviewGame') {
+    const detail = await getEntry(db, owner, i.id)
+    if (!detail) throw new LibraryError('Mistake unavailable.')
+    const { results } = await db.prepare(`SELECT id FROM player_mistakes WHERE player_id=? AND game_id=(
+      SELECT game_id FROM player_mistakes WHERE player_id=? AND id=?
+    ) AND (identified_by <> 'practice' OR id=?) ORDER BY ply`)
+      .bind(owner, owner, detail.id, detail.id).all<{ id: string }>()
+    return { detail, mistakes: results.map(row => row.id) }
+  }
   if (i.op === 'game') {
     check(typeof i.id === 'string')
     const row = await db
@@ -386,6 +395,8 @@ export async function performanceAction(db: DB, owner: string, i: Row) {
     )
   }
   check(Number.isSafeInteger(i.page) && i.page >= 1 && i.page <= 100000)
+  if (result.patterns.some(pattern => pattern.cells[0].key === i.key))
+    target.sort((a, b) => b.date.localeCompare(a.date) || a.g.id.localeCompare(b.g.id) || (a.ply ?? 0) - (b.ply ?? 0))
   const page = target.slice((i.page - 1) * pageSize, i.page * pageSize)
   const seconds = (n?: number | null) => (n == null ? '—' : fmt(n, 2) + 's')
   return {
@@ -394,6 +405,7 @@ export async function performanceAction(db: DB, owner: string, i: Row) {
     retired: candidates.size - ids.length,
     rows: page.map((f) => ({
       game: f.g.id,
+      active: pos.get(f.position)?.status === 'Active',
       standalone: f.g.standalone,
       position: f.position,
       ply: f.ply,

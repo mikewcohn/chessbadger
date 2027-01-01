@@ -351,6 +351,7 @@ type PracticeState = {
 }
 type Session = { single?: boolean; id: string; revision: number; state_json: string }
 type PracticePosition = {
+  retired: number
   opponent: string | null
   played_date: string | null
   mistake_type: string
@@ -378,7 +379,7 @@ const nextPosition = (db: Database, owner: string, session: string, number: numb
   db
     .prepare(
       `
-  SELECT ${opponent} AS opponent,g.played_date,m.mistake_type,m.due,m.streak,m.rule,m.schedule_revision,o.number, o.mistake_id, m.fen, g.side, m.hints_json, m.answers_json,
+  SELECT ${opponent} AS opponent,g.played_date,m.mistake_type,m.due,m.streak,m.rule,m.retired,m.schedule_revision,o.number, o.mistake_id, m.fen, g.side, m.hints_json, m.answers_json,
     CASE WHEN NOT g.standalone AND (o.number <> json_extract(s.state_json, '$.current.number')
       OR json_type(s.state_json, '$.current.previousMove') IS NULL) THEN g.pgn END AS pgn
   ${join} JOIN mistake_practice_order o ON o.player_id = m.player_id AND o.mistake_id = m.id
@@ -482,7 +483,7 @@ export const guard = (db: Database, condition: string, ...params: Inputs) =>
 // so leaving the page never creates an unfinished queue or blocks a backup.
 const singlePosition = (db: Database, owner: string, id: string) =>
   db.prepare(`SELECT ${opponent} AS opponent,g.played_date,m.mistake_type,m.due,m.streak,m.rule,
-    m.schedule_revision,1 AS number,m.id AS mistake_id,m.fen,g.side,m.hints_json,m.answers_json,
+    m.retired,m.schedule_revision,1 AS number,m.id AS mistake_id,m.fen,g.side,m.hints_json,m.answers_json,
     CASE WHEN NOT g.standalone AND json_type(e.context,'$.single.current.previousMove') IS NULL THEN g.pgn END AS pgn,
     e.session_id AS id,json_extract(e.context,'$.revision') AS revision,json_extract(e.context,'$.single') AS state_json
     ${join} JOIN library_encounters e ON e.player_id=m.player_id AND e.mistake_id=m.id
@@ -709,6 +710,7 @@ export const practiceAction = async (db: Database, owner: string, input: Record<
   let pos = single ?? await nextPosition(db, owner, session.id, state.current.number)
   if (!pos) return finish()
   const previousNumber = state.current.number
+  const firstAttempt = !state.current.tried && !state.current.outcome
   const delta =
     typeof input.elapsed === 'number' &&
     Number.isSafeInteger(input.elapsed) &&
@@ -803,9 +805,15 @@ export const practiceAction = async (db: Database, owner: string, input: Record<
     if (input.step === 'hint') event.stage = c.hintStage
     let audit = null
     if (
-      state.mode === 'daily' &&
-      !c.scheduled &&
-      (input.step === 'move' || input.step === 'reveal')
+      firstAttempt && !pos.retired && !c.scheduled &&
+      (state.mode === 'daily' || state.mode === 'custom') &&
+      (input.step === 'move' || input.step === 'reveal') &&
+      // An encounter's activity day can change on a later retry. Recover the
+      // original scheduling day from the immutable interval, including old backups.
+      !(await db.prepare(`SELECT 1 FROM library_encounters
+        WHERE player_id=? AND mistake_id=? AND schedule IS NOT NULL
+        AND date(json_extract(schedule,'$.after.due'), '-' || json_extract(schedule,'$.after.days') || ' days')=?
+        LIMIT 1`).bind(owner, pos.mistake_id, day).first())
     ) {
       const after = schedule(day, pos.streak, c.tried || c.outcome === 'revealed', c.hintStage)
       audit = JSON.stringify({ before: { due: pos.due, streak: pos.streak, rule: pos.rule }, after })

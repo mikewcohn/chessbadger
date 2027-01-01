@@ -1,7 +1,7 @@
 import { shortDate } from '../lib/reportDates'
 import { CoachFlag } from './Coaching'
 import { useMemo, useState, type ReactNode } from 'react'
-import { Chess, type Move } from 'chess.js'
+import type { Move } from 'chess.js'
 import { colors, mistakeTypes, thinkingErrors, type Detail } from '../lib/mistakeLibrary'
 import { legalUci } from '../lib/mistakePgn'
 import type { PracticeMove, PracticeSummary, PracticeView } from '../lib/mistakeClient'
@@ -9,7 +9,7 @@ import { LibraryButton, panel } from './MistakeControls'
 import PgnViewer from './PgnViewer'
 import MistakePositionBoard from './MistakePositionBoard'
 import MistakeReviewBoard from './MistakeReviewBoard'
-import { EvaluationScore, usePositionEvaluation } from './MistakePositionEvaluation'
+import { useBoardAnalysis } from './MistakePositionEvaluation'
 import { pieceNames } from '../lib/importCriteria'
 
 export function SolutionDetails({ detail, children }: { detail: Detail; children?: ReactNode }) {
@@ -180,6 +180,7 @@ const reminders = {
 }
 
 export default function MistakePractice({
+  singleLabel = 'Back to matches',
   view,
   busy,
   step,
@@ -188,6 +189,7 @@ export default function MistakePractice({
   sessionInfo,
   pause,
 }: {
+  singleLabel?: string
   sessionInfo: ReactNode
   pause: ReactNode
   manage: ReactNode
@@ -197,7 +199,6 @@ export default function MistakePractice({
   step: (step: string, uci?: string) => void
 }) {
   const [demonstration, setDemonstration] = useState<Move | null>(null)
-  const [showBest, setShowBest] = useState(false)
   const [pendingMove, setPendingMove] = useState<{
     revision: number
     move: Move
@@ -234,12 +235,14 @@ export default function MistakePractice({
   if (shown) moves.push(moveEntry(shown))
 
   // Demonstrations never submit a practice move or change the recorded result.
-  const game = useMemo(() => new Chess(boardFen), [boardFen])
-  const complete = game.isGameOver()
-  const canReply = !shown && game.turn() !== view.color && !complete
-  const evaluation = usePositionEvaluation(boardFen, view.color, !!detail)
-  const suggestion = legalUci(boardFen, evaluation.bestMove)
-  const arrow = showBest && suggestion
+  const analysis = useBoardAnalysis(boardFen, view.color, !!detail, {
+    canUndo: !!moves.length,
+    canReset: !!moves.length,
+    undo: () => explore(shown ? line : line.slice(0, -1)),
+    reset: () => explore([]),
+  })
+  const { complete, arrow, suggestion, evaluation } = analysis
+  const canReply = !shown && analysis.turn !== view.color && !complete
   const reply = (attempt && comparing && !shown && legalUci(baseFen, review?.reply)) || suggestion
   const showMe = shown ? (
     <LibraryButton onClick={() => explore(line)}>Back to my move</LibraryButton>
@@ -248,7 +251,7 @@ export default function MistakePractice({
       primary={!!detail && comparing}
       disabled={!reply || busy}
       onClick={() => {
-        setShowBest(false)
+        analysis.clear()
         setDemonstration(reply)
       }}
     >
@@ -257,7 +260,7 @@ export default function MistakePractice({
   ) : null
   const explore = (moves: Move[]) => {
     setDemonstration(null)
-    setShowBest(false)
+    analysis.clear()
     setExploredMoves(moves)
   }
   const play = (uci: string) => {
@@ -382,7 +385,7 @@ export default function MistakePractice({
                 {(comparing || shown) && showMe}
                 {view.outcome ? (
                   <LibraryButton primary disabled={busy} onClick={() => act('next')}>
-                    {view.single ? 'Back to matches' : view.number < view.total ? 'Next position' : 'Finish'}
+                    {view.single ? singleLabel : view.number < view.total ? 'Next position' : 'Finish'}
                   </LibraryButton>
                 ) : (
                   <>
@@ -408,42 +411,11 @@ export default function MistakePractice({
                   className="cursor-pointer text-sm font-semibold text-stone-600 underline underline-offset-4"
                   onClick={() => act('end')}
                 >
-                  Back to matches
+                  {singleLabel}
                 </button>
               </div>
             )}
-            {detail && (
-              <div className="space-y-3 border-t border-stone-200 p-4 text-center">
-                <p className="text-sm font-semibold" aria-live="polite">
-                  {complete
-                    ? 'Game over'
-                    : arrow
-                      ? colors[game.turn()] + ' · ' + arrow.san
-                      : 'Play either side · ' + colors[game.turn()] + ' to move'}
-                </p>
-                <div className="flex flex-wrap justify-center gap-2">
-                  {!complete && (
-                    <LibraryButton
-                      disabled={!suggestion}
-                      aria-pressed={!!arrow}
-                      onClick={() => setShowBest(!showBest)}
-                    >
-                      {arrow ? 'Hide arrow' : 'Show best move'}
-                    </LibraryButton>
-                  )}
-                  <LibraryButton
-                    disabled={!moves.length}
-                    onClick={() => explore(shown ? line : line.slice(0, -1))}
-                  >
-                    Undo
-                  </LibraryButton>
-                  <LibraryButton disabled={!moves.length} onClick={() => explore([])}>
-                    Reset
-                  </LibraryButton>
-                </div>
-                <EvaluationScore score={evaluation.score} color={view.color} />
-              </div>
-            )}
+            {detail && analysis.controls}
             <details className="border-t border-stone-200 p-4">
               <summary className="cursor-pointer text-sm font-semibold">
                 {!view.single && (
