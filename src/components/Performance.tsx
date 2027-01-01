@@ -286,6 +286,7 @@ function Dashboard({
   const [selected, pick] = useState<Picked>()
   const [evidence, list] = useState<Evidence>()
   const [source, view] = useState<Source>()
+  const [testing, test] = useState(false)
   const [gameReview, setReview] = useState<ReviewData>()
   const [expanded, expand] = useState<Shortcuts['expanded']>()
   const [practice, play] = useState<PracticeView>()
@@ -297,6 +298,7 @@ function Dashboard({
   const dialog = useRef<HTMLDialogElement>(null)
   const serial = useRef(0)
   const scroll = useRef(0)
+  const panelKey = useRef('')
   const api = { action: 'performance', dashboard }
   const run = async <T,>(fn: () => Promise<T>, done: (result: T) => void) => {
     const token = ++serial.current
@@ -330,11 +332,12 @@ function Dashboard({
         })
       },
       (r) => {
-        expand((previous) =>
-          !detailed && previous?.version === r.version && previous.period === r.settings.period
-            ? previous
-            : undefined,
-        )
+        expand((previous) => {
+          if (!previous || detailed || previous.period !== r.settings.period) return undefined
+          // Report keys can change after practice. Keep the same category open.
+          const key = r.patterns.slice(0, 3).find(row => row.label === previous.label)?.cells[0].key
+          return key ? { ...previous, key } : undefined
+        })
         mode.current = detailed
         set({ ...r, detailed })
         count(String(r.today.daily || ''))
@@ -381,15 +384,21 @@ function Dashboard({
     view(undefined)
     play(undefined)
     setReview(undefined)
+    test(false)
     dialog.current?.close()
     requestAnimationFrame(() => window.scrollTo(0, scroll.current))
   }
   useEffect(() => {
-    const pop = () => {
-      if (dialog.current?.open) {
-        back()
-        load()
+    const pop = (event: PopStateEvent) => {
+      if (!dialog.current?.open) return
+      // An unscored try sits one step above the game being reviewed.
+      if (event.state?.panel === panelKey.current) {
+        test(!!event.state.rehearsal)
+        dialog.current.scrollTop = 0
+        return
       }
+      back()
+      load()
     }
     window.addEventListener('popstate', pop)
     return () => window.removeEventListener('popstate', pop)
@@ -397,13 +406,14 @@ function Dashboard({
   const present = () => {
     if (!dialog.current?.open) {
       scroll.current = window.scrollY
-      history.pushState({ panel: true }, '')
+      panelKey.current = crypto.randomUUID()
+      history.pushState({ panel: panelKey.current }, '')
       dialog.current?.showModal()
     }
     dialog.current!.scrollTop = 0
   }
   const close = () => {
-    if (history.state?.panel) history.back()
+    if (history.state?.panel === panelKey.current) history.back()
     else back()
   }
   const evidenceInput = {
@@ -454,10 +464,11 @@ function Dashboard({
     busy,
     group: (key) => start('group', key),
     expand: (key, page) => {
-      if (!page) return expand(undefined)
+      const group = data?.patterns.find(row => row.cells[0].key === key)
+      if (!page || !group) return expand(undefined)
       run(
         () => request<Evidence>({ ...evidenceInput, op: 'evidence', key, page }),
-        (evidence) => expand({ key, page, evidence, version: data!.version, period: data!.settings.period }),
+        (evidence) => expand({ label: group.label, key, page, evidence, version: data!.version, period: data!.settings.period }),
       )
     },
     practice: (id) =>
@@ -481,6 +492,11 @@ function Dashboard({
         },
       ),
   }
+  useEffect(() => {
+    if (expanded && data && expanded.version !== data.version) {
+      actions.expand(expanded.key, expanded.page)
+    }
+  }, [data, expanded])
   const notice = error && (
     <p role="alert">
       {error}{' '}
@@ -757,6 +773,12 @@ function Dashboard({
             key={gameReview.detail.id}
             data={gameReview}
             jump={actions.review}
+            testing={testing}
+            startTest={() => {
+              history.pushState({ panel: panelKey.current, rehearsal: true }, '')
+              dialog.current!.scrollTop = 0
+              test(true)
+            }}
             close={close}
             busy={busy}
           />

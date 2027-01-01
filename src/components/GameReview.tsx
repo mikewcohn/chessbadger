@@ -99,15 +99,18 @@ function Rehearsal({
 export default function GameReview({
   data: { detail, mistakes },
   jump,
+  testing,
+  startTest,
   close,
   busy,
 }: {
   data: ReviewData
   jump: (id: string) => void
+  testing: boolean
+  startTest: () => void
   close: () => void
   busy: boolean
 }) {
-  const [testing, test] = useState(false)
   const { mainline, error } = useMemo(() => parsePgn(detail.raw), [detail.raw])
   const focus = detail.gameFocus
   const [ply, go] = useState(focus)
@@ -129,7 +132,7 @@ export default function GameReview({
     explore(moves)
   }
   const arrow = analysis.arrow
-  if (testing) return <Rehearsal detail={detail} close={() => test(false)} />
+  if (testing) return <Rehearsal detail={detail} close={close} />
   const label = mistakeTypes[detail.type as keyof typeof mistakeTypes] || 'Mistake'
   return (
     <>
@@ -196,13 +199,7 @@ export default function GameReview({
                     </Button>
                   )}
                 </div>
-                <Button
-                  primary
-                  onClick={() => {
-                    change(focus)
-                    test(true)
-                  }}
-                >
+                <Button primary onClick={startTest}>
                   Practice this position
                 </Button>
               </div>

@@ -160,7 +160,7 @@ export default function MistakePractice({
   busy: boolean
   step: (step: string, uci?: string) => void
 }) {
-  const singleLabel = returnTo === 'game' ? 'Back to game' : 'Back to report'
+  const backLabel = { list: 'Back to list', report: 'Back to report', game: 'Back to game' }[returnTo]
   const [demonstration, setDemonstration] = useState<Move | null>(null)
   const [pendingMove, setPendingMove] = useState<{
     revision: number
@@ -332,20 +332,18 @@ export default function MistakePractice({
           className="practice-session mx-auto grid items-center gap-4 md:grid-cols-[minmax(0,1.8fr)_minmax(19rem,1fr)] md:gap-6"
         >
           <div className="mx-auto w-full max-w-[min(42rem,78svh)] md:sticky md:top-4 md:self-start">
-            {returnTo === 'list' && (
-              <a
-                href="/mistake-library/#practice"
-                className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-stone-700 hover:underline focus-visible:underline"
-                aria-disabled={busy}
-                onClick={(event) => {
-                  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
-                  event.preventDefault()
-                  if (!busy) act('end')
-                }}
-              >
-                <span aria-hidden="true">←</span> Back to list
-              </a>
-            )}
+            <a
+              href={returnTo === 'list' ? '/mistake-library/#practice' : location.href}
+              className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-stone-700 hover:underline focus-visible:underline"
+              aria-disabled={busy}
+              onClick={(event) => {
+                if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+                event.preventDefault()
+                if (!busy) act('end')
+              }}
+            >
+              <span aria-hidden="true">←</span> {backLabel}
+            </a>
             {board}
           </div>
           <div className="min-w-0 rounded-2xl border border-stone-200 bg-surface text-stone-900">
@@ -365,9 +363,9 @@ export default function MistakePractice({
               <div className="flex flex-wrap items-center justify-center gap-2">
                 {(comparing || shown) && showMe}
                 {view.outcome ? (
-                  (!view.single || returnTo !== 'list') && (
+                  !view.single && (
                     <LibraryButton primary disabled={busy} onClick={() => act('next')}>
-                      {view.single ? singleLabel : view.number < view.total ? 'Next position' : 'Finish'}
+                      {view.number < view.total ? 'Next position' : 'Finish'}
                     </LibraryButton>
                   )
                 ) : (
@@ -386,18 +384,6 @@ export default function MistakePractice({
                 )}
               </div>
             </div>
-            {view.single && returnTo !== 'list' && !view.outcome && (
-              <div className="pb-4 text-center">
-                <button
-                  type="button"
-                  disabled={busy}
-                  className="cursor-pointer text-sm font-semibold text-stone-600 underline underline-offset-4"
-                  onClick={() => act('end')}
-                >
-                  {singleLabel}
-                </button>
-              </div>
-            )}
             {detail && analysis.controls}
             {detail && (
               <div className="border-t border-stone-200 p-3 text-center text-sm">

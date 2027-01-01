@@ -63,6 +63,12 @@ const { chromium } = require('playwright-core'),
       if (training) {
         await p.getByRole('link', {name: 'Practice mistakes'}).click()
         await btn('Start practice').click()
+        await p.getByRole('link', { name: 'Back to list' }).waitFor()
+        await p.goBack()
+        await btn('Start practice').waitFor()
+        await p.goBack()
+        await p.getByRole('link', {name: 'Practice mistakes'}).click()
+        await btn('Start practice').click()
       }
       else {
         await btn('Start practice').waitFor()

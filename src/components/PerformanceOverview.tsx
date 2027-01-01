@@ -47,7 +47,7 @@ export type Shortcuts = {
   practice: (id: string) => void
   review: (id: string) => void
   expand: (key: number, page: number) => void
-  expanded?: { version: number; period: string; key: number; page: number; evidence: Evidence }
+  expanded?: { label: string; version: number; period: string; key: number; page: number; evidence: Evidence }
 }
 
 function GameList({ actions, group }: { actions: Shortcuts; group: number }) {
