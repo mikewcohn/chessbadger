@@ -153,8 +153,7 @@ const base = 'http://127.0.0.1:8793',
         await btn('Show answer').tap()
         await p.locator('.practice-session summary').first().click()
         assert.equal(await p.locator('dialog[open] .coachFlag').count(), 0)
-        await p.getByRole('button', { name: /^(End session|Finish)$/ }).first().tap()
-        await btn('Back to report').tap()
+        await p.goBack()
         await ready()
         const after = await post({ action: 'tools', op: 'today' })
         for (const k of ['overdue', 'today', 'fresh']) assert.equal(before[k], after[k])
@@ -195,8 +194,7 @@ const base = 'http://127.0.0.1:8793',
         assert.equal(await p.getByText('Review game', { exact: true }).count(), 0)
         await btn('Show answer').tap()
         await p.locator('.practice-session summary').first().click()
-        await p.getByRole('button', { name: /^(End session|Finish)$/ }).first().tap()
-        await btn('Back to report').tap()
+        await p.goBack()
         await ready()
       }
     }
@@ -248,7 +246,7 @@ const base = 'http://127.0.0.1:8793',
     await button('Practice These Positions').click()
     await button('Show answer').click()
     await button('Finish').click()
-    await button('Back to report').click()
+    await tab.locator('dialog[open]').waitFor({state:'detached'})
     await tab.getByRole('link', { name: 'Training Performance' }).click()
     await button('Detailed Analysis').click()
     await tab.locator('.cards').waitFor()

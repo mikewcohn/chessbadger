@@ -157,7 +157,7 @@ export function TimedPractice({
   apply: (v: PracticeResult) => void
   close: () => void
 }) {
-  const [paused, pause] = useState(false)
+  const idle = useRef(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [retired, retire] = useState(false)
@@ -211,23 +211,24 @@ export function TimedPractice({
         ? 0
         : Math.max(0, Math.round(Math.min(performance.now(), activity.current + 300000) - last.current)),
     })
-  const hold = () => {
-    pause(true)
-    step('tick')
-  }
+  // Stop counting hidden or idle time without interrupting the board.
   const tick = useRef(() => {})
   tick.current = () => {
-    if (paused || view.outcome || error) return
-    if (document.hidden || performance.now() - activity.current >= 300000) hold()
-    else if (performance.now() - last.current >= 15000) step('tick')
+    if (idle.current || view.outcome || error) return
+    const now = performance.now()
+    idle.current = document.hidden || now - activity.current >= 300000
+    if (idle.current || now - last.current >= 15000) step('tick')
   }
   useEffect(() => {
     const update = () => {
-      if (performance.now() - activity.current >= 300000) tick.current()
-      activity.current = performance.now()
+      if (document.hidden) return
+      const now = performance.now()
+      if (idle.current || now - activity.current >= 300000) last.current = now
+      idle.current = false
+      activity.current = now
     }
-    const visibility = () => tick.current()
-    const interval = setInterval(visibility, 1000)
+    const visibility = () => document.hidden ? tick.current() : update()
+    const interval = setInterval(() => tick.current(), 1000)
     document.addEventListener('visibilitychange', visibility)
     document.addEventListener('pointerdown', update)
     document.addEventListener('keydown', update)
@@ -240,68 +241,48 @@ export function TimedPractice({
   }, [])
   return (
     <>
-      {paused && (
-        <Button
-          disabled={busy || !!error}
-          onClick={() => {
-            last.current = activity.current = performance.now()
-            pause(false)
-          }}
-        >
-          Continue practice
-        </Button>
-      )}
       {error && (
         <div role="alert">
           {error} <Button onClick={() => retry.current()}>Retry save</Button>{' '}
           <Button onClick={close}>Back to library</Button>
         </div>
       )}
-      {!paused && (
-        <MistakePractice
-          singleLabel={singleLabel}
-          sessionInfo={
-            showDailyReviews &&
-            view.detail &&
-            view.mode === 'daily' && (
-              <span>Next review {view.detail.due ? reviewDate(view.detail.due, day) : 'now'}</span>
-            )
-          }
-          pause={
-            !view.outcome && (
-              <Button disabled={busy || !!error} onClick={hold}>
-                Pause
-              </Button>
-            )
-          }
-          manage={
-            view.detail && (
-              <div className="mt-3">
-                {view.detail.retired || retired ? (
-                  <span>Retired</span>
-                ) : (
-                  <Button
-                    disabled={busy}
-                    onClick={() =>
-                      save({
-                        action: 'tools',
-                        op: 'retire',
-                        id: view.detail!.id,
-                        revision: view.detail!.scheduleRevision,
-                      })
-                    }
-                  >
-                    Retire position
-                  </Button>
-                )}
-              </div>
-            )
-          }
-          view={view}
-          busy={busy || !!error}
-          step={step}
-        />
-      )}
+      <MistakePractice
+        singleLabel={singleLabel}
+        sessionInfo={
+          showDailyReviews &&
+          view.detail &&
+          view.mode === 'daily' && (
+            <span>Next review {view.detail.due ? reviewDate(view.detail.due, day) : 'now'}</span>
+          )
+        }
+        manage={
+          view.detail && (
+            <div className="mt-3">
+              {view.detail.retired || retired ? (
+                <span>Retired</span>
+              ) : (
+                <Button
+                  disabled={busy}
+                  onClick={() =>
+                    save({
+                      action: 'tools',
+                      op: 'retire',
+                      id: view.detail!.id,
+                      revision: view.detail!.scheduleRevision,
+                    })
+                  }
+                >
+                  Retire position
+                </Button>
+              )}
+            </div>
+          )
+        }
+        view={view}
+        busy={busy || !!error}
+        step={step}
+      />
     </>
   )
 }

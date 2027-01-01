@@ -4,8 +4,8 @@ import { useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Move } from 'chess.js'
 import { colors, mistakeTypes, thinkingErrors, type Detail } from '../lib/mistakeLibrary'
 import { legalUci } from '../lib/mistakePgn'
-import type { PracticeSummary, PracticeView } from '../lib/mistakeClient'
-import { LibraryButton, panel } from './MistakeControls'
+import type { PracticeView } from '../lib/mistakeClient'
+import { LibraryButton } from './MistakeControls'
 import PgnViewer from './PgnViewer'
 import MistakePositionBoard from './MistakePositionBoard'
 import MistakeReviewBoard from './MistakeReviewBoard'
@@ -152,11 +152,9 @@ export default function MistakePractice({
   step,
   manage,
   sessionInfo,
-  pause,
 }: {
   singleLabel?: string
   sessionInfo: ReactNode
-  pause: ReactNode
   manage: ReactNode
   view: PracticeView
   busy: boolean
@@ -335,6 +333,9 @@ export default function MistakePractice({
           <div className="mx-auto w-full max-w-[min(42rem,78svh)] md:sticky md:top-4 md:self-start">{board}</div>
           <div className="min-w-0 rounded-2xl border border-stone-200 bg-surface text-stone-900">
             <div className="space-y-4 px-4 py-5 text-center md:py-8">
+              {!view.single && (
+                <p className="text-sm text-stone-500">Position {view.number} of {view.total}</p>
+              )}
               <div role="status" className="space-y-2 break-words [&_h2]:text-2xl [&_h2]:font-bold">
                 {status()}
                 {detail && category && (
@@ -384,114 +385,78 @@ export default function MistakePractice({
                 <SourceGame key={detail.id} detail={detail} />
               </div>
             )}
-            <details className="border-t border-stone-200 p-4">
-              <summary className="cursor-pointer text-sm font-semibold">
-                {!view.single && (
-                  <span className="float-right font-normal text-stone-500">
-                    Position {view.number} of {view.total}
-                  </span>
-                )}
-                Review
-              </summary>
-              <div className="mt-4 min-w-0 space-y-4 break-words text-sm">
-                {sessionInfo && <div className="font-semibold">{sessionInfo}</div>}
-                {incorrect && (
-                  <>
-                    {hints}
-                    {hintButton}
-                  </>
-                )}
-                {detail && review && !review.alternative && (
-                  <div className="space-y-1">
-                    <p>{review.message}</p>
-                    {review.thinking && (
-                      <strong>
-                        {review.thinking} · {thinkingErrors[review.thinking]} · {reminders[review.thinking]}
-                      </strong>
-                    )}
-                  </div>
-                )}
-                {detail && (
-                  <div
-                    className="flex flex-wrap gap-2 [&_button[aria-pressed=true]]:border-amber-800 [&_button[aria-pressed=true]]:bg-amber-50"
-                    role="group"
-                    aria-label="Compare moves"
-                  >
-                    {openingMove && openingMove.lan !== best?.lan && openingMove.lan !== playedUci && (
-                      <LibraryButton
-                        aria-pressed={!shown && !!attempt}
-                        onClick={() => explore([openingMove])}
-                      >
-                        My move {openingMove.san}
-                      </LibraryButton>
-                    )}
-                    {originalPlayed && originalPlayed.lan !== best?.lan && (
-                      <LibraryButton
-                        aria-pressed={!shown && current?.lan === playedUci}
-                        onClick={() => explore([originalPlayed])}
-                      >
-                        Played {originalPlayed.san}
-                      </LibraryButton>
-                    )}
-                    {best && (
-                      <LibraryButton
-                        aria-pressed={!shown && current?.lan === best.lan}
-                        onClick={() => explore([best])}
-                      >
-                        {review?.alternative ? 'Saved' : 'Best'} {best.san}
-                      </LibraryButton>
-                    )}
-                  </div>
-                )}
-                {!comparing && !shown && showMe}
-                {detail && (
-                  <details>
-                    <summary className="cursor-pointer font-bold">Mistake details</summary>
-                    <div className="mt-3">
-                      <SolutionDetails detail={detail} />
-                      {manage}
+            {(incorrect || detail) && (
+              <details className="border-t border-stone-200 p-4">
+                <summary className="cursor-pointer text-sm font-semibold">
+                  Review
+                </summary>
+                <div className="mt-4 min-w-0 space-y-4 break-words text-sm">
+                  {sessionInfo && <div className="font-semibold">{sessionInfo}</div>}
+                  {incorrect && (
+                    <>
+                      {view.move && <p>You tried {view.move.san}.</p>}
+                      {hints}
+                      {hintButton}
+                    </>
+                  )}
+                  {detail && review && !review.alternative && (
+                    <div className="space-y-1">
+                      <p>{review.message}</p>
+                      {review.thinking && (
+                        <strong>
+                          {review.thinking} · {thinkingErrors[review.thinking]} · {reminders[review.thinking]}
+                        </strong>
+                      )}
                     </div>
-                  </details>
-                )}
-                {(!view.outcome || view.number < view.total) && (
-                  <div className="flex flex-wrap gap-2">
-                    {pause}
-                    {!view.single && (
-                      <LibraryButton onClick={() => act('end')} disabled={busy}>
-                        End session
-                      </LibraryButton>
-                    )}
-                  </div>
-                )}
-              </div>
-            </details>
+                  )}
+                  {detail && (
+                    <div
+                      className="flex flex-wrap gap-2 [&_button[aria-pressed=true]]:border-amber-800 [&_button[aria-pressed=true]]:bg-amber-50"
+                      role="group"
+                      aria-label="Compare moves"
+                    >
+                      {openingMove && openingMove.lan !== best?.lan && openingMove.lan !== playedUci && (
+                        <LibraryButton
+                          aria-pressed={!shown && !!attempt}
+                          onClick={() => explore([openingMove])}
+                        >
+                          My move {openingMove.san}
+                        </LibraryButton>
+                      )}
+                      {originalPlayed && originalPlayed.lan !== best?.lan && (
+                        <LibraryButton
+                          aria-pressed={!shown && current?.lan === playedUci}
+                          onClick={() => explore([originalPlayed])}
+                        >
+                          Played {originalPlayed.san}
+                        </LibraryButton>
+                      )}
+                      {best && (
+                        <LibraryButton
+                          aria-pressed={!shown && current?.lan === best.lan}
+                          onClick={() => explore([best])}
+                        >
+                          {review?.alternative ? 'Saved' : 'Best'} {best.san}
+                        </LibraryButton>
+                      )}
+                    </div>
+                  )}
+                  {!comparing && !shown && showMe}
+                  {detail && (
+                    <details>
+                      <summary className="cursor-pointer font-bold">Mistake details</summary>
+                      <div className="mt-3">
+                        <SolutionDetails detail={detail} />
+                        {manage}
+                      </div>
+                    </details>
+                  )}
+                </div>
+              </details>
+            )}
           </div>
         </section>
       )}
     />
-  )
-}
-
-export function SessionSummary({
-  summary,
-  close,
-  label = 'Back to library',
-}: {
-  summary: PracticeSummary
-  close: () => void
-  label?: string
-}) {
-  return (
-    <section className={`${panel} space-y-3`}>
-      <h2 className="text-xl font-bold">Practice summary</h2>
-      <p>
-        {summary.solved} of {summary.total} solved · {summary.firstTry} first-try successes · {summary.hints}{' '}
-        {summary.hints === 1 ? 'hint' : 'hints'} used · {summary.reveals}{' '}
-        {summary.reveals === 1 ? 'solution' : 'solutions'} revealed
-      </p>
-      <LibraryButton primary onClick={close}>
-        {label}
-      </LibraryButton>
-    </section>
   )
 }

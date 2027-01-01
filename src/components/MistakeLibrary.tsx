@@ -8,6 +8,7 @@ import {
   type ImportReport,
   type LibraryRequest,
   type PracticeResult,
+  type PracticeView,
 } from '../lib/mistakeClient'
 import {
   emptyFilters,
@@ -22,12 +23,10 @@ import {
 import { caption, field, LabelSelect, LibraryButton, LibraryFilters, panel } from './MistakeControls'
 import MistakeImport from './MistakeImport'
 import { DailyPractice, LibrarySettings, TimedPractice, type Today } from './DailyPractice'
-import { MistakeAnalysis, SessionSummary, SolutionDetails, SourceGame } from './MistakePractice'
+import { MistakeAnalysis, SolutionDetails, SourceGame } from './MistakePractice'
 
 type Player = { handle: string; slug: string }
 type List = { entries: Entry[]; total: number; page: number; activePractice: boolean }
-
-const seconds = (ms: number | null) => (ms === null ? 'Time unknown' : (ms / 1000).toFixed(1) + ' s')
 
 function MistakeDetail({
   detail,
@@ -237,7 +236,7 @@ function ImportResult({ report, request, refresh }: {
 }
 
 type LibraryScreen =
-  | { practice: PracticeResult; reviewing?: never }
+  | { practice: PracticeView; reviewing?: never }
   | { reviewing: { detail: Detail; index: number; list: ReviewList }; practice?: never }
 
 // Only a navigation key goes into browser history. Keep private positions and
@@ -278,7 +277,7 @@ function useLibraryNavigation() {
   }
   const close = (forwardScreen = screen) => {
     if (!screen || !entry.current || history.state?.libraryPanel !== entry.current.key) return
-    // Forward must not reopen a finished single position or a deleted mistake.
+    // Forward must not reopen a finished practice set or a deleted mistake.
     entry.current.screen = forwardScreen
     history.back()
   }
@@ -385,15 +384,15 @@ function SignedInLibrary({ request, handle }: { request: LibraryRequest; handle:
     refreshLibrary()
   }
 
-  const options = (input: Record<string, unknown>) => {
-    if (input.action === 'practice') void run<PracticeResult>(input, (practice) => show({ practice }))
-    else void run(input, changed)
-  }
+  const options = (input: Record<string, unknown>) => void run(input, changed)
   const start = (mode: string, limit: number | null, positionId?: string) => {
     const active = positionId ? undefined : today?.active
     void run<PracticeResult>(
       { action: 'start', mode, filters, limit, positionId, replace: active?.id, replaceRevision: active?.revision },
-      (practice) => show({ practice }),
+      (practice) => {
+        if ('summary' in practice) setError('No matching positions are available to practice.')
+        else show({ practice })
+      },
     )
   }
   const due = today ? today.fresh + today.overdue + today.today : 0
@@ -462,32 +461,19 @@ function SignedInLibrary({ request, handle }: { request: LibraryRequest; handle:
           changed={changed}
         />
       )}
-      {practice &&
-        ('summary' in practice ? (
-          <>
-            <SessionSummary summary={practice.summary} close={close} />
-            {practice.breakdown && (
-              <p>
-                {practice.summary.firstTry} unaided · {practice.breakdown.assisted} first try with hints ·{' '}
-                {practice.breakdown.retries} solved after a miss · {practice.summary.reveals} revealed ·{' '}
-                {practice.breakdown.unfinished} unfinished · {practice.breakdown.wrong} wrong tries ·{' '}
-                {seconds(practice.breakdown.elapsed)} active
-              </p>
-            )}
-          </>
-        ) : (
-          <TimedPractice
-            day={today?.day ?? ''}
-            key={practice.session + practice.number}
-            view={practice}
-            request={request}
-            apply={(result) => {
-              if (practice.single && 'summary' in result) closeScreen({ practice: result })
-              else show({ practice: result })
-            }}
-            close={close}
-          />
-        ))}
+      {practice && (
+        <TimedPractice
+          day={today?.day ?? ''}
+          key={practice.session + practice.number}
+          view={practice}
+          request={request}
+          apply={(result) => {
+            if ('summary' in result) closeScreen(null)
+            else show({ practice: result })
+          }}
+          close={close}
+        />
+      )}
       {refreshing && tab === 'practice' && (
         <>
           <section className={panel + ' space-y-4'}>

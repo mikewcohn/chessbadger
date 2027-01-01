@@ -358,8 +358,8 @@ from an old summary.
 - Open a position to retire or reactivate it. Retiring keeps saved attempts.
   Permanent deletion removes that position's history and ends a session
   containing it. Active time saves on actions and about every 15 seconds.
-  It pauses on hidden tabs, manual pause, inactivity for five minutes and
-  the solution. A sudden disconnect can lose the last unsaved seconds.
+  Timing stops while the tab is hidden, after five minutes of inactivity,
+  or once the position is answered. A sudden disconnect can lose the last unsaved seconds.
 - Rule 1 adds calendar days in the player's zone. If the first grade is a wrong
   legal move or a reveal, it resets the streak and sets tomorrow, even after a successful retry.
   A correct first move after two hints adds 2 days, after one adds 4. Both

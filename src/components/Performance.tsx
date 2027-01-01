@@ -10,6 +10,7 @@ import {
   errorMessage,
   type LibraryRequest,
   type PracticeResult,
+  type PracticeView,
 } from '../lib/mistakeClient'
 import {
   defaults,
@@ -23,7 +24,6 @@ import {
 } from '../lib/performance'
 import { profile, policy, coverage } from '../lib/gameAnalysis'
 import { TimedPractice } from './DailyPractice'
-import { SessionSummary } from './MistakePractice'
 import GameAnalysis from './GameAnalysis'
 import PgnViewer from './PgnViewer'
 import { Panel, Trend, Value, type Open } from './PerformanceCharts'
@@ -288,7 +288,7 @@ function Dashboard({
   const [source, view] = useState<Source>()
   const [gameReview, setReview] = useState<ReviewData>()
   const [expanded, expand] = useState<Shortcuts['expanded']>()
-  const [practice, play] = useState<PracticeResult>()
+  const [practice, play] = useState<PracticeView>()
   const [limit, size] = useState('')
   const [includeRetired, retired] = useState(false)
   const [checked, choose] = useState<string[]>([])
@@ -429,6 +429,11 @@ function Dashboard({
   const value = (c: Cell, name: string) => <Value c={c} open={open} name={name} />
   const today = data?.today
   const active = today?.active
+  const openPractice = (result: PracticeResult) => {
+    if ('summary' in result) return fail('No matching positions are available to practice.')
+    present()
+    play(result)
+  }
   const start = (kind: string, groupKey?: number) => {
     const replace = { replace: active?.id, replaceRevision: active?.revision }
     const input =
@@ -442,13 +447,7 @@ function Dashboard({
             includeRetired: !groupKey && includeRetired,
             shortcut: groupKey !== undefined || !!active,
           }
-    run(
-      () => request<PracticeResult>(input),
-      (r) => {
-        present()
-        play(r)
-      },
-    )
+    run(() => request<PracticeResult>(input), openPractice)
   }
   const actions: Shortcuts = {
     expanded,
@@ -471,10 +470,7 @@ function Dashboard({
             filters: emptyFilters,
             limit: 1,
           }),
-        (result) => {
-          present()
-          play(result)
-        },
+        openPractice,
       ),
     review: (id) =>
       run(
@@ -666,7 +662,7 @@ function Dashboard({
                   — means unavailable. Changes use percentage points for percentages and omit relative change
                   for a zero baseline. Select a value for the contributing records.{' '}
                   {training
-                    ? 'Encounters use completion or last activity in your saved time zone. Scored means solved, revealed or ended with a wrong attempt. A session counts once if active in the period. Active time excludes missing readings. Median uses timed scored encounters. Session summaries also include unfinished slots.'
+                    ? 'Encounters use completion or last activity in your saved time zone. Scored means solved, revealed or ended with a wrong attempt. A session counts once if active in the period. Active time excludes missing readings. Median uses timed scored encounters.'
                     : 'Engine rates divide by comparable completed games or all scored player moves, including forced moves. Errors are Mistakes plus Blunders. Clean here means no blunders for blunder-free percentage. Rating is the latest dated PGN observation in a single site and speed pool. Choose one pool if mixed. Games reviewed requires full manual coverage. ' +
                       profile.id +
                       ' · policy ' +
@@ -765,19 +761,15 @@ function Dashboard({
             busy={busy}
           />
         ) : practice ? (
-          'summary' in practice ? (
-            <SessionSummary summary={practice.summary} close={close} label="Back to report" />
-          ) : (
-            <TimedPractice
-              day={today.day}
-              key={practice.session + practice.number}
-              view={practice}
-              request={request}
-              singleLabel="Back to report"
-              apply={(result) => (practice.single && 'summary' in result ? close() : play(result))}
-              close={close}
-            />
-          )
+          <TimedPractice
+            day={today.day}
+            key={practice.session + practice.number}
+            view={practice}
+            request={request}
+            singleLabel="Back to report"
+            apply={(result) => ('summary' in result ? close() : play(result))}
+            close={close}
+          />
         ) : (
           <>
             <div className="row spread">
