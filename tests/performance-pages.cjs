@@ -173,7 +173,7 @@ const base = 'http://127.0.0.1:8793',
         await p.locator('.stubborn input[name=max]').fill('50')
         await btn('Apply thresholds').tap()
         await ready()
-        await p.locator('.retention select').selectOption('Mode')
+        await p.locator('.retention select').selectOption('Previous outcome')
         await ready()
         await p.locator('.retention select').selectOption('All')
         await ready()

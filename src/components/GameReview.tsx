@@ -85,7 +85,7 @@ function Rehearsal({
   }
   return (
     <>
-      <p className="text-center text-sm">Game review · This practice won’t change your schedule.</p>
+      <p className="text-center text-sm">Game review · This attempt is unscored.</p>
       <MistakePractice
         view={view}
         busy={busy}

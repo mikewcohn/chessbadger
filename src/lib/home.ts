@@ -1,6 +1,6 @@
 import type { homeCounts } from '../../functions/api/home'
 import { accountChangeKey } from './mistakeClient'
-import { gameCount, libraryCount, positionCount } from './mistakeLibrary'
+import { gameCount, positionCount } from './mistakeLibrary'
 
 type HomeData = { handle: string; counts: NonNullable<Awaited<ReturnType<typeof homeCounts>>> }
 const percent = (n: number, total: number) => Math.round(n * 100 / total) + '%'
@@ -31,18 +31,12 @@ export function personalizeHome() {
       stat('puzzle-stat', c.solved.toLocaleString('en-US'), c.solved === 1 ? 'puzzle solved' : 'puzzles solved',
         percent(c.correct, c.attempted) + ' correct across all attempts')
     }
-    if (c.positions) {
-      const detail = libraryCount(c.games, c.positions)
-      if (c.due) {
-        stat('library-stat', String(c.due), c.due === 1 ? 'position due now' : 'positions due now', detail)
-        byId('library-action').closest('a')?.setAttribute('href', '/mistake-library/#practice')
-        byId('library-action').textContent = 'Practice mistakes'
-      } else {
-        stat('library-stat', '✓', 'All caught up', detail)
-        byId('library-action').textContent = 'Review library'
-      }
+    if (c.mistakes || c.games || c.positions) {
+      stat('library-stat', c.mistakes.toLocaleString('en-US'), c.mistakes === 1 ? 'mistake' : 'mistakes',
+        c.mistakes ? 'From ' + gameCount(c.mistakeGames) : gameCount(c.games) + ' imported')
+      byId('library-action').textContent = 'Browse mistakes'
     } else {
-      byId('library-action').textContent = c.games ? 'Add positions' : 'Import a game'
+      byId('library-action').textContent = 'Import a game'
     }
     if (c.analyzed === 1) {
       stat('playing-stat', '1 game analyzed', c.clean ? '· No blunders' : '· Blunder detected')
@@ -54,8 +48,6 @@ export function personalizeHome() {
     }
     if (c.scored) {
       stat('training-stat', percent(c.unaided, c.scored), 'solved on the first try without hints')
-    } else if (c.mastered) {
-      stat('training-stat', String(c.mastered), c.mastered === 1 ? 'position mastered' : 'positions mastered')
     } else {
       byId('training-stat').textContent = c.positions ? positionCount(c.positions) + ' in your library' :
         'Practice a position to start tracking accuracy.'

@@ -334,7 +334,15 @@ Estimates are opt-in. Rushed errors use all qualifying rushed decisions
 as their denominator and do not imply causation. Timing never gates engine
 rates. Recompute stored totals when changing thresholds.
 
-### Daily practice and recovery
+### On-demand practice and recovery
+
+**Browse mistakes** opens the searchable Mistake Library. Use **Practice**
+to play one position or a filtered set whenever you like. The homepage
+counts logged mistakes and their distinct games, excluding practice-only entries.
+
+Daily review prompts, due dates and mastery indicators are hidden with
+`showDailyReviews` in `src/lib/reviewSchedule.ts`. Practice history and the
+underlying schedule continue to update and remain in backups.
 
 Migration 0095 follows 0093 (private library) and 0094 (game analysis).
 It adds fields and tables without rewriting games, grades or original PGNs.
@@ -342,11 +350,8 @@ Existing mistakes start new. Older unfinished sessions can resume within
 their original eight hours in practice-only mode. No past attempt or time
 is reconstructed from an old summary.
 
-- Set your time zone once. **Start Today's Practice** chooses overdue positions,
-  then positions due today, then new ones. It shuffles within equal priorities
-  and again for presentation. A manual future date defers even a new position.
-- Today’s Practice, custom practice, individual positions and dashboard
-  practice share a schedule. Only the first grade for each active position
+- Custom practice, individual positions and dashboard practice share a
+  schedule. Only the first grade for each active position
   on a local calendar day updates its review date and streak. Repeated
   sessions still appear in history. Retired positions stay retired.
   Once Review game shows the answer, practicing that position anywhere
@@ -355,7 +360,7 @@ is reconstructed from an old summary.
 - Filter by game date and last practice separately. Select multiple values
   within a field for alternatives. Different fields narrow the matches.
   Relative months use your saved zone. Previously saved sets remain in backups.
-- Open a position for its review date, retirement, streak and history.
+- Open a position for its history and retirement controls.
   Expand an encounter for its attempts and hints. Retire to keep history.
   Permanent deletion removes that position's history and ends a session
   containing it. Active time saves on actions and about every 15 seconds.
@@ -614,7 +619,7 @@ database when repeating to avoid the local claim rate limit.
    build variables. Take a recoverable database snapshot and record the last
    good Pages deployment. Run `npx wrangler d1 migrations apply DB --remote`
    and merge the reviewed revision into `main` for the Git-connected build.
-   Smoke-test sign-in, import, daily practice, recovery and public puzzles.
+   Smoke-test sign-in, import, on-demand practice, recovery and public puzzles.
 3. For rollback restore the previous Pages deployment. Keep the additive
    database schema and private data. During rollback pause backup restores and retain a 3.2 archive because 3.1 cannot read the new collections. Reconcile intervening writes before
    considering recovery from a database snapshot.

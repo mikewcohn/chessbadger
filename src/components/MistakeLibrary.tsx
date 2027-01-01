@@ -1,3 +1,4 @@
+import { showDailyReviews } from '../lib/reviewSchedule'
 import { shortDate } from '../lib/reportDates'
 import MistakeLog, { type ReviewList } from './MistakeLog'
 import { CoachFlag, Coaching } from './Coaching'
@@ -22,7 +23,7 @@ import {
 import { caption, field, LabelSelect, LibraryButton, LibraryFilters, panel } from './MistakeControls'
 import MistakeImport from './MistakeImport'
 import PracticeHistory, { seconds } from './PracticeHistory'
-import { DailyPractice, TimedPractice, type Today } from './DailyPractice'
+import { DailyPractice, LibrarySettings, TimedPractice, type Today } from './DailyPractice'
 import { MistakeAnalysis, SessionSummary, SolutionDetails, SourceGame } from './MistakePractice'
 
 type Player = { handle: string; slug: string }
@@ -141,8 +142,7 @@ function MistakeDetail({
       {confirmDelete && (
         <div className="flex flex-wrap items-center gap-2 rounded-lg bg-rose-50 p-3">
           <p className="text-sm font-bold">
-            Retire to keep history. Permanently deleting removes this mistake, its notes, schedule, encounters and
-            attempts. Its game stays. Any session containing it will end.
+            Retire to keep history. Permanently deleting removes this mistake, its notes and practice history. Its game stays. Any session containing it will end.
           </p>
           <LibraryButton onClick={() => void mutate('delete')} disabled={busy || working}>
             Confirm delete
@@ -423,23 +423,14 @@ function SignedInLibrary({ request, handle }: { request: LibraryRequest; handle:
           <LibraryButton primary={tab === 'library'} aria-pressed={tab === 'library'} onClick={() => setTab('library')}>View Library</LibraryButton>
           <LibraryButton onClick={() => { setReport(null); setImporting(true) }} disabled={busy}>Import PGN</LibraryButton>
           <LibraryButton primary={tab === 'practice'} aria-pressed={tab === 'practice'} onClick={() => setTab('practice')}>
-            Practice{today ? ' · ' + due + ' due' : ''}
+            Practice{showDailyReviews && today ? ' · ' + due + ' due' : ''}
           </LibraryButton>
         </nav>
       )}
       {report && browsing && <ImportResult report={report} request={request} refresh={refreshLibrary} />}
       <MistakeLog version={revision} active={browsing && tab === 'library'} request={request} open={open} busy={busy} />
       {browsing && tab === 'practice' && today && (
-        <DailyPractice
-          onRecovery={setRecovering}
-          key={today.zone}
-          data={today}
-          request={request}
-          handle={handle}
-          run={options}
-          start={start}
-          busy={busy}
-        />
+        <DailyPractice data={today} run={options} start={start} busy={busy} />
       )}
 
       {importing && (
@@ -497,7 +488,7 @@ function SignedInLibrary({ request, handle }: { request: LibraryRequest; handle:
       {refreshing && tab === 'practice' && (
         <>
           <section className={panel + ' space-y-4'}>
-            <h2 className="text-xl font-bold" id="custom-practice">Custom Practice</h2>
+            <h2 className="text-xl font-bold" id="custom-practice">{showDailyReviews ? 'Custom Practice' : 'Practice mistakes'}</h2>
             <p className="text-sm text-stone-600">Select a game to review it or practice a position from the list.</p>
             <details open={filtersOpen} onToggle={(event) => setFiltersOpen(event.currentTarget.open)}>
               <summary className="mb-3 cursor-pointer font-bold">Practice filters</summary>
@@ -592,6 +583,17 @@ function SignedInLibrary({ request, handle }: { request: LibraryRequest; handle:
             )}
           </section>
         </>
+      )}
+      {browsing && tab === 'practice' && today && (
+        <LibrarySettings
+          onRecovery={setRecovering}
+          key={today.zone}
+          data={today}
+          request={request}
+          handle={handle}
+          run={options}
+          busy={busy}
+        />
       )}
     </div>
   )

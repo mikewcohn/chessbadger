@@ -1,3 +1,4 @@
+import { showDailyReviews } from '../lib/reviewSchedule'
 import { localDateTime } from '../lib/reportDates'
 import { libraryCount } from '../lib/mistakeLibrary'
 import { useState, useEffect } from 'react'
@@ -216,7 +217,7 @@ export default function LibraryRecovery({
                 />{' '}
                 Prefer file notes, labels, retirement, sets, preferences and unfinished session
               </label>
-              <label className="block">
+              {showDailyReviews && <label className="block">
                 <input
                   type="checkbox"
                   checked={schedule}
@@ -226,7 +227,7 @@ export default function LibraryRecovery({
                   }}
                 />{' '}
                 Prefer file review dates and streaks
-              </label>
+              </label>}
             </>
           )}
           <Button disabled={!file} onClick={validate}>

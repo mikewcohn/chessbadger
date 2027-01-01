@@ -8,6 +8,8 @@ type Counts = {
   solved: number
   attempted: number
   correct: number
+  mistakes: number
+  mistakeGames: number
   positions: number
   due: number
   mastered: number
@@ -29,6 +31,8 @@ export async function homeCounts(db: PracticeEnv['DB'], owner: string, now = Dat
       FROM practice_attempts WHERE player_id=?1
     ), positions AS (
       SELECT count(*) positions,
+        count(*) FILTER (WHERE identified_by<>'practice') mistakes,
+        count(DISTINCT game_id) FILTER (WHERE identified_by<>'practice') mistakeGames,
         count(*) FILTER (WHERE retired=0 AND (due IS NULL OR due<=?2)) due,
         count(*) FILTER (WHERE retired=0 AND rule>0 AND streak>=4) mastered
       FROM player_mistakes WHERE player_id=?1

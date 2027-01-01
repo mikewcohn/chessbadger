@@ -1,3 +1,4 @@
+import { showDailyReviews } from '../lib/reviewSchedule'
 import { checkAttempt } from '../lib/practiceEngine'
 import { reviewDate, shortDate } from '../lib/reportDates'
 import { useEffect, useRef, useState } from 'react'
@@ -23,35 +24,34 @@ export type Today = {
   sets: { id: string; name: string; settings: string }[]
   backup: { generated: number; bytes: number; generation: number }
 }
+type PracticeToolsProps = {
+  data: Today
+  run: (input: Record<string, unknown>) => void
+  busy: boolean
+}
+
 export function DailyPractice({
-  onRecovery,
   data: d,
-  request,
-  handle,
   run,
   start,
   busy,
-}: {
-  onRecovery: (open: boolean) => void
-  data: Today
-  request: LibraryRequest
-  handle: string
-  run: (input: Record<string, unknown>) => void
+}: PracticeToolsProps & {
   start: (mode: string, limit: number | null) => void
-  busy: boolean
 }) {
   const count = d.fresh + d.overdue + d.today
   const [custom, setCustom] = useState(![0, 5, 10, 20].includes(d.daily))
   const [limit, setLimit] = useState(String(d.daily))
-  const [zone, setZone] = useState(d.zone)
+  if (!showDailyReviews && !d.active) return null
   return (
     <section className={panel + ' space-y-3'}>
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-xl font-bold">Today's Practice · {count} available</h2>
-        <span className="text-sm">
-          {shortDate(d.day, d.day)} · {d.zone}
-        </span>
-      </div>
+      {showDailyReviews && (
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="text-xl font-bold">Today's Practice · {count} available</h2>
+          <span className="text-sm">
+            {shortDate(d.day, d.day)} · {d.zone}
+          </span>
+        </div>
+      )}
       {d.active && (
         <div className="flex flex-wrap items-center gap-3 rounded-lg bg-amber-50 p-3">
           <Button primary disabled={busy} onClick={() => run({ action: 'practice', step: 'resume' })}>
@@ -60,59 +60,82 @@ export function DailyPractice({
           Position {d.active.number} of {d.active.total}
         </div>
       )}
-      <p>
-        {d.overdue} overdue · {d.today} due today · {d.fresh} new
-      </p>
-      {!count && (
-        <p>
-          Nothing due. {d.upcoming ? 'Next review ' + reviewDate(d.upcoming, d.day) + '. ' : ''}
-          Try Custom Practice or import a game.
-        </p>
-      )}
-      <form
-        className="flex flex-wrap items-end gap-2"
-        onSubmit={(e) => {
-          e.preventDefault()
-          start('daily', Number(limit) || null)
-        }}
-      >
-        <label className={caption}>
-          Daily count
-          <select
-            className={field}
-            value={custom ? 'custom' : limit}
-            onChange={(e) => {
-              setCustom(e.target.value === 'custom')
-              setLimit(e.target.value === 'custom' ? '' : e.target.value)
+      {showDailyReviews && (
+        <>
+          <p>
+            {d.overdue} overdue · {d.today} due today · {d.fresh} new
+          </p>
+          {!count && (
+            <p>
+              Nothing due. {d.upcoming ? 'Next review ' + reviewDate(d.upcoming, d.day) + '. ' : ''}
+              Try Custom Practice or import a game.
+            </p>
+          )}
+          <form
+            className="flex flex-wrap items-end gap-2"
+            onSubmit={(e) => {
+              e.preventDefault()
+              start('daily', Number(limit) || null)
             }}
           >
-            {[5, 10, 20, 0].map((n) => (
-              <option key={n} value={n}>
-                {n || 'All'}
-              </option>
-            ))}
-            <option value="custom">Custom</option>
-          </select>
-        </label>
-        {custom && (
-          <input
-            className={field + ' max-w-28'}
-            type="number"
-            required
-            min={1}
-            max={1000000}
-            aria-label="Custom daily count"
-            value={limit}
-            onChange={(e) => setLimit(e.target.value)}
-          />
-        )}
-        <Button primary type="submit" disabled={!count || busy}>
-          Start Today's Practice
-        </Button>
-        <Button onClick={() => document.getElementById('custom-practice')?.scrollIntoView()}>
-          Custom Practice
-        </Button>
-      </form>
+            <label className={caption}>
+              Daily count
+              <select
+                className={field}
+                value={custom ? 'custom' : limit}
+                onChange={(e) => {
+                  setCustom(e.target.value === 'custom')
+                  setLimit(e.target.value === 'custom' ? '' : e.target.value)
+                }}
+              >
+                {[5, 10, 20, 0].map((n) => (
+                  <option key={n} value={n}>
+                    {n || 'All'}
+                  </option>
+                ))}
+                <option value="custom">Custom</option>
+              </select>
+            </label>
+            {custom && (
+              <input
+                className={field + ' max-w-28'}
+                type="number"
+                required
+                min={1}
+                max={1000000}
+                aria-label="Custom daily count"
+                value={limit}
+                onChange={(e) => setLimit(e.target.value)}
+              />
+            )}
+            <Button primary type="submit" disabled={!count || busy}>
+              Start Today's Practice
+            </Button>
+            <Button onClick={() => document.getElementById('custom-practice')?.scrollIntoView()}>
+              Custom Practice
+            </Button>
+          </form>
+        </>
+      )}
+    </section>
+  )
+}
+
+export function LibrarySettings({
+  data: d,
+  run,
+  busy,
+  onRecovery,
+  request,
+  handle,
+}: PracticeToolsProps & {
+  onRecovery: (open: boolean) => void
+  request: LibraryRequest
+  handle: string
+}) {
+  const [zone, setZone] = useState(d.zone)
+  return (
+    <section className={panel + ' space-y-3'}>
       <details>
         <summary className="cursor-pointer text-sm font-bold">Change time zone</summary>
         <div className="flex flex-wrap items-end gap-2 pt-2">
@@ -254,7 +277,9 @@ export function TimedPractice({
         <MistakePractice
           singleLabel={singleLabel}
           sessionInfo={
-            view.detail && view.mode === 'daily' && (
+            showDailyReviews &&
+            view.detail &&
+            view.mode === 'daily' && (
               <span>Next review {view.detail.due ? reviewDate(view.detail.due, day) : 'now'}</span>
             )
           }

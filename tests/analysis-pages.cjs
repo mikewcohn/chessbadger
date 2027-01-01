@@ -66,7 +66,7 @@ const { chromium } = require('playwright-core'),
     await checkWidth()
     await btn('Hide analysis').tap()
     await p.goto(base + '/mistake-library/')
-    await p.getByRole('button', {name: /^Practice ·/}).tap()
+    await p.getByRole('button', {name: /^Practice$/}).tap()
     await btn('Start practice').tap()
     await btn('Show answer').waitFor()
     assert.equal(await btn('View moves').count(), 0)

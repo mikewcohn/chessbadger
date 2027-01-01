@@ -1,3 +1,6 @@
+// Keep scheduling and saved history available while the UI focuses on on-demand practice.
+export const showDailyReviews = false
+
 export const intervals = { miss: 1, two: 2, one: 4, success: [7, 21, 60, 120] }
 export function localDay(zone: string, now = Date.now()) {
   return new Intl.DateTimeFormat('sv-SE', {

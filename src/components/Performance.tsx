@@ -1,3 +1,4 @@
+import { showDailyReviews } from '../lib/reviewSchedule'
 import GameReview, { type ReviewData } from './GameReview'
 import { Overview, type Shortcuts } from './PerformanceOverview'
 import { emptyFilters, gameCount, libraryCount } from '../lib/mistakeLibrary'
@@ -189,7 +190,7 @@ function Filters({
           <p>
             Choose any values within a field. Different fields narrow the selection.{' '}
             {training
-              ? 'Mode and hint filters apply to encounters. Today always shows your full queue.'
+              ? 'Hint filters apply to practice attempts.'
               : 'Phase and classification filters apply to move and position breakdowns. Whole-game rates and trends stay fixed.'}
           </p>
           <div className="choices">
@@ -576,41 +577,54 @@ function Dashboard({
         {!selected && !practice && notice}
         {detailed && d.insights.play && <Focus d={d} open={open} />}
         {training ? (
-          <section className="box row spread queue">
-            <div>
-              <h2>
-                Today · {value(d.queue[0], 'Available today')} {total === 1 ? 'position' : 'positions'}{' '}
-                available
-              </h2>
-              {detailed && (
-                <p>
-                  {value(d.queue[1], 'Overdue')} overdue · {value(d.queue[2], 'Due today')} due today ·{' '}
-                  {value(d.queue[3], 'New positions')} new · Next review{' '}
-                  {today.upcoming ? reviewDate(today.upcoming, today.day) : '—'}
-                </p>
-              )}
-            </div>
+          !showDailyReviews ? (
             <div className="row">
+              <a className="btn" href="/mistake-library/#practice">
+                Practice mistakes
+              </a>
               {active && (
                 <button className="btn" onClick={() => start('resume')}>
                   Resume {active.number}/{active.total}
                 </button>
               )}
-              {detailed && (
-                <input
-                  type="number"
-                  aria-label="Daily count"
-                  min={1}
-                  placeholder="All"
-                  value={daily}
-                  onChange={(e) => count(e.target.value)}
-                />
-              )}
-              <button className="btn solid" disabled={!total || busy} onClick={() => start('daily')}>
-                Start Today's Practice
-              </button>
             </div>
-          </section>
+          ) : (
+            <section className="box row spread queue">
+              <div>
+                <h2>
+                  Today · {value(d.queue[0], 'Available today')} {total === 1 ? 'position' : 'positions'}{' '}
+                  available
+                </h2>
+                {detailed && (
+                  <p>
+                    {value(d.queue[1], 'Overdue')} overdue · {value(d.queue[2], 'Due today')} due today ·{' '}
+                    {value(d.queue[3], 'New positions')} new · Next review{' '}
+                    {today.upcoming ? reviewDate(today.upcoming, today.day) : '—'}
+                  </p>
+                )}
+              </div>
+              <div className="row">
+                {active && (
+                  <button className="btn" onClick={() => start('resume')}>
+                    Resume {active.number}/{active.total}
+                  </button>
+                )}
+                {detailed && (
+                  <input
+                    type="number"
+                    aria-label="Daily count"
+                    min={1}
+                    placeholder="All"
+                    value={daily}
+                    onChange={(e) => count(e.target.value)}
+                  />
+                )}
+                <button className="btn solid" disabled={!total || busy} onClick={() => start('daily')}>
+                  Start Today's Practice
+                </button>
+              </div>
+            </section>
+          )
         ) : (
           detailed && (
             <section className="box row coverage">
@@ -908,12 +922,13 @@ function Dashboard({
                           className="btn"
                           onClick={() =>
                             run(
-                              () => request<Source>({
-                                ...api,
-                                op: 'game',
-                                id: f.game,
-                                answerPosition: f.move ? f.position : undefined,
-                              }),
+                              () =>
+                                request<Source>({
+                                  ...api,
+                                  op: 'game',
+                                  id: f.game,
+                                  answerPosition: f.move ? f.position : undefined,
+                                }),
                               (g) => {
                                 view({ ...g, ply: f.ply, move: f.move, info: f.info })
                                 present()

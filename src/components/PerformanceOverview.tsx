@@ -1,3 +1,4 @@
+import { showDailyReviews } from '../lib/reviewSchedule'
 import { useEffect, useState, type ReactNode } from 'react'
 import { loadResumeCatalog, summarizePractice, type ResumeProgress } from '../lib/continuePracticing'
 import { fmt, type Evidence, type Report } from '../lib/performance'
@@ -118,18 +119,20 @@ export function Overview({
             ]}
           />
         </section>
-        <section className="box overview">
-          <h2>Practicing My Mistakes</h2>
-          <Metrics
-            items={[
-              ['Positions practiced', card('Positions practiced')],
-              ['First-try accuracy', card('Unaided first try')],
-              ['Retention', <Value c={t.later.accuracy} name="Retention" open={open} />],
-            ]}
-          />
-          <p>Retention counts unaided first tries on positions you revisit on a later day.</p>
-          {showTrend && <Trend data={d} training open={open} update={update} compact />}
-        </section>
+        {showDailyReviews && (
+          <section className="box overview">
+            <h2>Practicing My Mistakes</h2>
+            <Metrics
+              items={[
+                ['Positions practiced', card('Positions practiced')],
+                ['First-try accuracy', card('Unaided first try')],
+                ['Retention', <Value c={t.later.accuracy} name="Retention" open={open} />],
+              ]}
+            />
+            <p>Retention counts unaided first tries on positions you revisit on a later day.</p>
+            {showTrend && <Trend data={d} training open={open} update={update} compact />}
+          </section>
+        )}
         <section className="box overview puzzleSummary">
           <div className="row spread">
             <h2>Puzzles</h2>
@@ -148,21 +151,23 @@ export function Overview({
               : 'No new puzzles attempted in this period.'}
           </p>
         </section>
-        <section className="box overview">
-          <h2>Positions Needing Work</h2>
-          {t.stubborn.length ? (
-            t.stubborn.slice(0, 3).map((p) => (
-              <button className="overviewItem" key={p.id} onClick={() => open(p.game.key!, p.name)}>
-                <span>{p.name}</span>
-                <strong>
-                  {p.good}/{p.n} unaided →
-                </strong>
-              </button>
-            ))
-          ) : (
-            <p>No positions below 50% unaided after five or more attempts.</p>
-          )}
-        </section>
+        {showDailyReviews && (
+          <section className="box overview">
+            <h2>Positions Needing Work</h2>
+            {t.stubborn.length ? (
+              t.stubborn.slice(0, 3).map((p) => (
+                <button className="overviewItem" key={p.id} onClick={() => open(p.game.key!, p.name)}>
+                  <span>{p.name}</span>
+                  <strong>
+                    {p.good}/{p.n} unaided →
+                  </strong>
+                </button>
+              ))
+            ) : (
+              <p>No positions below 50% unaided after five or more attempts.</p>
+            )}
+          </section>
+        )}
       </>
     )
   return d.insights.play ? (

@@ -1240,7 +1240,7 @@ test('home stats are private, account-specific and follow the review day and das
   const counts = await homeCounts(env.DB, 'one', Date.parse('2026-12-31T01:00Z'))
   assert.deepEqual({ ...counts }, {
     solved: 1, attempted: 3, correct: 2, games: 2, analyzed: 0, clean: 0,
-    positions: 2, due: 1, mastered: 1, scored: 2, unaided: 1,
+    positions: 2, mistakes: 2, mistakeGames: 2, due: 1, mastered: 1, scored: 2, unaided: 1,
   })
   sqlite.exec('UPDATE player_mistakes SET retired=1 WHERE ply=5')
   assert.equal((await homeCounts(env.DB, 'one', Date.parse('2026-12-31T01:00Z'))).due, 0)
@@ -1253,6 +1253,9 @@ test('home stats are private, account-specific and follow the review day and das
   assert.equal(handle, 'one')
   assert.equal(updated.analyzed, 2)
   assert.equal(updated.clean, (await analysis(call, 'status')).body.summary.clean)
+  sqlite.exec("UPDATE player_mistakes SET identified_by='practice' WHERE ply=4")
+  const logged = await homeCounts(env.DB, 'one')
+  assert.deepEqual([logged.mistakes, logged.mistakeGames, logged.positions], [1, 1, 2])
   const other = await (await get('two')).json()
   assert.ok(Object.values(other.counts).every((n) => n === 0))
 })

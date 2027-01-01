@@ -6,7 +6,7 @@ import type { PracticeEnv } from './practice.ts'
 import { LibraryError } from './mistakeImport.ts'
 import { getEntry, practiceTools, startPractice, preferences } from './mistakeLibrary.ts'
 import { emptyFilters } from '../../src/lib/mistakeLibrary.ts'
-import { modes, mastery, localDay, type Mode } from '../../src/lib/reviewSchedule.ts'
+import { showDailyReviews, modes, mastery, localDay, type Mode } from '../../src/lib/reviewSchedule.ts'
 import { phase, policy, profile } from '../../src/lib/gameAnalysis.ts'
 import { rushLimits, type Timing } from '../../src/lib/gameClock.ts'
 import { defaults, validSettings, outcomes, outcome, fmt, type Settings } from '../../src/lib/performance.ts'
@@ -204,6 +204,12 @@ export async function performanceAction(db: DB, owner: string, i: Row) {
     ? defaults(false)
     : (i.settings ?? JSON.parse(views.find((v) => !v.name)?.settings ?? 'null') ?? defaults(training))
   check(validSettings(s, training))
+  if (training && !showDailyReviews) {
+    // Ignore hidden criteria without rewriting the player's saved views.
+    delete s.filters.level
+    delete s.filters.mode
+    if (s.breakdown === 'Prior mastery' || s.breakdown === 'Mode') s.breakdown = 'All'
+  }
   // Keep saved dashboard filters working with the earlier practice labels.
   if (training && s.filters.mode) {
     s.filters.mode = s.filters.mode.map((label) =>
@@ -378,6 +384,23 @@ export async function performanceAction(db: DB, owner: string, i: Row) {
         .first<{ coverage: string }>()
     )?.coverage ?? 'unknown'
   check((await revision(db, owner)) === version, 'Your library changed. Refresh to see the latest results.')
+  if (training && !showDailyReviews && i.op === 'report') {
+    // Keep evidence keys stable by trimming the presentation after report calculation.
+    delete result.options.level
+    delete result.options.mode
+    result.sections = result.sections.filter(section => !['Mastery today', 'Mastery history'].includes(section.title))
+    for (const section of result.sections) {
+      if (section.columns.includes('Mastered now')) {
+        section.note = 'Labels captured at practice time.'
+        section.columns.pop()
+        for (const row of section.rows) row.cells.pop()
+      }
+      if (section.style === 'weekly') {
+        section.columns = section.columns.slice(0, 1)
+        for (const row of section.rows) row.cells = row.cells.slice(0, 1)
+      }
+    }
+  }
   if (i.op === 'report')
     return { ...result, trainingSummary, settings: s, today, defaultCoverage, zone, views: views.filter((v) => v.name), version }
   const candidates = new Set<string>()
@@ -435,10 +458,10 @@ export async function performanceAction(db: DB, owner: string, i: Row) {
         f.type,
         f.thinking,
         f.status,
-        f.level,
-        f.mode,
+        showDailyReviews && f.level,
+        showDailyReviews && f.mode,
         f.previous && 'Previous · ' + f.previous,
-        f.beforeLevel && 'Prior mastery · ' + f.beforeLevel,
+        showDailyReviews && f.beforeLevel && 'Prior mastery · ' + f.beforeLevel,
         f.gap && 'Gap · ' + f.gap,
         f.session && 'Source · ' + (shortDate(f.g.date, day) || 'Undated'),
         f.result !== undefined

@@ -1,4 +1,4 @@
-import { statuses, masteryLevels } from '../lib/reviewSchedule'
+import { statuses, masteryLevels, showDailyReviews } from '../lib/reviewSchedule'
 import { type ButtonHTMLAttributes } from 'react'
 import { colors, mistakeTypes, monthRange, thinkingErrors, type Filters } from '../lib/mistakeLibrary'
 
@@ -207,18 +207,25 @@ export function LibraryFilters({
         </label>
       </div>
       <div className="grid items-start gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <FilterChoices
-          title="Review status"
-          selected={filters.status ?? []}
-          options={Object.fromEntries(statuses.map((x) => [x, x]))}
-          onChange={(status) => update({ status })}
-        />
-        <FilterChoices
-          title="Mastery"
-          selected={filters.levels ?? []}
-          options={Object.fromEntries(masteryLevels.map((x) => [x, x]))}
-          onChange={(levels) => update({ levels })}
-        />
+        {showDailyReviews ? (<>
+          <FilterChoices
+            title="Review status"
+            selected={filters.status ?? []}
+            options={Object.fromEntries(statuses.map((x) => [x, x]))}
+            onChange={(status) => update({ status })}
+          />
+          <FilterChoices
+            title="Mastery"
+            selected={filters.levels ?? []}
+            options={Object.fromEntries(masteryLevels.map((x) => [x, x]))}
+            onChange={(levels) => update({ levels })}
+          />
+        </>) : (
+          <label className={caption}>
+            <input type="checkbox" checked={filters.status?.includes('Retired') ?? false}
+              onChange={e => update({ status: e.target.checked ? ['Retired'] : [] })} /> Retired positions only
+          </label>
+        )}
         <label className={caption}>
           Missed or revealed
           <select

@@ -58,9 +58,12 @@ const { chromium } = require('playwright-core'),
       else {
         await p.goto('/')
         await p.goto('/mistake-library/')
-        await p.getByRole('button', { name: /^Practice ·/ }).click()
+        await p.getByRole('button', { name: /^Practice$/ }).click()
       }
-      if (training) await btn("Start Today's Practice").click()
+      if (training) {
+        await p.getByRole('link', {name: 'Practice mistakes'}).click()
+        await btn('Start practice').click()
+      }
       else {
         await btn('Resume practice').waitFor()
         await p.getByText('Practice filters', { exact: true }).click()

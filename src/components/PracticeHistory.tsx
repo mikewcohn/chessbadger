@@ -2,7 +2,7 @@ import { reviewDate, shortDate, localDateTime } from '../lib/reportDates'
 import { useEffect, useState } from 'react'
 import { errorMessage, type LibraryRequest } from '../lib/mistakeClient'
 import type { Detail } from '../lib/mistakeLibrary'
-import { mastery, modes, type Mode } from '../lib/reviewSchedule'
+import { showDailyReviews, mastery, modes, type Mode } from '../lib/reviewSchedule'
 import { field, LibraryButton as Button } from './MistakeControls'
 type Encounter = {
   id: string
@@ -44,7 +44,7 @@ function Events({ request, row }: { request: LibraryRequest; row: Encounter }) {
           .map((a: { san: string }) => a.san)
           .join(', ')}
       </p>
-      {audit && (
+      {showDailyReviews && audit && (
         <p>
           Rule {audit.after.rule} · {audit.before.due ? shortDate(audit.before.due) : 'New'} → {shortDate(audit.after.due)} (+{audit.after.days} days)
         </p>
@@ -110,13 +110,13 @@ export default function PracticeHistory({
     <fieldset disabled={busy} className="space-y-2 text-sm">
       <h3 className="text-lg font-bold">
         {d.retired ? 'Retired · ' : ''}
-        {mastery(d.rule, d.streak)} · Streak {d.streak} · Next review {d.due ? reviewDate(d.due, day) : 'now'}
+        {showDailyReviews ? <>{mastery(d.rule, d.streak)} · Streak {d.streak} · Next review {d.due ? reviewDate(d.due, day) : 'now'}</> : 'Practice history'}
       </h3>
       <div className="flex flex-wrap items-end gap-2">
         <Button onClick={() => change(d.retired ? 'activate' : 'retire')}>
-          {d.retired ? 'Reactivate today' : 'Retire position'}
+          {d.retired ? 'Reactivate position' : 'Retire position'}
         </Button>
-        {!d.retired && (
+        {showDailyReviews && !d.retired && (
           <>
             <Button onClick={() => change('date', day)}>Review today</Button>
             <label>
@@ -144,7 +144,7 @@ export default function PracticeHistory({
                 aria-expanded={open === r.id}
                 onClick={() => setOpen(open === r.id ? '' : r.id)}
               >
-                {open === r.id ? '−' : '+'} {localDateTime(r.activity)} · {modes[r.mode]} ·{' '}
+                {open === r.id ? '−' : '+'} {localDateTime(r.activity)} · {showDailyReviews && modes[r.mode] + ' · '}
                 {r.outcome === 'solved' && r.wrong
                   ? 'Solved after miss'
                   : r.outcome || (r.ended || r.expires <= Date.now() ? 'Abandoned' : 'In progress')}{' '}

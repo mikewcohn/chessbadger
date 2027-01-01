@@ -1,3 +1,4 @@
+import { showDailyReviews } from '../lib/reviewSchedule'
 import { useState } from 'react'
 import { fmt, type Report, type Settings } from '../lib/performance'
 import type { LibraryRequest } from '../lib/mistakeClient'
@@ -22,7 +23,7 @@ export function Focus({ d, open }: Props) {
             ? 'When I have time, can I pause to check my move?'
             : c.unknown
               ? 'Review unclassified mistakes before choosing a pattern.'
-              : 'No recurring pattern yet. Finish reviewing games or practice due positions.')}
+              : 'No recurring pattern yet. Finish reviewing games or practice your mistakes.')}
       </strong>
       {f && (
         <p>
@@ -42,16 +43,16 @@ export function Focus({ d, open }: Props) {
       {rush && (
         <p>
           Errors on <Value c={rush[0]} open={open} name="Rushed" /> rushed vs{' '}
-          <Value c={rush[1]} open={open} name="Unrushed" /> unrushed decisions. This association cannot establish
-          cause.
+          <Value c={rush[1]} open={open} name="Unrushed" /> unrushed decisions. This association cannot
+          establish cause.
         </p>
       )}
       <details>
         <summary>How I chose this focus</summary>
         <p>
-          After 10 full reviews, a pair must appear in at least three games. Rank by games, then examples, then
-          code. Try thinking errors alone next. A rushing signal needs 20 decisions on each side, at least three
-          rushed errors and a gap of at least five percentage points.
+          After 10 full reviews, a pair must appear in at least three games. Rank by games, then examples,
+          then code. Try thinking errors alone next. A rushing signal needs 20 decisions on each side, at
+          least three rushed errors and a gap of at least five percentage points.
         </p>
       </details>
     </section>
@@ -101,8 +102,8 @@ export function Insights({ d, open, update, request, changed }: Extra) {
               {[p.old, p.current].map((a, i) => (
                 <span key={i}>
                   {i ? 'Current' : 'Prior'} · <Value name="Fully reviewed games" c={a.coverage} open={open} />{' '}
-                  reviewed · <Value name="Scored encounters" c={a.practice} open={open} /> attempts · {a.positions}{' '}
-                  positions · {a.unknownPractice}/{a.unknown} incomplete labels (practice/play)
+                  reviewed · <Value name="Scored encounters" c={a.practice} open={open} /> attempts ·{' '}
+                  {a.positions} positions · {a.unknownPractice}/{a.unknown} incomplete labels (practice/play)
                 </span>
               ))}
             </div>
@@ -128,8 +129,8 @@ export function Insights({ d, open, update, request, changed }: Extra) {
                           {l.accuracy !== null ? ' pp' : ''}
                         </b>
                         <small>
-                          {l.old.good}/{l.old.accuracy.n} → {l.current.good}/{l.current.accuracy.n} · {l.old.n} →{' '}
-                          {l.current.n} positions
+                          {l.old.good}/{l.old.accuracy.n} → {l.current.good}/{l.current.accuracy.n} ·{' '}
+                          {l.old.n} → {l.current.n} positions
                         </small>
                       </td>
                       <td>
@@ -162,8 +163,8 @@ export function Insights({ d, open, update, request, changed }: Extra) {
               </table>
             </div>
             <p>
-              Practice uses source color and opening regardless of game date. Practice uses recorded labels. Play
-              uses current logs in fully reviewed human games, including zero-log games.{' '}
+              Practice uses source color and opening regardless of game date. Practice uses recorded labels.
+              Play uses current logs in fully reviewed human games, including zero-log games.{' '}
               {p.edited && 'Labels changed. '}
               {p.warnings} Check for shifts in coverage, time controls and opponent pools.
             </p>
@@ -171,8 +172,8 @@ export function Insights({ d, open, update, request, changed }: Extra) {
               <summary>Reading the changes and engine context</summary>
               <p>
                 Each period needs 10 reviewed games, 10 scored encounters and 5 positions. Changes below 5
-                percentage points or 1 mistake per 10 games count as steady. Difficulty and repeated exposure can
-                affect results. These thresholds describe patterns without proving an effect.
+                percentage points or 1 mistake per 10 games count as steady. Difficulty and repeated exposure
+                can affect results. These thresholds describe patterns without proving an effect.
               </p>
               <p>
                 Overall blunders per 100 moves · comparable analysis coverage ·{' '}
@@ -195,7 +196,10 @@ export function Insights({ d, open, update, request, changed }: Extra) {
           <label>
             Break down by{' '}
             <select value={s.breakdown ?? 'All'} onChange={(e) => update({ breakdown: e.target.value })}>
-              {['All', 'Mode', 'Previous outcome', 'Prior mastery'].map((k) => (
+              {(showDailyReviews
+                ? ['All', 'Mode', 'Previous outcome', 'Prior mastery']
+                : ['All', 'Previous outcome']
+              ).map((k) => (
                 <option key={k}>{k}</option>
               ))}
             </select>
@@ -243,7 +247,9 @@ export function Insights({ d, open, update, request, changed }: Extra) {
             </tbody>
           </table>
         </div>
-        <p>* Fewer than 10 encounters. Unknown indicates missing history or an unavailable pre-review snapshot.</p>
+        <p>
+          * Fewer than 10 encounters. Unknown indicates missing history or an unavailable pre-review snapshot.
+        </p>
       </section>
       <section className="box stubborn">
         <div className="row spread">
@@ -279,8 +285,8 @@ export function Insights({ d, open, update, request, changed }: Extra) {
             scored
           </label>
           <label>
-            Below <input type="number" required min={1} max={100} name="max" defaultValue={s.ceiling ?? 50} />%
-            unaided
+            Below <input type="number" required min={1} max={100} name="max" defaultValue={s.ceiling ?? 50} />
+            % unaided
           </label>
           <label>
             <input name="retired" type="checkbox" defaultChecked={s.showRetired} /> Include retired
@@ -288,8 +294,8 @@ export function Insights({ d, open, update, request, changed }: Extra) {
           <button className="btn">Apply thresholds</button>
         </form>
         <p>
-          {s.recentOnly ? d.range.label : 'Lifetime'} · A miss and reveal count once. A correct move with hints
-          alone is assisted, without a wrong move. Select accuracy for history.
+          {s.recentOnly ? d.range.label : 'Lifetime'} · A miss and reveal count once. A correct move with
+          hints alone is assisted, without a wrong move. Select accuracy for history.
         </p>
         {t.stubborn.slice(index * 10, index * 10 + 10).map((p) => (
           <article key={p.id}>
@@ -300,8 +306,9 @@ export function Insights({ d, open, update, request, changed }: Extra) {
               </button>
             </div>
             <div className="row">
-              <Value open={open} name={p.name + ' history'} c={p.history} /> {p.good}/{p.n} unaided · {p.wrong}{' '}
-              wrong or revealed · Last {p.last} · Due {p.due} · {p.labels}
+              <Value open={open} name={p.name + ' history'} c={p.history} /> {p.good}/{p.n} unaided ·{' '}
+              {p.wrong} wrong or revealed · Last {p.last}
+              {showDailyReviews && ' · Due ' + p.due} · {p.labels}
             </div>
             <CoachFlag notes id={p.id} request={request} changed={changed} />
           </article>
