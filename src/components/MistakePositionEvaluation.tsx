@@ -5,16 +5,18 @@ import { formatStockfishScore, StockfishEngine, type StockfishScore } from '../l
 
 export function usePositionEvaluation(fen: string, color: Color, enabled: boolean) {
   const engine = useRef<StockfishEngine | null>(null)
-  const [result, setResult] = useState<{ fen: string; score: StockfishScore | null; move?: string } | null>(
-    null,
-  )
+  const [result, setResult] = useState<{
+    fen: string
+    score: StockfishScore | null
+    move?: string
+  } | null>(null)
   const game = useMemo(() => new Chess(fen), [fen])
   const turn = game.turn()
   const terminal = game.isCheckmate()
     ? turn === color
       ? 'You are checkmated'
       : 'You delivered checkmate'
-    : game.isStalemate() || game.isInsufficientMaterial()
+    : game.isDraw()
       ? 'Draw'
       : null
 
@@ -42,7 +44,12 @@ export function usePositionEvaluation(fen: string, color: Color, enabled: boolea
         void worker
           .analyze(fen, 600)
           .then((analysis) => {
-            if (active) setResult({ fen, score: analysis?.score ?? null, move: analysis?.move })
+            if (active)
+              setResult({
+                fen,
+                score: analysis?.score ?? null,
+                move: analysis?.move,
+              })
           })
           .catch(() => {
             if (active) {
@@ -73,7 +80,10 @@ export function usePositionEvaluation(fen: string, color: Color, enabled: boolea
         : 'Unavailable'
       : 'Analyzing…')
 
-  return { score, reply: result?.fen === fen && !terminal && turn !== color ? result.move : undefined }
+  return {
+    score,
+    bestMove: enabled && result?.fen === fen && !terminal ? result.move : undefined,
+  }
 }
 
 export function EvaluationScore({ score, color }: { score: string; color: Color }) {

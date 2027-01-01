@@ -18,7 +18,7 @@ export type PracticeView = {
  mode:import('./reviewSchedule').Mode
   session: string; revision: number; number: number; total: number; fen: string; color: Color
   nextHint: number | null; visibleHints: { number: number; text: string }[]; outcome: '' | 'solved' | 'revealed'; tried: boolean; feedback: string
-  opponent?: string | null; date?: string | null; gameMistake?: string
+  opponent?: string | null; date?: string | null
   previousMove?: string
   move?: PracticeMove
   detail?: Detail

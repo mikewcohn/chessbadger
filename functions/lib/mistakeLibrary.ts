@@ -447,7 +447,6 @@ const practiceView = async (
     color: pos.side,
     opponent: pos.opponent,
     date: pos.played_date,
-    ...(current.feedback && !current.outcome ? { gameMistake: pos.mistake_type } : {}),
     ...(move
       ? {
           move: { uci: move.lan, san: move.san, color: move.color, moveNumber: Number(move.before.split(' ')[5]) },
@@ -756,7 +755,7 @@ export const practiceAction = async (db: Database, owner: string, input: Record<
         current.shownUci = move?.lan
       }
     } else if (!current.outcome && input.step === 'move') {
-      if (current.shownFen) throw new LibraryError('Choose Retry to return to the starting position.')
+      if (current.shownFen) throw new LibraryError('Choose Try again to return to the starting position.')
       const move = legalUci(pos.fen, input.uci)
       if (!move) throw new LibraryError('Choose a legal move.')
       current.shownFen = move.after
@@ -778,7 +777,7 @@ export const practiceAction = async (db: Database, owner: string, input: Record<
         current.feedback = answer?.feedback ?? ''
       } else {
         current.tried = true
-        current.feedback = 'Choose Retry to return to the starting position.'
+        current.feedback = 'Choose Try again to return to the starting position.'
       }
     } else {
       throw new LibraryError('That action is unavailable for this position.')

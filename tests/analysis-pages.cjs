@@ -68,11 +68,11 @@ const { chromium } = require('playwright-core'),
     await p.goto(base + '/mistake-library/')
     await p.getByRole('button', {name: /^Practice ·/}).tap()
     await btn('Start practice').tap()
-    await btn('Show solution').waitFor()
+    await btn('Show answer').waitFor()
     assert.equal(await btn('View moves').count(), 0)
     // The shuffled first position may be an engine finding with no PGN hints.
     if (await btn('Hint 1').isVisible()) await btn('Hint 1').tap()
-    await btn('Show solution').tap()
+    await btn('Show answer').tap()
     await p.getByText('Solution revealed').waitFor()
     console.log('practice passes')
     await p.goto(base + '/performance/')

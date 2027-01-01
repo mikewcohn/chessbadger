@@ -197,7 +197,7 @@ export default function MistakePractice({
   step: (step: string, uci?: string) => void
 }) {
   const [demonstration, setDemonstration] = useState<Move | null>(null)
-  const [reviewOpen, setReviewOpen] = useState(false)
+  const [showBest, setShowBest] = useState(false)
   const [pendingMove, setPendingMove] = useState<{
     revision: number
     move: Move
@@ -234,31 +234,30 @@ export default function MistakePractice({
   if (shown) moves.push(moveEntry(shown))
 
   // Demonstrations never submit a practice move or change the recorded result.
-  const explain = incorrect || comparing
   const game = useMemo(() => new Chess(boardFen), [boardFen])
   const complete = game.isGameOver()
   const canReply = !shown && game.turn() !== view.color && !complete
-  const verifiedReply =
-    (incorrect || (attempt && comparing)) && !shown ? legalUci(baseFen, review?.reply) : null
-  const evaluation = usePositionEvaluation(
-    boardFen,
-    view.color,
-    (!!detail && reviewOpen) || (explain && canReply && !verifiedReply),
-  )
-  const reply = verifiedReply ?? legalUci(boardFen, evaluation.reply)
+  const evaluation = usePositionEvaluation(boardFen, view.color, !!detail)
+  const suggestion = legalUci(boardFen, evaluation.bestMove)
+  const arrow = showBest && suggestion
+  const reply = (attempt && comparing && !shown && legalUci(baseFen, review?.reply)) || suggestion
   const showMe = shown ? (
-    <LibraryButton onClick={() => setDemonstration(null)}>Back to my move</LibraryButton>
-  ) : canReply && (explain || detail) ? (
+    <LibraryButton onClick={() => explore(line)}>Back to my move</LibraryButton>
+  ) : canReply && detail ? (
     <LibraryButton
       primary={!!detail && comparing}
       disabled={!reply || busy}
-      onClick={() => setDemonstration(reply)}
+      onClick={() => {
+        setShowBest(false)
+        setDemonstration(reply)
+      }}
     >
       {evaluation.score === 'Unavailable' && !reply ? 'Reply unavailable' : 'Show me'}
     </LibraryButton>
   ) : null
   const explore = (moves: Move[]) => {
     setDemonstration(null)
+    setShowBest(false)
     setExploredMoves(moves)
   }
   const play = (uci: string) => {
@@ -277,7 +276,7 @@ export default function MistakePractice({
     step(action)
   }
 
-  const category = mistakeTypes[(detail?.type ?? view.gameMistake) as keyof typeof mistakeTypes]
+  const category = mistakeTypes[detail?.type as keyof typeof mistakeTypes]
   const context = [view.opponent && 'vs. ' + view.opponent, view.date && shortDate(view.date)]
     .filter(Boolean)
     .join(' · ')
@@ -315,12 +314,8 @@ export default function MistakePractice({
     if (incorrect)
       return (
         <>
-          <h2>
-            {verifiedReply?.captured && !verifiedReply.san.endsWith('#')
-              ? 'Your ' + pieceNames[verifiedReply.captured] + ' can be taken.'
-              : (review?.message ?? 'Try another move')}
-          </h2>
-          {review?.thinking && <p>{reminders[review.thinking]}</p>}
+          <h2>Not quite.</h2>
+          <p>Take another look at the position.</p>
         </>
       )
     if (!view.outcome)
@@ -361,7 +356,8 @@ export default function MistakePractice({
     <MistakePositionBoard
       fen={boardFen}
       color={view.color}
-      lastMove={moves.at(-1)?.uci ?? detail?.previousMove ?? view.previousMove}
+      lastMove={arrow ? undefined : (moves.at(-1)?.uci ?? detail?.previousMove ?? view.previousMove)}
+      arrows={arrow ? [{ startSquare: arrow.from, endSquare: arrow.to, color: '#1677df' }] : undefined}
       disabled={busy || !!(view.outcome && !detail) || incorrect || complete}
       showInput={!incorrect && !complete}
       onMove={play}
@@ -375,7 +371,7 @@ export default function MistakePractice({
             <div className="space-y-4 px-4 py-5 text-center md:py-8">
               <div role="status" className="space-y-2 break-words [&_h2]:text-2xl [&_h2]:font-bold">
                 {status()}
-                {(incorrect || detail) && category && (
+                {detail && category && (
                   <span className="inline-block rounded-full bg-amber-100 px-3 py-1 text-sm font-semibold text-amber-900">
                     In your game · {category}
                   </span>
@@ -383,7 +379,7 @@ export default function MistakePractice({
               </div>
               {!view.outcome && !incorrect && hints}
               <div className="flex flex-wrap items-center justify-center gap-2">
-                {(explain || shown) && showMe}
+                {(comparing || shown) && showMe}
                 {view.outcome ? (
                   <LibraryButton primary disabled={busy} onClick={() => act('next')}>
                     {view.single ? 'Back to matches' : view.number < view.total ? 'Next position' : 'Finish'}
@@ -398,7 +394,7 @@ export default function MistakePractice({
                       hintButton
                     )}
                     <LibraryButton disabled={busy} onClick={() => act('reveal')}>
-                      Show solution
+                      Show answer
                     </LibraryButton>
                   </>
                 )}
@@ -416,10 +412,39 @@ export default function MistakePractice({
                 </button>
               </div>
             )}
-            <details
-              className="border-t border-stone-200 p-4"
-              onToggle={(e) => setReviewOpen(e.currentTarget.open)}
-            >
+            {detail && (
+              <div className="space-y-3 border-t border-stone-200 p-4 text-center">
+                <p className="text-sm font-semibold" aria-live="polite">
+                  {complete
+                    ? 'Game over'
+                    : arrow
+                      ? colors[game.turn()] + ' · ' + arrow.san
+                      : 'Play either side · ' + colors[game.turn()] + ' to move'}
+                </p>
+                <div className="flex flex-wrap justify-center gap-2">
+                  {!complete && (
+                    <LibraryButton
+                      disabled={!suggestion}
+                      aria-pressed={!!arrow}
+                      onClick={() => setShowBest(!showBest)}
+                    >
+                      {arrow ? 'Hide arrow' : 'Show best move'}
+                    </LibraryButton>
+                  )}
+                  <LibraryButton
+                    disabled={!moves.length}
+                    onClick={() => explore(shown ? line : line.slice(0, -1))}
+                  >
+                    Undo
+                  </LibraryButton>
+                  <LibraryButton disabled={!moves.length} onClick={() => explore([])}>
+                    Reset
+                  </LibraryButton>
+                </div>
+                <EvaluationScore score={evaluation.score} color={view.color} />
+              </div>
+            )}
+            <details className="border-t border-stone-200 p-4">
               <summary className="cursor-pointer text-sm font-semibold">
                 {!view.single && (
                   <span className="float-right font-normal text-stone-500">
@@ -436,12 +461,12 @@ export default function MistakePractice({
                     {hintButton}
                   </>
                 )}
-                {incorrect && review && (
+                {detail && review && !review.alternative && (
                   <div className="space-y-1">
                     <p>{review.message}</p>
                     {review.thinking && (
                       <strong>
-                        {review.thinking} · {thinkingErrors[review.thinking]}
+                        {review.thinking} · {thinkingErrors[review.thinking]} · {reminders[review.thinking]}
                       </strong>
                     )}
                   </div>
@@ -478,21 +503,7 @@ export default function MistakePractice({
                     )}
                   </div>
                 )}
-                {detail && <EvaluationScore score={evaluation.score} color={view.color} />}
-                {detail && (
-                  <div className="flex flex-wrap gap-2">
-                    {!explain && !shown && showMe}
-                    <LibraryButton
-                      disabled={!moves.length}
-                      onClick={() => (shown ? setDemonstration(null) : explore(line.slice(0, -1)))}
-                    >
-                      Undo
-                    </LibraryButton>
-                    <LibraryButton disabled={!moves.length} onClick={() => explore([])}>
-                      Reset to original
-                    </LibraryButton>
-                  </div>
-                )}
+                {!comparing && !shown && showMe}
                 {input}
                 {moves.length > 0 && <PracticeMoveRows moves={moves} />}
 
