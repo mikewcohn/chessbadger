@@ -386,7 +386,7 @@ export default function MistakePractice({
                 {(explain || shown) && showMe}
                 {view.outcome ? (
                   <LibraryButton primary disabled={busy} onClick={() => act('next')}>
-                    {view.number < view.total ? 'Next position' : 'Finish'}
+                    {view.single ? 'Back to matches' : view.number < view.total ? 'Next position' : 'Finish'}
                   </LibraryButton>
                 ) : (
                   <>
@@ -404,14 +404,28 @@ export default function MistakePractice({
                 )}
               </div>
             </div>
+            {view.single && !view.outcome && (
+              <div className="pb-4 text-center">
+                <button
+                  type="button"
+                  disabled={busy}
+                  className="cursor-pointer text-sm font-semibold text-stone-600 underline underline-offset-4"
+                  onClick={() => act('end')}
+                >
+                  Back to matches
+                </button>
+              </div>
+            )}
             <details
               className="border-t border-stone-200 p-4"
               onToggle={(e) => setReviewOpen(e.currentTarget.open)}
             >
               <summary className="cursor-pointer text-sm font-semibold">
-                <span className="float-right font-normal text-stone-500">
-                  Position {view.number} of {view.total}
-                </span>
+                {!view.single && (
+                  <span className="float-right font-normal text-stone-500">
+                    Position {view.number} of {view.total}
+                  </span>
+                )}
                 Review
               </summary>
               <div className="mt-4 min-w-0 space-y-4 break-words text-sm">
@@ -498,9 +512,11 @@ export default function MistakePractice({
                 {(!view.outcome || view.number < view.total) && (
                   <div className="flex flex-wrap gap-2">
                     {pause}
-                    <LibraryButton onClick={() => act('end')} disabled={busy}>
-                      End session
-                    </LibraryButton>
+                    {!view.single && (
+                      <LibraryButton onClick={() => act('end')} disabled={busy}>
+                        End session
+                      </LibraryButton>
+                    )}
                   </div>
                 )}
               </div>

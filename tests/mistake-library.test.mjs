@@ -1424,14 +1424,30 @@ test('single-position shortcut selects only the requested match and preserves sc
   assert.equal(view.gameMistake, undefined)
   assert.equal(view.detail, undefined)
   assert.equal((await call('start', { ...input, mode: 'review' })).status, 400)
-  const replace = { ...input, replace: view.session, replaceRevision: view.revision }
+  assert.equal(view.single, true)
+  assert.equal((await call('practice', { step: 'resume' })).status, 404)
+  const daily = (await call('start', { mode: 'daily', limit: 2 })).body
+  const replace = { ...input, replace: daily.session, replaceRevision: daily.revision }
   assert.equal((await call('start', { ...replace, filters: { ...emptyFilters, color: ['b'] } })).status, 400)
-  assert.equal((await call('practice', { step: 'resume' })).body.session, view.session)
+  const another = (await call('start', replace)).body
+  assert.equal(another.single, true)
+  assert.notEqual(another.session, view.session)
+  const end = { session: another.session, number: 1, revision: 0, step: 'end' }
+  assert.equal((await call('practice', end, 'two')).status, 404)
+  assert.equal((await call('practice', end)).body.breakdown.unfinished, 1)
+  assert.equal((await call('practice', end)).status, 404)
+  assert.deepEqual((await call('practice', { step: 'resume' })).body, daily)
   assert.equal((await call('start', input, 'two')).status, 400)
   const solved = (await call('practice', {
     session: view.session, number: 1, revision: view.revision, step: 'move', uci: 'd1h5',
   })).body
   assert.equal(solved.outcome, 'solved')
   assert.equal(solved.detail.id, white.id)
+  assert.equal(solved.single, true)
+  assert.equal((await call('practice', {session:view.session, number:1, revision:solved.revision, step:'next'})).body.summary.solved, 1)
+  assert.equal((await call('tools', {op:'history', id:white.id})).body.scored, 1)
+  assert.deepEqual((await call('practice', {step:'resume'})).body, daily)
+  assert.equal((await call('tools', {op:'today'})).body.active.id, daily.session)
+  assert.equal((await call('start', {mode:'daily',limit:1})).status, 400)
   assert.equal(sqlite.prepare('SELECT sum(schedule_revision) n FROM player_mistakes').get().n, 0)
 })

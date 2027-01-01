@@ -240,6 +240,8 @@ function SignedInLibrary({ request, handle }: { request: LibraryRequest; handle:
   const [importing, setImporting] = useState(false)
   const [report, setReport] = useState<ImportReport | null>(null)
   const [practice, setPractice] = useState<PracticeResult | null>(null)
+  const returnTo = useRef<string | null>(null)
+  const [filtersOpen, setFiltersOpen] = useState(false)
   const [practiceLimit, setPracticeLimit] = useState('')
   const [reviewing, setReviewing] = useState<{ detail: Detail; index: number; list: ReviewList } | null>(null)
   const [busy, setBusy] = useState(false)
@@ -289,6 +291,14 @@ function SignedInLibrary({ request, handle }: { request: LibraryRequest; handle:
     }
   }, [refreshing, tab, filters, page, request, revision])
 
+  useEffect(() => {
+    if (!refreshing || !returnTo.current) return
+    const row = document.getElementById('match-' + returnTo.current)
+    const target = row ?? document.getElementById('custom-practice')
+    target?.scrollIntoView({ block: 'center' })
+    returnTo.current = null
+  }, [refreshing])
+
   const run = async <Result,>(input: Record<string, unknown>, apply: (result: Result) => void) => {
     setBusy(true)
     setError('')
@@ -332,7 +342,7 @@ function SignedInLibrary({ request, handle }: { request: LibraryRequest; handle:
     else void run(input, changed)
   }
   const start = (mode: string, limit: number | null, positionId?: string) => {
-    const active = today?.active
+    const active = positionId ? undefined : today?.active
     if (
       active &&
       !window.confirm('End the unfinished session and start a new one? Saved attempts will stay in history.')
@@ -341,6 +351,7 @@ function SignedInLibrary({ request, handle }: { request: LibraryRequest; handle:
     void run<PracticeResult>(
       { action: 'start', mode, filters, limit, positionId, replace: active?.id, replaceRevision: active?.revision },
       (result) => {
+        returnTo.current = positionId ?? null
         setPractice(result)
         window.scrollTo(0, 0)
       },
@@ -442,7 +453,10 @@ function SignedInLibrary({ request, handle }: { request: LibraryRequest; handle:
             key={practice.session + practice.number}
             view={practice}
             request={request}
-            apply={setPractice}
+            apply={(result) => {
+              if (practice.single && 'summary' in result) close()
+              else setPractice(result)
+            }}
             close={close}
           />
         ))}
@@ -451,7 +465,7 @@ function SignedInLibrary({ request, handle }: { request: LibraryRequest; handle:
           <section className={panel + ' space-y-4'}>
             <h2 className="text-xl font-bold" id="custom-practice">Custom Practice</h2>
             <p className="text-sm text-stone-600">Select a game to review it, or use Practice this position to try a single move without changing its schedule.</p>
-            <details>
+            <details open={filtersOpen} onToggle={(event) => setFiltersOpen(event.currentTarget.open)}>
               <summary className="mb-3 cursor-pointer font-bold">Practice filters</summary>
               <LibraryFilters filters={filters} update={update} clear={clear} />
             </details>
@@ -515,7 +529,7 @@ function SignedInLibrary({ request, handle }: { request: LibraryRequest; handle:
             <ul className="divide-y divide-stone-200">
               {!listError &&
                 list?.entries.map((item, index) => (
-                  <li key={item.id} className="flex flex-col gap-2 py-3 md:flex-row md:items-center md:gap-4">
+                  <li key={item.id} id={`match-${item.id}`} className="flex flex-col gap-2 py-3 md:flex-row md:items-center md:gap-4">
                     <button
                       type="button"
                       disabled={busy || loading}

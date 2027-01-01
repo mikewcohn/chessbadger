@@ -13,6 +13,7 @@ export type ImportReport = {
 }
 export type PracticeMove = { uci: string; san: string; color: Color; moveNumber: number }
 export type PracticeView = {
+  single?: boolean
   review?: import('./practiceReview').PracticeReview
  mode:import('./reviewSchedule').Mode
   session: string; revision: number; number: number; total: number; fen: string; color: Color

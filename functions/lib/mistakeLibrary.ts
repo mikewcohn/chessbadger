@@ -349,7 +349,7 @@ type PracticeState = {
   solved: number
   current: Current
 }
-type Session = { id: string; revision: number; state_json: string }
+type Session = { single?: boolean; id: string; revision: number; state_json: string }
 type PracticePosition = {
   opponent: string | null
   played_date: string | null
@@ -437,6 +437,7 @@ const practiceView = async (
   const move = legalUci(pos.fen, shownUci)
   return {
     mode: state.mode ?? 'custom',
+    ...(session.single ? { single: true } : {}),
     session: session.id,
     revision: session.revision,
     number: pos.number,
@@ -462,11 +463,14 @@ const practiceView = async (
   }
 }
 
+const encounterContext = `json_object('fen',m.fen,'type',m.mistake_type,'thinking',m.thinking_error,
+  'answers',json(m.answers_json),'hints',json(m.hints_json))`
+
 function presentation(db: Database, owner: string, session: string, number: number, day: string, now: number) {
   return db
     .prepare(
       `INSERT OR IGNORE INTO library_encounters(player_id,id,session_id,mistake_id,number,started,activity,day,context)
- SELECT ?,?,?,m.id,?,?,?,?,json_object('fen',m.fen,'type',m.mistake_type,'thinking',m.thinking_error,'answers',json(m.answers_json),'hints',json(m.hints_json))
+ SELECT ?,?,?,m.id,?,?,?,?,${encounterContext}
  FROM mistake_practice_order o JOIN player_mistakes m ON o.player_id=m.player_id AND o.mistake_id=m.id
  WHERE o.player_id=? AND o.number=?`,
     )
@@ -474,6 +478,19 @@ function presentation(db: Database, owner: string, session: string, number: numb
 }
 export const guard = (db: Database, condition: string, ...params: Inputs) =>
   db.prepare('INSERT INTO library_guard SELECT 0 WHERE NOT (' + condition + ')').bind(...params)
+
+// A single position is a standalone history entry. Its last save is its end time,
+// so leaving the page never creates an unfinished queue or blocks a backup.
+const singlePosition = (db: Database, owner: string, id: string) =>
+  db.prepare(`SELECT ${opponent} AS opponent,g.played_date,m.mistake_type,m.due,m.streak,m.rule,
+    m.schedule_revision,1 AS number,m.id AS mistake_id,m.fen,g.side,m.hints_json,m.answers_json,
+    CASE WHEN NOT g.standalone AND json_type(e.context,'$.single.current.previousMove') IS NULL THEN g.pgn END AS pgn,
+    e.session_id AS id,json_extract(e.context,'$.revision') AS revision,json_extract(e.context,'$.single') AS state_json
+    ${join} JOIN library_encounters e ON e.player_id=m.player_id AND e.mistake_id=m.id
+    JOIN library_sessions s ON s.player_id=e.player_id AND s.id=e.session_id
+    WHERE e.player_id=? AND e.session_id=? AND e.number=1 AND s.mode='custom' AND s.ended IS NOT NULL
+      AND s.expires>? AND json_type(e.context,'$.single')='object'`)
+    .bind(owner,id,Date.now()).first<PracticePosition & Session>()
 
 export const startPractice = async (
   db: Database,
@@ -521,6 +538,24 @@ export const startPractice = async (
   }
   const session = { id: crypto.randomUUID(), revision: 0, state_json: JSON.stringify(state) }
   const expires = now + 8 * 3600000
+  if (input.positionId !== undefined) {
+    try {
+      await db.batch([
+        db.prepare("INSERT INTO library_sessions VALUES(?,?,'custom',?,?,?)")
+          .bind(owner, session.id, now, expires, now),
+        db.prepare(`INSERT INTO library_encounters(player_id,id,session_id,mistake_id,number,started,activity,day,context)
+          SELECT ?,?,?,m.id,1,?,?,?,json_set(${encounterContext},'$.single',json(?),'$.revision',0)
+          ${join} ${where} AND (m.retired=0 OR ?=1)`)
+          .bind(owner, crypto.randomUUID(), session.id, now, now, day, session.state_json, ...params, Number(retired)),
+        guard(db, 'EXISTS(SELECT 1 FROM library_encounters WHERE player_id=? AND session_id=?)', owner, session.id),
+      ])
+    } catch {
+      throw new LibraryError('This position is unavailable. Refresh the matches and try again.')
+    }
+    const pos = await singlePosition(db, owner, session.id)
+    if (!pos) throw new LibraryError('This position is no longer available.')
+    return practiceView(db, owner, { ...session, single: true }, state, pos, 1)
+  }
   const replace = typeof input.replace === 'string' ? input.replace : ''
   const priority = daily
     ? ' AND (m.due IS NULL OR m.due<=?) ORDER BY (m.rule=0),m.due,random()'
@@ -550,9 +585,6 @@ export const startPractice = async (
       .bind(owner, ...params, ...(daily ? [day] : []), limit === null ? -1 : (limit as number)),
     presentation(db, owner, session.id, 1, day, now),
   ]
-  // Roll back replacement of a live session if this row no longer matches.
-  if (input.positionId !== undefined)
-    statements.push(guard(db, 'EXISTS(SELECT 1 FROM mistake_practice_order WHERE player_id=? AND mistake_id=?)', owner, input.positionId as string))
   if (selection)
     statements.unshift(
       guard(
@@ -589,7 +621,7 @@ export const startPractice = async (
 export const practiceAction = async (db: Database, owner: string, input: Record<string, unknown>) => {
   const resume = input.step === 'resume'
   if (!resume && !safeId(input.session)) return null
-  const session = await db
+  const queue = await db
     .prepare(
       `
     SELECT id, revision, state_json FROM mistake_practice_sessions
@@ -598,12 +630,22 @@ export const practiceAction = async (db: Database, owner: string, input: Record<
     )
     .bind(owner, Date.now(), ...(resume ? [] : [input.session as string]))
     .first<Session>()
+  const single = !resume && !queue ? await singlePosition(db, owner, input.session as string) : null
+  const session = single ? { ...single, single: true } : queue
   if (!session) return null
   const state: PracticeState = JSON.parse(session.state_json)
-  const total = await sessionCount(db, owner, session.id)
+  if (single) {
+    state.mode = 'custom'
+    state.current.number = 1
+  }
+  const total = single ? 1 : await sessionCount(db, owner, session.id)
   const now = Date.now(),
     day = localDay((await preferences(db, owner)).zone, now)
-  const statements = [
+  const statements = single ? [
+    guard(db, `EXISTS(SELECT 1 FROM library_encounters WHERE player_id=? AND session_id=? AND number=1
+      AND json_extract(context,'$.revision')=?)`, owner, session.id, session.revision),
+    db.prepare('UPDATE library_sessions SET ended=? WHERE player_id=? AND id=?').bind(now, owner, session.id),
+  ] : [
     guard(
       db,
       'EXISTS(SELECT 1 FROM mistake_practice_sessions WHERE player_id=? AND id=? AND revision=? AND expires_at>?)',
@@ -626,7 +668,10 @@ export const practiceAction = async (db: Database, owner: string, input: Record<
     }
   }
   const finish = async () => {
-    statements.push(
+    if (single) {
+      statements.push(db.prepare(`UPDATE library_encounters SET context=json_remove(context,'$.single','$.revision')
+        WHERE player_id=? AND session_id=? AND number=1`).bind(owner, session.id))
+    } else statements.push(
       db
         .prepare('UPDATE library_sessions SET ended=? WHERE player_id=? AND id=?')
         .bind(Date.now(), owner, session.id),
@@ -663,7 +708,7 @@ export const practiceAction = async (db: Database, owner: string, input: Record<
     }
     return finish()
   }
-  let pos = await nextPosition(db, owner, session.id, state.current.number)
+  let pos = single ?? await nextPosition(db, owner, session.id, state.current.number)
   if (!pos) return finish()
   const previousNumber = state.current.number
   const delta =
@@ -684,6 +729,7 @@ export const practiceAction = async (db: Database, owner: string, input: Record<
   } else {
     const current = state.current
     if (input.step === 'next' && current.outcome) {
+      if (single) return finish()
       pos = await nextPosition(db, owner, session.id, current.number + 1)
       if (!pos) return finish()
       state.current = initialPosition(pos.number)
@@ -740,7 +786,7 @@ export const practiceAction = async (db: Database, owner: string, input: Record<
     }
   }
   const c = state.current
-  statements.push(presentation(db, owner, session.id, pos.number, day, now))
+  if (!single) statements.push(presentation(db, owner, session.id, pos.number, day, now))
   if (pos.number === previousNumber) {
     const event: Record<string, unknown> = { elapsed: delta }
     if (input.step === 'move') {
@@ -823,7 +869,10 @@ export const practiceAction = async (db: Database, owner: string, input: Record<
   }
   // Cache only the preceding move so timer ticks don't reload and replay the entire game.
   if (state.current.previousMove === undefined) state.current.previousMove = previousMove(pos.pgn, pos.fen) ?? null
-  statements.push(
+  if (single) {
+    statements.push(db.prepare(`UPDATE library_encounters SET context=json_set(context,'$.single',json(?),'$.revision',?)
+      WHERE player_id=? AND session_id=? AND number=1`).bind(JSON.stringify(state), session.revision + 1, owner, session.id))
+  } else statements.push(
     db
       .prepare('UPDATE mistake_practice_sessions SET state_json=?,revision=revision+1 WHERE player_id=? AND id=?')
       .bind(JSON.stringify(state), owner, session.id),
