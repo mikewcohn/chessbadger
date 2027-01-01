@@ -143,7 +143,7 @@ export function LibrarySettings({
 }
 
 export function TimedPractice({
-  singleLabel,
+  returnTo,
   day,
   view,
   request,
@@ -151,7 +151,7 @@ export function TimedPractice({
   close,
 }: {
   day: string
-  singleLabel?: string
+  returnTo: 'list' | 'report'
   view: PracticeView
   request: LibraryRequest
   apply: (v: PracticeResult) => void
@@ -248,7 +248,7 @@ export function TimedPractice({
         </div>
       )}
       <MistakePractice
-        singleLabel={singleLabel}
+        returnTo={returnTo}
         sessionInfo={
           showDailyReviews &&
           view.detail &&

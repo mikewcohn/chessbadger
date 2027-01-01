@@ -88,7 +88,7 @@ function Rehearsal({
         view={view}
         busy={busy}
         step={step}
-        singleLabel="Back to game"
+        returnTo="game"
         manage={null}
         sessionInfo={null}
       />

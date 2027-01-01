@@ -463,6 +463,7 @@ function SignedInLibrary({ request, handle }: { request: LibraryRequest; handle:
       )}
       {practice && (
         <TimedPractice
+          returnTo="list"
           day={today?.day ?? ''}
           key={practice.session + practice.number}
           view={practice}

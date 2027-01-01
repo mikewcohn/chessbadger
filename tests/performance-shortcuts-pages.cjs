@@ -173,6 +173,33 @@ const assert = require('node:assert/strict')
         assert.equal(await p.getByText('Practice summary').count(), 0)
         assert.equal((await post({ action: 'tools', op: 'today' })).fresh, before - 2)
         assert.deepEqual(await post({ action: 'practice', step: 'resume' }), daily)
+        await p.goto('/mistake-library/#practice')
+        await p.getByText('Practice filters', { exact: true }).click()
+        await p.getByLabel('Opponent', { exact: true }).fill('Gue')
+        await p.getByText('4 matching mistakes').waitFor()
+        const attempts = async () => (await post({ action: 'backup', op: 'export' })).file.data.library_encounters
+          .filter(row => row.outcome === 'revealed').length
+        const recorded = await attempts()
+        await btn('Start practice').click()
+        const back = p.getByRole('link', { name: 'Back to list' })
+        for (let n = 1; n <= 3; n++) {
+          await p.getByText('Position ' + n + ' of 4').waitFor()
+          await back.waitFor()
+          if (n === 1) {
+            const link = await back.boundingBox()
+            const square = await practice.locator('[data-square="a8"]').boundingBox()
+            assert(link.y + link.height <= square.y + 1)
+            await shot('back-to-list')
+          }
+          await btn('Show answer').click()
+          await btn('Next position').waitFor()
+          if (n < 3) await btn('Next position').click()
+        }
+        await back.click()
+        await p.getByText('4 matching mistakes').waitFor()
+        assert.equal(await p.getByLabel('Opponent', { exact: true }).inputValue(), 'Gue')
+        assert.equal(await attempts(), recorded + 3)
+        assert.equal(await p.getByText('Practice summary').count(), 0)
         assert.deepEqual(errors, [])
         console.log('Passed shortcuts, review, rehearsal, practice', width)
       } catch (e) {

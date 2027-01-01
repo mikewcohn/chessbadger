@@ -146,20 +146,21 @@ const reminders = {
 }
 
 export default function MistakePractice({
-  singleLabel = 'Back to matches',
+  returnTo,
   view,
   busy,
   step,
   manage,
   sessionInfo,
 }: {
-  singleLabel?: string
+  returnTo: 'list' | 'report' | 'game'
   sessionInfo: ReactNode
   manage: ReactNode
   view: PracticeView
   busy: boolean
   step: (step: string, uci?: string) => void
 }) {
+  const singleLabel = returnTo === 'game' ? 'Back to game' : 'Back to report'
   const [demonstration, setDemonstration] = useState<Move | null>(null)
   const [pendingMove, setPendingMove] = useState<{
     revision: number
@@ -330,7 +331,23 @@ export default function MistakePractice({
           aria-label="Practice position"
           className="practice-session mx-auto grid items-center gap-4 md:grid-cols-[minmax(0,1.8fr)_minmax(19rem,1fr)] md:gap-6"
         >
-          <div className="mx-auto w-full max-w-[min(42rem,78svh)] md:sticky md:top-4 md:self-start">{board}</div>
+          <div className="mx-auto w-full max-w-[min(42rem,78svh)] md:sticky md:top-4 md:self-start">
+            {returnTo === 'list' && (
+              <a
+                href="/mistake-library/#practice"
+                className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-stone-700 hover:underline focus-visible:underline"
+                aria-disabled={busy}
+                onClick={(event) => {
+                  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+                  event.preventDefault()
+                  if (!busy) act('end')
+                }}
+              >
+                <span aria-hidden="true">←</span> Back to list
+              </a>
+            )}
+            {board}
+          </div>
           <div className="min-w-0 rounded-2xl border border-stone-200 bg-surface text-stone-900">
             <div className="space-y-4 px-4 py-5 text-center md:py-8">
               {!view.single && (
@@ -348,9 +365,11 @@ export default function MistakePractice({
               <div className="flex flex-wrap items-center justify-center gap-2">
                 {(comparing || shown) && showMe}
                 {view.outcome ? (
-                  <LibraryButton primary disabled={busy} onClick={() => act('next')}>
-                    {view.single ? singleLabel : view.number < view.total ? 'Next position' : 'Finish'}
-                  </LibraryButton>
+                  (!view.single || returnTo !== 'list') && (
+                    <LibraryButton primary disabled={busy} onClick={() => act('next')}>
+                      {view.single ? singleLabel : view.number < view.total ? 'Next position' : 'Finish'}
+                    </LibraryButton>
+                  )
                 ) : (
                   <>
                     {incorrect ? (
@@ -367,7 +386,7 @@ export default function MistakePractice({
                 )}
               </div>
             </div>
-            {view.single && !view.outcome && (
+            {view.single && returnTo !== 'list' && !view.outcome && (
               <div className="pb-4 text-center">
                 <button
                   type="button"

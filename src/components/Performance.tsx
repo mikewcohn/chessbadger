@@ -766,7 +766,7 @@ function Dashboard({
             key={practice.session + practice.number}
             view={practice}
             request={request}
-            singleLabel="Back to report"
+            returnTo="report"
             apply={(result) => ('summary' in result ? close() : play(result))}
             close={close}
           />
