@@ -351,6 +351,9 @@ type PracticeState = {
 }
 type Session = { id: string; revision: number; state_json: string }
 type PracticePosition = {
+  opponent: string | null
+  played_date: string | null
+  mistake_type: string
   pgn: string | null
   due: string | null
   streak: number
@@ -375,7 +378,7 @@ const nextPosition = (db: Database, owner: string, session: string, number: numb
   db
     .prepare(
       `
-  SELECT m.due,m.streak,m.rule,m.schedule_revision,o.number, o.mistake_id, m.fen, g.side, m.hints_json, m.answers_json,
+  SELECT ${opponent} AS opponent,g.played_date,m.mistake_type,m.due,m.streak,m.rule,m.schedule_revision,o.number, o.mistake_id, m.fen, g.side, m.hints_json, m.answers_json,
     CASE WHEN NOT g.standalone AND (o.number <> json_extract(s.state_json, '$.current.number')
       OR json_type(s.state_json, '$.current.previousMove') IS NULL) THEN g.pgn END AS pgn
   ${join} JOIN mistake_practice_order o ON o.player_id = m.player_id AND o.mistake_id = m.id
@@ -441,6 +444,9 @@ const practiceView = async (
     fen: current.shownFen ?? pos.fen,
     previousMove: current.previousMove ?? previousMove(pos.pgn, pos.fen),
     color: pos.side,
+    opponent: pos.opponent,
+    date: pos.played_date,
+    ...(current.feedback && !current.outcome ? { gameMistake: pos.mistake_type } : {}),
     ...(move
       ? {
           move: { uci: move.lan, san: move.san, color: move.color, moveNumber: Number(move.before.split(' ')[5]) },
@@ -483,6 +489,12 @@ export const startPractice = async (
     day = localDay(pref.zone, now)
   const daily = mode === 'daily'
   let { where, params } = filterQuery(owner, daily ? emptyFilters : filters, day)
+  if (input.positionId !== undefined) {
+    if (!safeId(input.positionId) || mode !== 'custom' || limit !== 1)
+      throw new LibraryError('Choose one position in practice only mode.')
+    where += ' AND m.id = ?'
+    params.push(input.positionId)
+  }
   if (selection) {
     where += ' AND m.id IN (SELECT value FROM json_each(?))'
     params.push(JSON.stringify(selection.ids))
@@ -538,6 +550,9 @@ export const startPractice = async (
       .bind(owner, ...params, ...(daily ? [day] : []), limit === null ? -1 : (limit as number)),
     presentation(db, owner, session.id, 1, day, now),
   ]
+  // Roll back replacement of a live session if this row no longer matches.
+  if (input.positionId !== undefined)
+    statements.push(guard(db, 'EXISTS(SELECT 1 FROM mistake_practice_order WHERE player_id=? AND mistake_id=?)', owner, input.positionId as string))
   if (selection)
     statements.unshift(
       guard(

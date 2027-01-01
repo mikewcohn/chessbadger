@@ -1,5 +1,5 @@
 import { shortDate } from '../lib/reportDates'
-import {CoachFlag} from "./Coaching"
+import { CoachFlag } from './Coaching'
 import { useMemo, useState, type ReactNode } from 'react'
 import { Chess, type Move } from 'chess.js'
 import { colors, mistakeTypes, thinkingErrors, type Detail } from '../lib/mistakeLibrary'
@@ -9,63 +9,129 @@ import { LibraryButton, panel } from './MistakeControls'
 import PgnViewer from './PgnViewer'
 import MistakePositionBoard from './MistakePositionBoard'
 import MistakeReviewBoard from './MistakeReviewBoard'
-import MistakePositionEvaluation from './MistakePositionEvaluation'
+import { EvaluationScore, usePositionEvaluation } from './MistakePositionEvaluation'
+import { pieceNames } from '../lib/importCriteria'
 
 export function SolutionDetails({ detail, children }: { detail: Detail; children?: ReactNode }) {
   const best = detail.answers.find((answer) => answer.points > 0)
-  return <div className="min-w-0 space-y-3">
-    <div className="grid gap-2 text-sm sm:grid-cols-2">
-      <p className={children && detail.played ? (detail.played === best?.uci ? 'text-emerald-700' : 'text-red-700') : undefined}>Played <strong>{detail.playedSan ?? 'Unknown'}</strong></p>
-      <p className={children && best ? 'text-emerald-700' : undefined}>Best move <strong>{best?.san ?? 'Unknown'}</strong></p>
-      {!children && <>
-        <p>Mistake type <strong>{mistakeTypes[detail.type as keyof typeof mistakeTypes] ?? 'Unclassified'}</strong></p>
-        <p>Thinking error <strong>{thinkingErrors[detail.thinking as keyof typeof thinkingErrors] ?? 'Unclassified'}</strong></p>
-      </>}
+  return (
+    <div className="min-w-0 space-y-3">
+      <div className="grid gap-2 text-sm sm:grid-cols-2">
+        <p
+          className={
+            children && detail.played
+              ? detail.played === best?.uci
+                ? 'text-emerald-700'
+                : 'text-red-700'
+              : undefined
+          }
+        >
+          Played <strong>{detail.playedSan ?? 'Unknown'}</strong>
+        </p>
+        <p className={children && best ? 'text-emerald-700' : undefined}>
+          Best move <strong>{best?.san ?? 'Unknown'}</strong>
+        </p>
+        {!children && (
+          <>
+            <p>
+              Mistake type{' '}
+              <strong>{mistakeTypes[detail.type as keyof typeof mistakeTypes] ?? 'Unclassified'}</strong>
+            </p>
+            <p>
+              Thinking error{' '}
+              <strong>
+                {thinkingErrors[detail.thinking as keyof typeof thinkingErrors] ?? 'Unclassified'}
+              </strong>
+            </p>
+          </>
+        )}
+      </div>
+      {children ?? (detail.notes && <p className="whitespace-pre-wrap break-words">{detail.notes}</p>)}
+      {detail.prompt && <p className="break-words">{detail.prompt}</p>}
+      {detail.answers.length > 0 && (
+        <ul className="space-y-1 text-sm">
+          {detail.answers.map((answer) => (
+            <li key={answer.uci} className="break-words">
+              <strong>{answer.san}</strong> · {answer.points > 0 ? 'Accepted answer' : 'Rejected'}
+              {answer.feedback && ` · ${answer.feedback}`}
+              {answer.line.length > 1 && (
+                <span className="block text-stone-700">{answer.line.join(' ')}</span>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
-    {children ?? (detail.notes && <p className="whitespace-pre-wrap break-words">{detail.notes}</p>)}
-    {detail.prompt && <p className="break-words">{detail.prompt}</p>}
-    {detail.answers.length > 0 && <ul className="space-y-1 text-sm">
-      {detail.answers.map((answer) => <li key={answer.uci} className="break-words">
-        <strong>{answer.san}</strong> · {answer.points > 0 ? 'Accepted answer' : 'Rejected'}
-        {answer.feedback && ` · ${answer.feedback}`}
-        {answer.line.length > 1 && <span className="block text-stone-700">{answer.line.join(' ')}</span>}
-      </li>)}
-    </ul>}
-  </div>
+  )
 }
 
 export function SourceGame({ detail }: { detail: Detail }) {
   const { metadata } = detail
   const [open, setOpen] = useState(false)
-  return <details className="min-w-0 rounded-xl border border-stone-200 p-3" onToggle={(event) => setOpen(event.currentTarget.open)}>
-    <summary className="cursor-pointer font-bold">{detail.standalone ? 'View original puzzle' : 'View source game'}</summary>
-    {open && <SourceGameContents detail={detail} title={`${metadata.white || 'Unknown'} vs. ${metadata.black || 'Unknown'}`} />}
-  </details>
+  return (
+    <details
+      className="min-w-0 rounded-xl border border-stone-200 p-3"
+      onToggle={(event) => setOpen(event.currentTarget.open)}
+    >
+      <summary className="cursor-pointer font-bold">
+        {detail.standalone ? 'View original puzzle' : 'View source game'}
+      </summary>
+      {open && (
+        <SourceGameContents
+          detail={detail}
+          title={`${metadata.white || 'Unknown'} vs. ${metadata.black || 'Unknown'}`}
+        />
+      )}
+    </details>
+  )
 }
 
 function SourceGameContents({ detail, title }: { detail: Detail; title: string }) {
   const { metadata } = detail
-  return <div className="mt-3 min-w-0 space-y-3">
-    <p className="break-words">{title} · {detail.date ? shortDate(detail.date) : 'Unknown date'} · {metadata.result || 'Unknown result'}</p>
-    {metadata.site && <p className="break-words text-sm text-stone-600">{metadata.site}</p>}
-    <PgnViewer pgn={detail.raw} initialPly={detail.gameFocus} initialOrientation={detail.color === 'b' ? 'black' : 'white'} />
-    <details><summary className="cursor-pointer text-sm font-bold">Source PGN</summary>
-      <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-all text-xs">{detail.raw}</pre>
-    </details>
-  </div>
+  return (
+    <div className="mt-3 min-w-0 space-y-3">
+      <p className="break-words">
+        {title} · {detail.date ? shortDate(detail.date) : 'Unknown date'} ·{' '}
+        {metadata.result || 'Unknown result'}
+      </p>
+      {metadata.site && <p className="break-words text-sm text-stone-600">{metadata.site}</p>}
+      <PgnViewer
+        pgn={detail.raw}
+        initialPly={detail.gameFocus}
+        initialOrientation={detail.color === 'b' ? 'black' : 'white'}
+      />
+      <details>
+        <summary className="cursor-pointer text-sm font-bold">Source PGN</summary>
+        <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-all text-xs">{detail.raw}</pre>
+      </details>
+    </div>
+  )
 }
 
 export function MistakeAnalysis({ detail }: { detail: Detail }) {
   const best = detail.answers.find((answer) => answer.points > 0)
-  return <section className="min-w-0 space-y-2" aria-label="Analyze position">
-    <h3 className="text-base font-bold">Analyze position</h3>
-    <MistakeReviewBoard fen={detail.fen} color={detail.color} previousMove={detail.previousMove} wide evaluate showMoveArrows
-      played={legalUci(detail.fen, detail.played)} best={legalUci(detail.fen, best?.uci)} />
-  </section>
+  return (
+    <section className="min-w-0 space-y-2" aria-label="Analyze position">
+      <h3 className="text-base font-bold">Analyze position</h3>
+      <MistakeReviewBoard
+        fen={detail.fen}
+        color={detail.color}
+        previousMove={detail.previousMove}
+        wide
+        evaluate
+        showMoveArrows
+        played={legalUci(detail.fen, detail.played)}
+        best={legalUci(detail.fen, best?.uci)}
+      />
+    </section>
+  )
 }
 
 const moveEntry = (move: Move): PracticeMove => ({
-  uci: move.lan, san: move.san, color: move.color, moveNumber: Number(move.before.split(' ')[5]),
+  uci: move.lan,
+  san: move.san,
+  color: move.color,
+  moveNumber: Number(move.before.split(' ')[5]),
 })
 
 function PracticeMoveRows({ moves }: { moves: PracticeMove[] }) {
@@ -76,23 +142,35 @@ function PracticeMoveRows({ moves }: { moves: PracticeMove[] }) {
     rows.set(move.moveNumber, row)
   }
 
-  return <table className="w-full table-fixed border-collapse text-left text-sm">
-    <caption className="mb-2 text-left font-bold">Moves</caption>
-    <thead className="bg-stone-100 text-stone-700">
-      <tr>
-        <th scope="col" className="w-12 px-2 py-2">No.</th>
-        <th scope="col" className="px-3 py-2">White</th>
-        <th scope="col" className="px-3 py-2">Black</th>
-      </tr>
-    </thead>
-    <tbody>
-      {[...rows].map(([number, row]) => <tr key={number} className="border-b border-stone-200">
-        <th scope="row" className="px-2 py-2 font-normal text-stone-600">{number}</th>
-        <td className="px-3 py-2 font-semibold">{row.w ?? '—'}</td>
-        <td className="px-3 py-2 font-semibold">{row.b ?? '—'}</td>
-      </tr>)}
-    </tbody>
-  </table>
+  return (
+    <table className="w-full table-fixed border-collapse text-left text-sm">
+      <caption className="mb-2 text-left font-bold">Moves</caption>
+      <thead className="bg-stone-100 text-stone-700">
+        <tr>
+          <th scope="col" className="w-12 px-2 py-2">
+            No.
+          </th>
+          <th scope="col" className="px-3 py-2">
+            White
+          </th>
+          <th scope="col" className="px-3 py-2">
+            Black
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {[...rows].map(([number, row]) => (
+          <tr key={number} className="border-b border-stone-200">
+            <th scope="row" className="px-2 py-2 font-normal text-stone-600">
+              {number}
+            </th>
+            <td className="px-3 py-2 font-semibold">{row.w ?? '—'}</td>
+            <td className="px-3 py-2 font-semibold">{row.b ?? '—'}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  )
 }
 
 const reminders = {
@@ -101,36 +179,93 @@ const reminders = {
   T3: 'After I move, what is my opponent’s strongest reply?',
 }
 
-export default function MistakePractice({ view, busy, step, request }: {
-  request:import("../lib/mistakeClient").LibraryRequest
-  view: PracticeView; busy: boolean; step: (step: string, uci?: string) => void
+export default function MistakePractice({
+  view,
+  busy,
+  step,
+  request,
+  manage,
+  sessionInfo,
+  pause,
+}: {
+  sessionInfo: ReactNode
+  pause: ReactNode
+  manage: ReactNode
+  request: import('../lib/mistakeClient').LibraryRequest
+  view: PracticeView
+  busy: boolean
+  step: (step: string, uci?: string) => void
 }) {
-  const [showReply, setShowReply] = useState(false)
-  const [pendingMove, setPendingMove] = useState<{ revision: number; move: Move } | null>(null)
+  const [demonstration, setDemonstration] = useState<Move | null>(null)
+  const [reviewOpen, setReviewOpen] = useState(false)
+  const [pendingMove, setPendingMove] = useState<{
+    revision: number
+    move: Move
+  } | null>(null)
   const [exploredMoves, setExploredMoves] = useState<Move[] | null>(null)
   const detail = view.outcome ? view.detail : undefined
   const originalFen = detail?.fen
   const attemptUci = view.move?.uci
   const playedUci = detail?.played
   const bestUci = detail?.answers.find((answer) => answer.points > 0)?.uci
-  const openingMove = useMemo(() => originalFen ? legalUci(originalFen, attemptUci) : null, [originalFen, attemptUci])
-  const originalPlayed = useMemo(() => originalFen ? legalUci(originalFen, playedUci) : null, [originalFen, playedUci])
-  const best = useMemo(() => originalFen ? legalUci(originalFen, bestUci) : null, [originalFen, bestUci])
-  const analysisMoves = exploredMoves ?? (openingMove ? [openingMove] : [])
+  const openingMove = useMemo(
+    () => (originalFen ? legalUci(originalFen, attemptUci) : null),
+    [originalFen, attemptUci],
+  )
+  const originalPlayed = useMemo(
+    () => (originalFen ? legalUci(originalFen, playedUci) : null),
+    [originalFen, playedUci],
+  )
+  const best = useMemo(() => (originalFen ? legalUci(originalFen, bestUci) : null), [originalFen, bestUci])
+  const initial = view.outcome === 'revealed' ? best : openingMove
+  const line = exploredMoves ?? (initial ? [initial] : [])
+  const current = line.length === 1 ? line[0] : undefined
+  const accepted = current && detail?.answers.some((a) => a.points > 0 && a.uci === current.lan)
+  const attempt = current && current.lan === attemptUci
+  const solved = attempt && view.outcome === 'solved'
+  const comparing = !!current && !accepted && !solved
   const pending = busy && pendingMove?.revision === view.revision ? pendingMove.move : null
   const incorrect = !view.outcome && Boolean(view.feedback)
   const review = view.review
-  const reply = incorrect ? legalUci(view.fen, review?.reply) : null
-  const shown = showReply && reply
-  const boardFen = detail ? analysisMoves.at(-1)?.after ?? detail.fen : shown ? shown.after : pending?.after ?? view.fen
-  const moves = detail ? analysisMoves.map(moveEntry) : pending ? [moveEntry(pending)] : view.move ? [view.move] : []
+  const baseFen = detail ? (line.at(-1)?.after ?? detail.fen) : (pending?.after ?? view.fen)
+  const shown = demonstration?.before === baseFen ? demonstration : null
+  const boardFen = shown?.after ?? baseFen
+  const moves = detail ? line.map(moveEntry) : pending ? [moveEntry(pending)] : view.move ? [view.move] : []
   if (shown) moves.push(moveEntry(shown))
-  const analysisComplete = Boolean(detail && new Chess(boardFen).isGameOver())
+
+  // Demonstrations never submit a practice move or change the recorded result.
+  const explain = incorrect || comparing
+  const game = useMemo(() => new Chess(boardFen), [boardFen])
+  const complete = game.isGameOver()
+  const canReply = !shown && game.turn() !== view.color && !complete
+  const verifiedReply =
+    (incorrect || (attempt && comparing)) && !shown ? legalUci(baseFen, review?.reply) : null
+  const evaluation = usePositionEvaluation(
+    boardFen,
+    view.color,
+    (!!detail && reviewOpen) || (explain && canReply && !verifiedReply),
+  )
+  const reply = verifiedReply ?? legalUci(boardFen, evaluation.reply)
+  const showMe = shown ? (
+    <LibraryButton onClick={() => setDemonstration(null)}>Back to my move</LibraryButton>
+  ) : canReply && (explain || detail) ? (
+    <LibraryButton
+      primary={!!detail && comparing}
+      disabled={!reply || busy}
+      onClick={() => setDemonstration(reply)}
+    >
+      {evaluation.score === 'Unavailable' && !reply ? 'Reply unavailable' : 'Show me'}
+    </LibraryButton>
+  ) : null
+  const explore = (moves: Move[]) => {
+    setDemonstration(null)
+    setExploredMoves(moves)
+  }
   const play = (uci: string) => {
     const move = legalUci(boardFen, uci)
     if (!move) return
     if (detail) {
-      setExploredMoves([...analysisMoves, move])
+      explore(shown ? [...line, shown, move] : [...line, move])
     } else {
       setPendingMove({ revision: view.revision, move })
       step('move', uci)
@@ -138,85 +273,265 @@ export default function MistakePractice({ view, busy, step, request }: {
   }
   const act = (action: string) => {
     setPendingMove(null)
-    setShowReply(false)
+    setDemonstration(null)
     step(action)
   }
 
-  return <section className={`${panel} space-y-4`}>
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <h2 className="text-xl font-bold">Position {view.number} of {view.total}</h2>
-      <LibraryButton onClick={() => act('end')} disabled={busy}>End session</LibraryButton>
-    </div>
-    <div className="grid min-w-0 items-start gap-5 md:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
-      <div className="min-w-0 max-w-[34rem] space-y-3">
-        <MistakePositionBoard fen={boardFen} color={view.color}
-          lastMove={moves.at(-1)?.uci ?? detail?.previousMove ?? view.previousMove}
-          disabled={busy || Boolean(view.outcome && !detail) || Boolean(incorrect && view.move) || analysisComplete}
-          showInput={!incorrect && !analysisComplete} onMove={play} />
-        {detail && <MistakePositionEvaluation fen={boardFen} color={view.color} onBestReply={play} />}
-      </div>
-      <div className="min-w-0 space-y-4">
-        <div role="status" className="space-y-1">
-          {view.outcome === 'solved' && <p className="rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-2xl font-black text-emerald-950">{review?.alternative ? review.message : 'Correct!'}</p>}
-          {review?.alternative && <p className="text-sm">Compare your move {openingMove?.san} with the saved move {best?.san} on the board.</p>}
-          {view.outcome === 'revealed' && <p className="rounded-xl border border-stone-200 bg-stone-50 px-4 py-3 text-xl font-bold">Solution revealed</p>}
-          {incorrect && <div className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-amber-950">
-            <p className="text-lg font-bold">{review?.message ?? 'That move misses the solution'}</p>
-            {review?.thinking && <p className="mt-2 text-sm">
-              <strong>{review.thinking} · {thinkingErrors[review.thinking]}</strong><br />
-              {reminders[review.thinking]}
-            </p>}
-            {shown && <p className="mt-2 font-semibold">{colors[shown.color]} replies {shown.san}</p>}
-          </div>}
-          {pending && <p className="font-semibold">Checking {pending.san}…</p>}
-          {!view.outcome && !incorrect && !pending && <>
-            <p className="text-lg font-bold">{colors[view.color]} to move</p>
-            <p className="text-sm">Find a good move from this position.</p>
-          </>}
-        </div>
-        {!view.outcome && <>
-          {view.visibleHints.map((hint) => <p key={hint.number} className="break-words rounded-lg bg-amber-50 p-3 text-sm"><strong>Hint {hint.number}</strong> · {hint.text}</p>)}
-          <div className="flex flex-wrap gap-2">
-            {reply && <LibraryButton disabled={busy} onClick={() => setShowReply(!showReply)}>
-              {shown ? 'Back to my move' : 'Show me'}
-            </LibraryButton>}
-            {incorrect && <LibraryButton primary disabled={busy} onClick={() => act('retry')}>Retry</LibraryButton>}
-            {view.nextHint !== null && <LibraryButton disabled={busy} onClick={() => act('hint')}>Hint {view.nextHint}</LibraryButton>}
-            <LibraryButton disabled={busy} onClick={() => act('reveal')}>Show solution</LibraryButton>
+  const category = mistakeTypes[(detail?.type ?? view.gameMistake) as keyof typeof mistakeTypes]
+  const context = [view.opponent && 'vs. ' + view.opponent, view.date && shortDate(view.date)]
+    .filter(Boolean)
+    .join(' · ')
+  const hints = view.visibleHints.map((hint) => (
+    <p key={hint.number} className="break-words text-sm">
+      <strong>Hint {hint.number}</strong> · {hint.text}
+    </p>
+  ))
+  const hintButton = view.nextHint !== null && (
+    <LibraryButton disabled={busy} onClick={() => act('hint')}>
+      Hint {view.nextHint}
+    </LibraryButton>
+  )
+
+  const status = () => {
+    if (pending) return <h2>Checking {pending.san}…</h2>
+    if (shown)
+      return (
+        <>
+          <h2>
+            {colors[shown.color]} replies {shown.san}
+          </h2>
+          {shown.san.endsWith('#') ? (
+            <p>Checkmate.</p>
+          ) : (
+            shown.captured && (
+              <p>
+                Your opponent takes your {pieceNames[shown.captured]}
+                {shown.isEnPassant() ? ' en passant' : ' on ' + shown.to}.
+              </p>
+            )
+          )}
+        </>
+      )
+    if (incorrect)
+      return (
+        <>
+          <h2>
+            {verifiedReply?.captured && !verifiedReply.san.endsWith('#')
+              ? 'Your ' + pieceNames[verifiedReply.captured] + ' can be taken.'
+              : (review?.message ?? 'Try another move')}
+          </h2>
+          {review?.thinking && <p>{reminders[review.thinking]}</p>}
+        </>
+      )
+    if (!view.outcome)
+      return (
+        <>
+          <h2>Find the best move</h2>
+          <p>{colors[view.color]} to move</p>
+          {context && <p className="text-sm text-stone-500">{context}</p>}
+        </>
+      )
+    if (solved)
+      return (
+        <>
+          <h2 className="text-emerald-800">{review?.alternative ? review.message : 'Correct!'}</h2>
+          <p className="font-bold">{current.san}</p>
+        </>
+      )
+    if (comparing)
+      return (
+        <>
+          <h2>
+            {current.lan === playedUci ? 'In the game you played' : 'You tried'} {current.san}.
+          </h2>
+          {canReply && <p>What can your opponent do now?</p>}
+        </>
+      )
+    if (accepted)
+      return (
+        <>
+          <h2>{view.outcome === 'revealed' ? 'Solution revealed' : 'Saved solution'}</h2>
+          <p className="font-bold">{current.san}</p>
+        </>
+      )
+    return <h2>{line.length ? 'Exploring ' + line.at(-1)?.san : 'Starting position'}</h2>
+  }
+
+  return (
+    <MistakePositionBoard
+      fen={boardFen}
+      color={view.color}
+      lastMove={moves.at(-1)?.uci ?? detail?.previousMove ?? view.previousMove}
+      disabled={busy || !!(view.outcome && !detail) || incorrect || complete}
+      showInput={!incorrect && !complete}
+      onMove={play}
+      renderLayout={(board, input) => (
+        <section
+          aria-label="Practice position"
+          className="practice-session mx-auto grid items-center gap-4 md:grid-cols-[minmax(0,1.8fr)_minmax(19rem,1fr)] md:gap-6"
+        >
+          <div className="mx-auto w-full max-w-[min(42rem,78svh)] md:sticky md:top-4">{board}</div>
+          <div className="min-w-0 rounded-2xl border border-stone-200 bg-white text-stone-900">
+            <div className="space-y-4 px-4 py-5 text-center md:py-8">
+              <div role="status" className="space-y-2 break-words [&_h2]:text-2xl [&_h2]:font-bold">
+                {status()}
+                {(incorrect || detail) && category && (
+                  <span className="inline-block rounded-full bg-amber-100 px-3 py-1 text-sm font-semibold text-amber-900">
+                    In your game · {category}
+                  </span>
+                )}
+              </div>
+              {!view.outcome && !incorrect && hints}
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                {(explain || shown) && showMe}
+                {view.outcome ? (
+                  <LibraryButton primary disabled={busy} onClick={() => act('next')}>
+                    {view.number < view.total ? 'Next position' : 'Finish'}
+                  </LibraryButton>
+                ) : (
+                  <>
+                    {incorrect ? (
+                      <LibraryButton primary disabled={busy} onClick={() => act('retry')}>
+                        Try again
+                      </LibraryButton>
+                    ) : (
+                      hintButton
+                    )}
+                    <LibraryButton disabled={busy} onClick={() => act('reveal')}>
+                      Show solution
+                    </LibraryButton>
+                  </>
+                )}
+              </div>
+            </div>
+            <details
+              className="border-t border-stone-200 p-4"
+              onToggle={(e) => setReviewOpen(e.currentTarget.open)}
+            >
+              <summary className="cursor-pointer text-sm font-semibold">
+                <span className="float-right font-normal text-stone-500">
+                  Position {view.number} of {view.total}
+                </span>
+                Review
+              </summary>
+              <div className="mt-4 min-w-0 space-y-4 break-words text-sm">
+                <div className="flex flex-wrap gap-2 font-semibold">{sessionInfo}</div>
+                {incorrect && (
+                  <>
+                    {hints}
+                    {hintButton}
+                  </>
+                )}
+                {incorrect && review && (
+                  <div className="space-y-1">
+                    <p>{review.message}</p>
+                    {review.thinking && (
+                      <strong>
+                        {review.thinking} · {thinkingErrors[review.thinking]}
+                      </strong>
+                    )}
+                  </div>
+                )}
+                {detail && (
+                  <div
+                    className="flex flex-wrap gap-2 [&_button[aria-pressed=true]]:border-amber-800 [&_button[aria-pressed=true]]:bg-amber-50"
+                    role="group"
+                    aria-label="Compare moves"
+                  >
+                    {openingMove && openingMove.lan !== best?.lan && openingMove.lan !== playedUci && (
+                      <LibraryButton
+                        aria-pressed={!shown && !!attempt}
+                        onClick={() => explore([openingMove])}
+                      >
+                        My move {openingMove.san}
+                      </LibraryButton>
+                    )}
+                    {originalPlayed && originalPlayed.lan !== best?.lan && (
+                      <LibraryButton
+                        aria-pressed={!shown && current?.lan === playedUci}
+                        onClick={() => explore([originalPlayed])}
+                      >
+                        Played {originalPlayed.san}
+                      </LibraryButton>
+                    )}
+                    {best && (
+                      <LibraryButton
+                        aria-pressed={!shown && current?.lan === best.lan}
+                        onClick={() => explore([best])}
+                      >
+                        {review?.alternative ? 'Saved' : 'Best'} {best.san}
+                      </LibraryButton>
+                    )}
+                  </div>
+                )}
+                {detail && <EvaluationScore score={evaluation.score} color={view.color} />}
+                {detail && (
+                  <div className="flex flex-wrap gap-2">
+                    {!explain && !shown && showMe}
+                    <LibraryButton
+                      disabled={!moves.length}
+                      onClick={() => (shown ? setDemonstration(null) : explore(line.slice(0, -1)))}
+                    >
+                      Undo
+                    </LibraryButton>
+                    <LibraryButton disabled={!moves.length} onClick={() => explore([])}>
+                      Reset to original
+                    </LibraryButton>
+                  </div>
+                )}
+                {input}
+                {moves.length > 0 && <PracticeMoveRows moves={moves} />}
+
+                {detail && (
+                  <>
+                    <details>
+                      <summary className="cursor-pointer font-bold">Mistake details</summary>
+                      <div className="mt-3">
+                        <SolutionDetails detail={detail} />
+                        {manage}
+                      </div>
+                    </details>
+                    <CoachFlag key={detail.id} id={detail.id} request={request} />
+                    <SourceGame detail={detail} />
+                  </>
+                )}
+                {(!view.outcome || view.number < view.total) && (
+                  <div className="flex flex-wrap gap-2">
+                    {pause}
+                    <LibraryButton onClick={() => act('end')} disabled={busy}>
+                      End session
+                    </LibraryButton>
+                  </div>
+                )}
+              </div>
+            </details>
           </div>
-        </>}
-        {moves.length > 0 && <PracticeMoveRows moves={moves} />}
-        {view.outcome && <>
-          {detail && <div className="space-y-2" aria-label="Analysis controls">
-            <div className="flex flex-wrap gap-2">
-              {review?.alternative && openingMove &&
-                <LibraryButton onClick={() => setExploredMoves([openingMove])}>My move {openingMove.san}</LibraryButton>}
-              {originalPlayed && originalPlayed.lan !== best?.lan && originalPlayed.lan !== (review?.alternative ? openingMove?.lan : undefined) &&
-                <LibraryButton onClick={() => setExploredMoves([originalPlayed])}>Played {originalPlayed.san}</LibraryButton>}
-              {best && <LibraryButton onClick={() => setExploredMoves([best])}>{review?.alternative ? 'Saved' : 'Best'} {best.san}</LibraryButton>}
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <LibraryButton disabled={!analysisMoves.length} onClick={() => setExploredMoves(analysisMoves.slice(0, -1))}>Undo</LibraryButton>
-              <LibraryButton disabled={!analysisMoves.length} onClick={() => setExploredMoves([])}>Reset to original</LibraryButton>
-            </div>
-          </div>}
-          <LibraryButton primary disabled={busy} onClick={() => act('next')}>{view.number < view.total ? 'Next position' : 'Finish'}</LibraryButton>
-          {detail && <details className="min-w-0 rounded-lg border border-stone-200 p-3">
-            <summary className="cursor-pointer font-bold">Mistake details</summary>
-            <div className="mt-3"><SolutionDetails detail={detail} /></div>
-          </details>}
-        </>}
-      </div>
-    </div>
-    {detail && <CoachFlag key={detail.id} id={detail.id} request={request}/>}
-    {detail && <SourceGame detail={detail} />}
-  </section>
+        </section>
+      )}
+    />
+  )
 }
 
-export function SessionSummary({ summary, close, label = "Back to library" }: { summary: PracticeSummary; close: () => void; label?:string }) {
-  return <section className={`${panel} space-y-3`}>
-    <h2 className="text-xl font-bold">Practice summary</h2>
-    <p>{summary.solved} of {summary.total} solved · {summary.firstTry} first-try successes · {summary.hints} {summary.hints === 1 ? 'hint' : 'hints'} used · {summary.reveals} {summary.reveals === 1 ? 'solution' : 'solutions'} revealed</p>
-    <LibraryButton primary onClick={close}>{label}</LibraryButton>
-  </section>
+export function SessionSummary({
+  summary,
+  close,
+  label = 'Back to library',
+}: {
+  summary: PracticeSummary
+  close: () => void
+  label?: string
+}) {
+  return (
+    <section className={`${panel} space-y-3`}>
+      <h2 className="text-xl font-bold">Practice summary</h2>
+      <p>
+        {summary.solved} of {summary.total} solved · {summary.firstTry} first-try successes · {summary.hints}{' '}
+        {summary.hints === 1 ? 'hint' : 'hints'} used · {summary.reveals}{' '}
+        {summary.reveals === 1 ? 'solution' : 'solutions'} revealed
+      </p>
+      <LibraryButton primary onClick={close}>
+        {label}
+      </LibraryButton>
+    </section>
+  )
 }

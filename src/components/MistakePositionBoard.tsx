@@ -1,5 +1,5 @@
 import PromotionDialog, { type PendingPromotion } from './PromotionDialog'
-import { useEffect, useId, useMemo, useState } from 'react'
+import { useEffect, useId, useMemo, useState, type ReactNode } from 'react'
 import { Chess, type Square } from 'chess.js'
 import { Chessboard, ChessboardProvider, type Arrow } from 'react-chessboard'
 import { BOARD_SQUARE_STYLES, BOARD_THEMES, BOARD_THEME_STORAGE_KEY, type BoardTheme } from '../lib/boardThemes'
@@ -37,7 +37,8 @@ function ParallelArrows({ id, arrows, color }: { id: string; arrows: Arrow[]; co
   </svg>
 }
 
-export default function MistakePositionBoard({ fen, color, disabled = false, showInput = true, arrows, lastMove, onMove }: {
+export default function MistakePositionBoard({ fen, color, disabled = false, showInput = true, renderLayout, arrows, lastMove, onMove }: {
+  renderLayout?: (board: ReactNode, input: ReactNode) => ReactNode
   fen: string; color: Color; disabled?: boolean; showInput?: boolean; arrows?: Arrow[]; lastMove?: string; onMove: (uci: string) => void
 }) {
   const id = useId()
@@ -98,7 +99,20 @@ export default function MistakePositionBoard({ fen, color, disabled = false, sho
   const comparison = parallel ? undefined : visibleArrows
   const boardArrows = moveArrow ? [moveArrow, ...(comparison ?? [])] : comparison
 
-  return <div className="w-full max-w-[34rem] space-y-3">
+  const input = showInput && <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => {
+      event.preventDefault()
+      const uci = notation.trim().toLowerCase()
+      if (/^[a-h][1-8][a-h][1-8]$/.test(uci)) moveTo(uci.slice(0, 2), uci.slice(2))
+      else submit(uci)
+    }}>
+      <label className={caption}>Enter move (UCI)
+        <input className={field} placeholder="e2e4" maxLength={5} value={notation} disabled={disabled}
+          onChange={(event) => setNotation(event.target.value)} />
+      </label>
+      <LibraryButton type="submit" disabled={disabled || !notation.trim()}>Play move</LibraryButton>
+    </form>
+
+  const boardView = <div className="w-full min-w-0 space-y-3">
     <div role="group" aria-label={moveArrow ? `Interactive chessboard, last move ${moveArrow.startSquare} to ${moveArrow.endSquare}` : 'Interactive chessboard'} className="relative overflow-hidden rounded-xl">
       <ChessboardProvider options={{
         id, position: fen, boardOrientation: color === 'b' ? 'black' : 'white',
@@ -119,18 +133,9 @@ export default function MistakePositionBoard({ fen, color, disabled = false, sho
     </div>
     {promotion && <PromotionDialog move={promotion} theme={pieces} onCancel={() => setPromotion(null)}
       onChoose={(piece) => submit(promotion.from + promotion.to + piece)} />}
-    {showInput && <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => {
-      event.preventDefault()
-      const uci = notation.trim().toLowerCase()
-      if (/^[a-h][1-8][a-h][1-8]$/.test(uci)) moveTo(uci.slice(0, 2), uci.slice(2))
-      else submit(uci)
-    }}>
-      <label className={caption}>Enter move (UCI)
-        <input className={field} placeholder="e2e4" maxLength={5} value={notation} disabled={disabled}
-          onChange={(event) => setNotation(event.target.value)} />
-      </label>
-      <LibraryButton type="submit" disabled={disabled || !notation.trim()}>Play move</LibraryButton>
-    </form>}
     {error && <p role="alert" className="text-sm text-rose-800">{error}</p>}
   </div>
+  return renderLayout ? renderLayout(boardView, input) : (
+    <div className="w-full max-w-[34rem] space-y-3">{boardView}{input}</div>
+  )
 }

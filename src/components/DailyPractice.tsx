@@ -3,7 +3,12 @@ import { reviewDate, shortDate } from '../lib/reportDates'
 import { useEffect, useRef, useState } from 'react'
 import { field, caption, panel, LibraryButton as Button } from './MistakeControls'
 import LibraryRecovery from './LibraryRecovery'
-import { errorMessage, type LibraryRequest, type PracticeView, type PracticeResult } from '../lib/mistakeClient'
+import {
+  errorMessage,
+  type LibraryRequest,
+  type PracticeView,
+  type PracticeResult,
+} from '../lib/mistakeClient'
 import { modes } from '../lib/reviewSchedule'
 import MistakePractice from './MistakePractice'
 
@@ -61,7 +66,8 @@ export function DailyPractice({
       </p>
       {!count && (
         <p>
-          Nothing due. {d.upcoming ? 'Next review ' + reviewDate(d.upcoming, d.day) + '. ' : ''}Try Custom Practice or import a game.
+          Nothing due. {d.upcoming ? 'Next review ' + reviewDate(d.upcoming, d.day) + '. ' : ''}
+          Try Custom Practice or import a game.
         </p>
       )}
       <form
@@ -165,7 +171,10 @@ export function TimedPractice({
       } else if (input.step === 'move') {
         const controller = new AbortController()
         analysis.current = controller
-        const result = await request<PracticeResult | { analyze: true }>({ ...input, check: true }, controller.signal)
+        const result = await request<PracticeResult | { analyze: true }>(
+          { ...input, check: true },
+          controller.signal,
+        )
         if ('analyze' in result) {
           if (controller.signal.aborted) return
           const checks = await checkAttempt(view.fen, String(input.uci), controller.signal).catch(() => null)
@@ -223,54 +232,69 @@ export function TimedPractice({
   }, [])
   return (
     <>
-      <div className="flex flex-wrap items-center gap-3 font-bold">
-        {modes[view.mode]}
-        {!view.outcome && !paused && (
-          <Button disabled={busy || !!error} onClick={hold}>
-            Pause
-          </Button>
-        )}
-        {paused && (
-          <Button
-            disabled={busy || !!error}
-            onClick={() => {
-              last.current = activity.current = performance.now()
-              pause(false)
-            }}
-          >
-            Continue practice
-          </Button>
-        )}
-        {view.detail && (
-          <>
-            <span>{view.mode === 'custom' ? 'Schedule unchanged' : 'Next review ' + (view.detail.due ? reviewDate(view.detail.due, day) : 'now')}</span>
-            {view.detail.retired || retired ? (
-              <span>Retired</span>
-            ) : (
-              <Button
-                disabled={busy}
-                onClick={() =>
-                  save({
-                    action: 'tools',
-                    op: 'retire',
-                    id: view.detail!.id,
-                    revision: view.detail!.scheduleRevision,
-                  })
-                }
-              >
-                Retire position
-              </Button>
-            )}
-          </>
-        )}
-      </div>
+      {paused && (
+        <Button
+          disabled={busy || !!error}
+          onClick={() => {
+            last.current = activity.current = performance.now()
+            pause(false)
+          }}
+        >
+          Continue practice
+        </Button>
+      )}
       {error && (
         <div role="alert">
           {error} <Button onClick={() => retry.current()}>Retry save</Button>{' '}
           <Button onClick={close}>Back to library</Button>
         </div>
       )}
-      {!paused && <MistakePractice request={request} view={view} busy={busy || !!error} step={step} />}
+      {!paused && (
+        <MistakePractice
+          sessionInfo={
+            <>
+              {modes[view.mode]}
+              {view.detail && view.mode !== 'custom' && (
+                <span>Next review {view.detail.due ? reviewDate(view.detail.due, day) : 'now'}</span>
+              )}
+            </>
+          }
+          pause={
+            !view.outcome && (
+              <Button disabled={busy || !!error} onClick={hold}>
+                Pause
+              </Button>
+            )
+          }
+          manage={
+            view.detail && (
+              <div className="mt-3">
+                {view.detail.retired || retired ? (
+                  <span>Retired</span>
+                ) : (
+                  <Button
+                    disabled={busy}
+                    onClick={() =>
+                      save({
+                        action: 'tools',
+                        op: 'retire',
+                        id: view.detail!.id,
+                        revision: view.detail!.scheduleRevision,
+                      })
+                    }
+                  >
+                    Retire position
+                  </Button>
+                )}
+              </div>
+            )
+          }
+          request={request}
+          view={view}
+          busy={busy || !!error}
+          step={step}
+        />
+      )}
     </>
   )
 }

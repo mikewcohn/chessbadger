@@ -1409,3 +1409,29 @@ test('alternative credit is atomic, survives resume and backup, and leaves saved
   assert.equal(end.summary.firstTry,1)
   assert.equal(end.summary.solved,1)
 })
+
+test('single-position shortcut selects only the requested match and preserves schedules and unrelated sessions', async (t) => {
+  const { call, list, sqlite } = database(t)
+  await call('import', { files, selection: normalChoices })
+  const [white] = (await list({ color: ['w'] })).entries
+  const input = { filters: emptyFilters, mode: 'custom', positionId: white.id, limit: 1 }
+  const view = (await call('start', input)).body
+  assert.equal(view.total, 1)
+  assert.equal(view.color, 'w')
+  assert.equal(view.mode, 'custom')
+  assert.equal(view.opponent, white.opponent)
+  assert.equal(view.date, white.date)
+  assert.equal(view.gameMistake, undefined)
+  assert.equal(view.detail, undefined)
+  assert.equal((await call('start', { ...input, mode: 'review' })).status, 400)
+  const replace = { ...input, replace: view.session, replaceRevision: view.revision }
+  assert.equal((await call('start', { ...replace, filters: { ...emptyFilters, color: ['b'] } })).status, 400)
+  assert.equal((await call('practice', { step: 'resume' })).body.session, view.session)
+  assert.equal((await call('start', input, 'two')).status, 400)
+  const solved = (await call('practice', {
+    session: view.session, number: 1, revision: view.revision, step: 'move', uci: 'd1h5',
+  })).body
+  assert.equal(solved.outcome, 'solved')
+  assert.equal(solved.detail.id, white.id)
+  assert.equal(sqlite.prepare('SELECT sum(schedule_revision) n FROM player_mistakes').get().n, 0)
+})

@@ -331,7 +331,7 @@ function SignedInLibrary({ request, handle }: { request: LibraryRequest; handle:
     if (input.action === 'practice') void run<PracticeResult>(input, setPractice)
     else void run(input, changed)
   }
-  const start = (mode: string, limit: number | null) => {
+  const start = (mode: string, limit: number | null, positionId?: string) => {
     const active = today?.active
     if (
       active &&
@@ -339,8 +339,11 @@ function SignedInLibrary({ request, handle }: { request: LibraryRequest; handle:
     )
       return
     void run<PracticeResult>(
-      { action: 'start', mode, filters, limit, replace: active?.id, replaceRevision: active?.revision },
-      setPractice,
+      { action: 'start', mode, filters, limit, positionId, replace: active?.id, replaceRevision: active?.revision },
+      (result) => {
+        setPractice(result)
+        window.scrollTo(0, 0)
+      },
     )
   }
   const due = today ? today.fresh + today.overdue + today.today : 0
@@ -447,6 +450,7 @@ function SignedInLibrary({ request, handle }: { request: LibraryRequest; handle:
         <>
           <section className={panel + ' space-y-4'}>
             <h2 className="text-xl font-bold" id="custom-practice">Custom Practice</h2>
+            <p className="text-sm text-stone-600">Select a game to review it, or use Practice this position to try a single move without changing its schedule.</p>
             <details>
               <summary className="mb-3 cursor-pointer font-bold">Practice filters</summary>
               <LibraryFilters filters={filters} update={update} clear={clear} />
@@ -511,24 +515,25 @@ function SignedInLibrary({ request, handle }: { request: LibraryRequest; handle:
             <ul className="divide-y divide-stone-200">
               {!listError &&
                 list?.entries.map((item, index) => (
-                  <li key={item.id}>
+                  <li key={item.id} className="flex flex-col gap-2 py-3 md:flex-row md:items-center md:gap-4">
                     <button
                       type="button"
                       disabled={busy || loading}
                       onClick={() => void open((list.page - 1) * pageSize + index, {
                         data: list, query: { action: 'list', filters }, setPage,
                       })}
-                      className="grid w-full cursor-pointer gap-1 rounded-lg px-2 py-3 text-left hover:bg-amber-50 disabled:cursor-default sm:grid-cols-[minmax(10rem,1fr)_minmax(8rem,1fr)_minmax(12rem,1.6fr)] sm:gap-3"
+                      className="grid min-w-0 grow cursor-pointer gap-1 rounded-lg px-2 py-1 text-left hover:bg-amber-50 disabled:cursor-default sm:grid-cols-[1fr_10rem] sm:gap-3"
                     >
                       <span className="break-words font-bold">
                         {item.opponent || 'Unknown opponent'}{' '}
                         <span className="font-normal text-stone-600">· {moveLabel(item)}</span>
                       </span>
                       <span className="text-sm text-stone-700">{item.date ? shortDate(item.date) : 'Unknown date'}</span>
-                      <span className="text-sm">
-                        {mistakeTypes[item.type as keyof typeof mistakeTypes] || 'Unclassified'} · {thinkingErrors[item.thinking as keyof typeof thinkingErrors] || 'Unclassified'}
-                      </span>
                     </button>
+                    <LibraryButton className="shrink-0" disabled={busy || loading}
+                      onClick={() => start('custom', 1, item.id)}>
+                      Practice this position
+                    </LibraryButton>
                   </li>
                 ))}
             </ul>
