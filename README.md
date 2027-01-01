@@ -349,8 +349,9 @@ is reconstructed from an old summary.
   practice share a schedule. Only the first grade for each active position
   on a local calendar day updates its review date and streak. Repeated
   sessions still appear in history. Retired positions stay retired.
-  Review, practice launched inside game review and exploring variations
-  leave the schedule unchanged.
+  Once Review game shows the answer, practicing that position anywhere
+  leaves its schedule unchanged for the rest of your local day.
+  Exploring variations never affects scheduling.
 - Filter by game date and last practice separately. Select multiple values
   within a field for alternatives. Different fields narrow the matches.
   Relative months use your saved zone. Previously saved sets remain in backups.

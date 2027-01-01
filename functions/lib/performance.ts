@@ -132,6 +132,15 @@ const revision = async (db: DB, owner: string) =>
       .bind(owner)
       .first<{ version: number }>()
   )?.version ?? 0
+async function markReviewed(db: DB, owner: string, id: string, game?: string) {
+  const day = localDay((await preferences(db, owner)).zone)
+  await db.prepare(`INSERT INTO game_review_days (player_id, mistake_id, day)
+    SELECT player_id, id, ? FROM player_mistakes
+    WHERE player_id=? AND id=? AND (? IS NULL OR game_id=?)
+    ON CONFLICT(player_id, mistake_id) DO UPDATE SET day=excluded.day`)
+    .bind(day, owner, id, game ?? null, game ?? null).run()
+}
+
 const pageSize = 20
 export async function performanceAction(db: DB, owner: string, i: Row) {
   check(['playing', 'training'].includes(i.dashboard))
@@ -145,6 +154,7 @@ export async function performanceAction(db: DB, owner: string, i: Row) {
       SELECT game_id FROM player_mistakes WHERE player_id=? AND id=?
     ) AND (identified_by <> 'practice' OR id=?) ORDER BY ply`)
       .bind(owner, owner, detail.id, detail.id).all<{ id: string }>()
+    if (detail.answers.some(answer => answer.points > 0)) await markReviewed(db, owner, detail.id)
     return { detail, mistakes: results.map(row => row.id) }
   }
   if (i.op === 'game') {
@@ -154,6 +164,7 @@ export async function performanceAction(db: DB, owner: string, i: Row) {
       .bind(owner, i.id)
       .first()
     check(row, 'Game unavailable.')
+    if (typeof i.answerPosition === 'string') await markReviewed(db, owner, i.answerPosition, i.id)
     return row
   }
   if (i.op === 'remove') {

@@ -810,9 +810,12 @@ export const practiceAction = async (db: Database, owner: string, input: Record<
       (input.step === 'move' || input.step === 'reveal') &&
       // An encounter's activity day can change on a later retry. Recover the
       // original scheduling day from the immutable interval, including old backups.
-      !(await db.prepare(`SELECT 1 FROM library_encounters
-        WHERE player_id=? AND mistake_id=? AND schedule IS NOT NULL
-        AND date(json_extract(schedule,'$.after.due'), '-' || json_extract(schedule,'$.after.days') || ' days')=?
+      !(await db.prepare(`SELECT 1 FROM game_review_days
+        WHERE player_id=?1 AND mistake_id=?2 AND day=?3
+        UNION ALL
+        SELECT 1 FROM library_encounters
+        WHERE player_id=?1 AND mistake_id=?2 AND schedule IS NOT NULL
+        AND date(json_extract(schedule,'$.after.due'), '-' || json_extract(schedule,'$.after.days') || ' days')=?3
         LIMIT 1`).bind(owner, pos.mistake_id, day).first())
     ) {
       const after = schedule(day, pos.streak, c.tried || c.outcome === 'revealed', c.hintStage)

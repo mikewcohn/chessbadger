@@ -908,7 +908,12 @@ function Dashboard({
                           className="btn"
                           onClick={() =>
                             run(
-                              () => request<Source>({ ...api, op: 'game', id: f.game }),
+                              () => request<Source>({
+                                ...api,
+                                op: 'game',
+                                id: f.game,
+                                answerPosition: f.move ? f.position : undefined,
+                              }),
                               (g) => {
                                 view({ ...g, ply: f.ply, move: f.move, info: f.info })
                                 present()

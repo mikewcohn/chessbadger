@@ -21,7 +21,7 @@ const normalChoices = [choice(0, 'b', selected(4)), choice(1, 'w', selected(5))]
 function database(t, migrate = true) {
   const sqlite = new DatabaseSync(':memory:')
   t.after(() => sqlite.close())
-  for (const name of ['0001_d1_schema', '0004_players', '0027_add_practice_sessions', '0093_add_private_mistake_library', '0094_game_analysis', '0095_daily_practice','0096_performance','0097_coaching','0098_mistake_log', ...(migrate ? ['0099_one_mistake_per_move'] : []), '0100_import_analysis']) {
+  for (const name of ['0001_d1_schema', '0004_players', '0027_add_practice_sessions', '0093_add_private_mistake_library', '0094_game_analysis', '0095_daily_practice','0096_performance','0097_coaching','0098_mistake_log', ...(migrate ? ['0099_one_mistake_per_move'] : []), '0100_import_analysis','0101_game_review_days']) {
     sqlite.exec(readFileSync(new URL(`../migrations/${name}.sql`, import.meta.url), 'utf8'))
   }
   for (const token of ['one', 'two']) {
@@ -1524,4 +1524,37 @@ test('game review is private, starts before the selected move and finds other mi
   const solved=(await call('practice',{session:view.session,revision:view.revision,number:1,step:'move',uci:'g1f3'})).body
   assert.equal(solved.detail.scheduleRevision,1)
   assert.equal(solved.detail.id,entries[0].id)
+})
+
+test('reviewing an answer protects that position until local midnight, including sessions already open', async (t) => {
+  const { call, list, sqlite } = database(t)
+  let now = Date.parse('2027-01-01T06:55Z')
+  t.mock.method(Date, 'now', () => now)
+  await call('tools', { op: 'zone', value: 'America/Denver' })
+  await call('import', { files, selection: [normalChoices[1]] })
+  const [white] = (await list()).entries
+  const daily = (await call('start', { mode: 'daily', limit: 1 })).body
+  const single = async () => (await call('start', {
+    mode: 'custom', filters: emptyFilters, positionId: white.id, limit: 1,
+  })).body
+  const act = async (v, step, uci) => {
+    const r = await call('practice', { session: v.session, revision: v.revision, number: 1, step, uci })
+    assert.equal(r.status, 200, r.body.error)
+    return r.body
+  }
+  const review = { dashboard: 'playing', op: 'reviewGame', id: white.id }
+  assert.equal((await call('performance', review)).status, 200)
+  assert.equal((await call('performance', review)).status, 200)
+  assert.equal((await act(await single(), 'move', 'd1h5')).detail.scheduleRevision, 0)
+  const miss = await act(daily, 'move', 'b1c3')
+  const revealed = await act(miss, 'reveal')
+  assert.equal(revealed.detail.due, null)
+  await act(revealed, 'next')
+  assert.equal((await act(await single(), 'reveal')).detail.scheduleRevision, 0)
+  assert.equal(sqlite.prepare('SELECT count(schedule) n FROM library_encounters').get().n, 0)
+  now += 10 * 60 * 1000
+  const tomorrow = await act(await single(), 'move', 'd1h5')
+  assert.equal(tomorrow.detail.scheduleRevision, 1)
+  assert.equal(tomorrow.detail.streak, 1)
+  assert.equal(tomorrow.detail.due, '2027-01-08')
 })
