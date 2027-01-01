@@ -46,7 +46,7 @@ export default function PlayerNav() {
 
   return (
     <a
-      className="rounded-lg border border-stone-300 px-3 py-2 text-sm font-bold text-stone-700 transition hover:border-amber-700 hover:text-amber-900"
+      className="player-account rounded-lg border border-stone-300 px-3 py-2 text-sm font-bold text-stone-700 transition hover:border-amber-700 hover:text-amber-900"
       href={player ? `/players/${player.slug}` : '/players'}
     >
       {player?.handle ?? 'Sign in'}

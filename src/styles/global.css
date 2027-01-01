@@ -1,8 +1,74 @@
 @import "tailwindcss";
 
+@theme inline {
+  --color-canvas: var(--bg);
+  --color-surface: var(--surface);
+  --color-piece-tray: light-dark(#fafaf9, #d7cfc0);
+  --color-piece-hover: light-dark(#fef3c7, #ffe1ae);
+
+  /* Map color roles independently so button fills, labels and interaction states
+     keep their contrast without changing the underlying Tailwind palette. */
+  --background-color-stone-50: light-dark(var(--color-stone-50), var(--inset));
+  --background-color-stone-100: light-dark(var(--color-stone-100), #393530);
+  --background-color-stone-200: light-dark(var(--color-stone-200), var(--rule));
+  --background-color-stone-300: light-dark(var(--color-stone-300), #504b45);
+  --background-color-amber-50: light-dark(var(--color-amber-50), var(--note));
+  --background-color-amber-100: light-dark(var(--color-amber-100), var(--highlight));
+  --background-color-emerald-50: light-dark(var(--color-emerald-50), #16392e);
+  --background-color-emerald-100: light-dark(var(--color-emerald-100), #1a4939);
+  --background-color-rose-50: light-dark(var(--color-rose-50), #462529);
+
+  --text-color-stone-400: light-dark(var(--color-stone-400), #ada498);
+  --text-color-stone-500: light-dark(var(--color-stone-500), var(--muted));
+  --text-color-stone-600: light-dark(var(--color-stone-600), var(--annotation));
+  --text-color-stone-700: light-dark(var(--color-stone-700), var(--secondary));
+  --text-color-stone-800: light-dark(var(--color-stone-800), var(--body-copy));
+  --text-color-stone-900: light-dark(var(--color-stone-900), var(--heading));
+  --text-color-stone-950: light-dark(var(--color-stone-950), var(--heading));
+  --text-color-amber-700: light-dark(var(--color-amber-700), #ffe3b9);
+  --text-color-amber-800: light-dark(var(--color-amber-800), var(--link));
+  --text-color-amber-900: light-dark(var(--color-amber-900), var(--link));
+  --text-color-amber-950: light-dark(var(--color-amber-950), #ffdaab);
+  --text-color-emerald-700: light-dark(var(--color-emerald-700), var(--success));
+  --text-color-emerald-800: light-dark(var(--color-emerald-800), var(--success));
+  --text-color-emerald-950: light-dark(var(--color-emerald-950), #b8f4d1);
+  --text-color-rose-700: light-dark(var(--color-rose-700), #ffc7cb);
+  --text-color-rose-800: light-dark(var(--color-rose-800), var(--danger));
+  --text-color-rose-900: light-dark(var(--color-rose-900), var(--danger));
+  --text-color-rose-950: light-dark(var(--color-rose-950), #ffcad0);
+  --text-color-red-700: light-dark(var(--color-red-700), var(--danger));
+
+  --border-color-stone-200: light-dark(var(--color-stone-200), var(--rule));
+  --border-color-stone-300: light-dark(var(--color-stone-300), var(--control-border));
+  --border-color-stone-500: light-dark(var(--color-stone-500), var(--muted));
+  --border-color-stone-700: light-dark(var(--color-stone-700), var(--secondary));
+  --border-color-amber-200: light-dark(var(--color-amber-200), #896339);
+  --border-color-amber-300: light-dark(var(--color-amber-300), #ad7942);
+  --border-color-emerald-200: light-dark(var(--color-emerald-200), #397b5c);
+  --border-color-emerald-300: light-dark(var(--color-emerald-300), #54936f);
+  --border-color-rose-200: light-dark(var(--color-rose-200), #975058);
+  --border-color-rose-300: light-dark(var(--color-rose-300), #b5636c);
+
+  --outline-color-amber-700: light-dark(var(--color-amber-700), var(--link));
+  --outline-color-amber-800: light-dark(var(--color-amber-800), var(--link));
+}
+
 :root {
   --bg: #eef6ff;
   --panel: #fffaf2;
+  --surface: #fff;
+  --inset: #fafaf9;
+  --rule: #e7e5e4;
+  --control-border: #d6d3d1;
+  --heading: #0c0a09;
+  --body-copy: #292524;
+  --secondary: #44403c;
+  --annotation: #57534e;
+  --note: #fffbeb;
+  --highlight: #fef3c7;
+  --link: #92400e;
+  --success: #047857;
+  --danger: #be123c;
   --text: #1f2933;
   --muted: #667085;
   --accent: #8b4513;
@@ -37,13 +103,69 @@ a:not([class]) {
   margin-inline: auto;
 }
 
-.site-header {
-  background: rgba(255, 250, 242, 0.88);
-  border-bottom: 1px solid var(--border);
-  position: sticky;
-  top: 0;
-  backdrop-filter: blur(10px);
-  z-index: 10;
+/* Keep print and the chessboard palettes independent of the screen theme. */
+@media screen and (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg: #1b1a18;
+    --surface: #272522;
+    --panel: var(--surface);
+    --inset: #322f2b;
+    --rule: #504b45;
+    --control-border: #70685e;
+    --heading: #faf6ed;
+    --text: var(--heading);
+    --body-copy: #eee9df;
+    --secondary: #ded8ce;
+    --annotation: #cec6bb;
+    --muted: #bbb2a6;
+    --accent: #ffac55;
+    --accent-dark: #ffc583;
+    --link: var(--accent-dark);
+    --border: var(--rule);
+    --note: #3d3022;
+    --highlight: #533b21;
+    --shadow: 0 12px 32px #0004;
+    --success: #8ce6ba;
+    --danger: #ffabb1;
+  }
+
+  :focus-visible { outline-color: var(--link); }
+  input, textarea, select { accent-color: var(--accent); }
+
+  body > header {
+    background: var(--surface);
+    border-color: var(--rule);
+
+    & a, & summary {
+      color: var(--heading);
+    }
+
+    & details nav {
+      background: var(--surface);
+      border-color: #575149;
+      box-shadow: 0 12px 32px #0006;
+    }
+
+    & summary, & .player-account {
+      background: var(--inset);
+      border-color: #655e55;
+    }
+
+    & nav a:hover, & nav a[aria-current="page"], & summary:hover, & details[open] summary {
+      background: #403a32;
+      color: var(--link);
+    }
+
+    & summary:hover, & details[open] summary, & .player-account:hover {
+      border-color: var(--link);
+    }
+
+    & :focus-visible {
+      outline: 2px solid var(--link);
+      outline-offset: 2px;
+    }
+  }
 }
 
 .nav {
@@ -146,7 +268,7 @@ h3 {
 }
 
 .article-prose {
-  color: #292524;
+  color: var(--body-copy);
   font-size: 1.125rem;
   line-height: 1.85;
 }
@@ -161,7 +283,7 @@ h3 {
   line-height: 1.15;
   font-weight: 900;
   letter-spacing: -0.03em;
-  color: #0c0a09;
+  color: var(--heading);
 }
 
 .article-prose h3 {
@@ -169,7 +291,7 @@ h3 {
   font-size: 1.5rem;
   line-height: 1.2;
   font-weight: 900;
-  color: #0c0a09;
+  color: var(--heading);
 }
 
 .article-prose p {
@@ -186,14 +308,14 @@ h3 {
 }
 
 .article-prose a {
-  color: #92400e;
+  color: var(--link);
   font-weight: 700;
 }
 
 .article-prose blockquote {
   border-left: 4px solid #f59e0b;
   padding-left: 1.25rem;
-  color: #57534e;
+  color: var(--annotation);
   font-style: italic;
 }
 
@@ -206,9 +328,9 @@ h3 {
 .pgn-board-card,
 .pgn-score-card {
   min-width: 0;
-  border: 1px solid #d6d3d1;
+  border: 1px solid var(--control-border);
   border-radius: 1rem;
-  background: #fff;
+  background: var(--surface);
   padding: 0.75rem;
 }
 
@@ -231,7 +353,7 @@ h3 {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  color: #44403c;
+  color: var(--secondary);
   font-size: 0.875rem;
   font-weight: 700;
 }
@@ -239,11 +361,11 @@ h3 {
 .pgn-board-settings select,
 .pgn-board-settings button {
   cursor: pointer;
-  border: 1px solid #d6d3d1;
+  border: 1px solid var(--control-border);
   border-radius: 0.5rem;
-  background: #fff;
+  background: var(--surface);
   padding: 0.4rem 0.65rem;
-  color: #1c1917;
+  color: light-dark(#1c1917, var(--heading));
   font-weight: 700;
 }
 
@@ -256,7 +378,9 @@ h3 {
 }
 
 .pgn-score-card {
+  container-type: inline-size;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
   padding: 1rem;
 }
@@ -270,17 +394,17 @@ h3 {
 
 .pgn-controls button {
   cursor: pointer;
-  border: 1px solid #d6d3d1;
+  border: 1px solid var(--control-border);
   border-radius: 0.6rem;
-  background: #fff;
+  background: var(--surface);
   padding: 0.55rem 0.75rem;
-  color: #44403c;
+  color: var(--secondary);
   font-weight: 700;
 }
 
 .pgn-controls button:hover:not(:disabled) {
-  border-color: #92400e;
-  color: #78350f;
+  border-color: var(--link);
+  color: light-dark(#78350f, var(--link));
 }
 
 .pgn-controls button:disabled {
@@ -293,17 +417,17 @@ h3 {
   grid-row: 1;
   padding: 0.25rem;
   text-align: center;
-  color: #44403c;
+  color: var(--secondary);
   font-weight: 700;
 }
 
 .pgn-score {
   max-height: 32rem;
   overflow-y: auto;
-  border: 1px solid #e7e5e4;
+  border: 1px solid var(--rule);
   border-radius: 0.75rem;
-  background: #fff;
-  color: #292524;
+  background: var(--surface);
+  color: var(--body-copy);
   font-size: 0.975rem;
   scrollbar-color: #a8a29e transparent;
 }
@@ -316,7 +440,7 @@ h3 {
   display: grid;
   grid-template-columns: 3rem minmax(0, 1fr) minmax(0, 1fr);
   min-height: 2.8rem;
-  border-bottom: 1px solid #e7e5e4;
+  border-bottom: 1px solid var(--rule);
 }
 
 .pgn-move-number,
@@ -327,7 +451,7 @@ h3 {
 
 .pgn-move-number {
   justify-content: center;
-  border-right: 1px solid #e7e5e4;
+  border-right: 1px solid var(--rule);
   color: #a8a29e;
   font-variant-numeric: tabular-nums;
 }
@@ -343,13 +467,13 @@ h3 {
   border-radius: 0.35rem;
   background: transparent;
   padding: 0.28rem 0.42rem;
-  color: #1c1917;
+  color: light-dark(#1c1917, var(--heading));
   font: inherit;
   font-weight: 700;
 }
 
 .pgn-move-cell > button:hover {
-  background: #fef3c7;
+  background: var(--highlight);
 }
 
 .pgn-move-cell > button.active {
@@ -362,21 +486,21 @@ h3 {
 }
 
 .pgn-comment-row {
-  border-bottom: 1px solid #d6d3d1;
-  background: #fafaf9;
+  border-bottom: 1px solid var(--control-border);
+  background: var(--inset);
   padding: 0.65rem 0.8rem;
-  color: #57534e;
+  color: var(--annotation);
   line-height: 1.45;
 }
 
 .pgn-variation {
   margin: 0.35rem 0.55rem 0.55rem 1.15rem;
   overflow: hidden;
-  border: 1px solid #e7e5e4;
+  border: 1px solid var(--rule);
   border-left: 3px solid #d97706;
   border-radius: 0.4rem;
-  background: #fffbeb;
-  color: #57534e;
+  background: var(--note);
+  color: var(--annotation);
 }
 
 .pgn-variation .pgn-variation-line {
@@ -393,9 +517,9 @@ h3 {
   min-height: 6.5rem;
   border-left: 4px solid #d97706;
   border-radius: 0.5rem;
-  background: #fffbeb;
+  background: var(--note);
   padding: 0.85rem 1rem;
-  color: #44403c;
+  color: var(--secondary);
 }
 
 .pgn-current-note p + p {
@@ -403,7 +527,7 @@ h3 {
 }
 
 .pgn-current-note-label {
-  color: #92400e;
+  color: var(--link);
   font-size: 0.75rem;
   font-weight: 900;
   letter-spacing: 0.12em;
@@ -411,15 +535,15 @@ h3 {
 }
 
 .pgn-keyboard-hint {
-  color: #78716c;
+  color: light-dark(#78716c, var(--muted));
   font-size: 0.8rem;
   text-align: center;
 }
 
 .pgn-error {
   border: 1px solid #cc3333;
-  background: #fff4f4;
-  color: #8a1111;
+  background: light-dark(#fff4f4, #462529);
+  color: light-dark(#8a1111, var(--danger));
   padding: 1rem;
   border-radius: 0.5rem;
 }
@@ -446,9 +570,22 @@ h3 {
 
 @media (min-width: 900px) {
   .pgn-viewer {
-    grid-template-columns: minmax(0, 540px) minmax(320px, 1fr);
+    display: flex;
+    flex-wrap: wrap;
   }
 
+  .pgn-board-card {
+    flex: 1 1 320px;
+    max-width: 540px;
+  }
+
+  .pgn-score-card {
+    flex: 1 1 320px;
+  }
+}
+
+/* A game can be embedded in a narrow review pane even on desktop. */
+@container (min-width: 420px) {
   .pgn-controls {
     grid-template-columns: auto auto minmax(7rem, 1fr) auto auto;
   }

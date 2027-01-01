@@ -551,25 +551,20 @@ body:has(.performance) {
     padding: 13px;
   }
 }
-@media (prefers-color-scheme: dark) {
+@media screen and (prefers-color-scheme: dark) {
   body:has(.performance) {
-    background: #1a1918;
+    background: var(--bg);
   }
   .performance {
-    --paper: #272522;
-    --ink: #f9f5ea;
+    --paper: var(--surface);
+    --ink: var(--heading);
     --sub: #d1c9bd;
     --edge: #575149;
-    --warm: #ffc583;
+    --warm: var(--link);
     --line: #ffac55;
     --sea: #60d5be;
     --track: #393631;
     color-scheme: dark;
-  }
-  .performance dialog .bg-white,
-  .performance dialog .pgn-viewer {
-    color: #241f1a;
-    color-scheme: light;
   }
 }
 .performance .rating {

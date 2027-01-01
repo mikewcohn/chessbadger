@@ -1477,7 +1477,7 @@ export default function PuzzleTrainer({
   if (reviewMode) {
     return (
       <div className="grid gap-6 md:grid-cols-[minmax(0,560px)_minmax(280px,1fr)] md:items-start lg:gap-8">
-        <div className="w-full max-w-[560px] rounded-2xl border border-stone-300 bg-white p-2 shadow-sm sm:p-3">
+        <div className="w-full max-w-[560px] rounded-2xl border border-stone-300 bg-surface p-2 shadow-sm sm:p-3">
           <ChessboardProvider
             key={`review-${puzzle.id}-${boardTheme}-${pieceTheme}`}
             options={{
@@ -1505,13 +1505,13 @@ export default function PuzzleTrainer({
             <div className="flex flex-wrap items-center gap-3">
               <label className="flex items-center gap-2 text-sm font-bold text-stone-700">
                 Board style
-                <select value={boardTheme} onChange={(event) => updateBoardTheme(event.currentTarget.value as BoardTheme)} className="cursor-pointer rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 font-semibold text-stone-900 outline-none focus:border-amber-700 focus:ring-2 focus:ring-amber-200">
+                <select value={boardTheme} onChange={(event) => updateBoardTheme(event.currentTarget.value as BoardTheme)} className="cursor-pointer rounded-lg border border-stone-300 bg-surface px-2.5 py-1.5 font-semibold text-stone-900 outline-none focus:border-amber-700 focus:ring-2 focus:ring-amber-200">
                   {(Object.entries(BOARD_THEMES) as Array<[BoardTheme, (typeof BOARD_THEMES)[BoardTheme]]>).map(([value, theme]) => <option key={value} value={value}>{theme.label}</option>)}
                 </select>
               </label>
               <label className="flex items-center gap-2 text-sm font-bold text-stone-700">
                 Piece style
-                <select value={pieceTheme} onChange={(event) => updatePieceTheme(event.currentTarget.value as PieceTheme)} className="cursor-pointer rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 font-semibold text-stone-900 outline-none focus:border-amber-700 focus:ring-2 focus:ring-amber-200">
+                <select value={pieceTheme} onChange={(event) => updatePieceTheme(event.currentTarget.value as PieceTheme)} className="cursor-pointer rounded-lg border border-stone-300 bg-surface px-2.5 py-1.5 font-semibold text-stone-900 outline-none focus:border-amber-700 focus:ring-2 focus:ring-amber-200">
                   {(Object.entries(PIECE_THEMES) as Array<[PieceTheme, (typeof PIECE_THEMES)[PieceTheme]]>).map(([value, theme]) => <option key={value} value={value}>{theme.label}</option>)}
                 </select>
               </label>
@@ -1523,7 +1523,7 @@ export default function PuzzleTrainer({
           </div>
         </div>
 
-        <div className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm sm:p-6">
+        <div className="rounded-2xl border border-stone-200 bg-surface p-5 shadow-sm sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <a href={reviewReturnHref} className="inline-flex items-center gap-2 text-sm font-bold text-amber-900 hover:text-amber-700">
               <span aria-hidden="true">←</span> Back to your results
@@ -1611,7 +1611,7 @@ export default function PuzzleTrainer({
                 type="button"
                 onClick={() => { if (previousReviewIndex !== null) void navigateToPuzzleIndex(previousReviewIndex) }}
                 disabled={previousReviewIndex === null}
-                className="cursor-pointer rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm font-bold text-stone-700 hover:border-amber-700 hover:text-amber-900 disabled:cursor-not-allowed disabled:text-stone-400"
+                className="cursor-pointer rounded-lg border border-stone-300 bg-surface px-3 py-2 text-sm font-bold text-stone-700 hover:border-amber-700 hover:text-amber-900 disabled:cursor-not-allowed disabled:text-stone-400"
               >
                 Previous review
               </button>
@@ -1619,7 +1619,7 @@ export default function PuzzleTrainer({
                 type="button"
                 onClick={() => { if (nextReviewIndex !== null) void navigateToPuzzleIndex(nextReviewIndex) }}
                 disabled={nextReviewIndex === null}
-                className="cursor-pointer rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm font-bold text-stone-700 hover:border-amber-700 hover:text-amber-900 disabled:cursor-not-allowed disabled:text-stone-400"
+                className="cursor-pointer rounded-lg border border-stone-300 bg-surface px-3 py-2 text-sm font-bold text-stone-700 hover:border-amber-700 hover:text-amber-900 disabled:cursor-not-allowed disabled:text-stone-400"
               >
                 Next review
               </button>
@@ -1650,12 +1650,12 @@ export default function PuzzleTrainer({
   return (
     <div
       className={focusMode
-        ? 'puzzle-trainer fixed inset-0 z-[100] overflow-y-auto bg-[#eef6ff] p-2 sm:p-5'
+        ? 'puzzle-trainer fixed inset-0 z-[100] overflow-y-auto bg-canvas p-2 sm:p-5'
         : 'puzzle-trainer grid grid-cols-[minmax(0,1fr)] gap-3 sm:gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(340px,1fr)] lg:items-start xl:gap-7'}
       aria-label={focusMode ? 'Puzzle focus mode' : undefined}
     >
       <div
-        className={`relative flex min-w-0 w-full flex-col rounded-2xl border border-stone-300 bg-white p-2 shadow-sm sm:p-3 ${focusMode ? 'mx-auto' : ''}`}
+        className={`relative flex min-w-0 w-full flex-col rounded-2xl border border-stone-300 bg-surface p-2 shadow-sm sm:p-3 ${focusMode ? 'mx-auto' : ''}`}
         style={focusMode ? { maxWidth: 'min(calc(100vh - 9rem), calc(100vw - 2rem))' } : undefined}
       >
         {!focusMode ? (
@@ -1707,7 +1707,7 @@ export default function PuzzleTrainer({
               <button
                 type="button"
                 onClick={() => void enterAnalysisMode()}
-                className="mt-1 inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-amber-700 bg-white px-3 py-2 text-sm font-bold text-amber-900 hover:bg-amber-50"
+                className="mt-1 inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-amber-700 bg-surface px-3 py-2 text-sm font-bold text-amber-900 hover:bg-amber-50"
               >
                 <svg viewBox="0 0 24 24" aria-hidden="true" className="size-4 fill-none stroke-current" strokeWidth="2"><path d="M9 3h6v3H9zM5 8h14v11H5zM8 12h8M8 15h5" strokeLinecap="round" strokeLinejoin="round" /></svg>
                 Analyze position
@@ -1739,7 +1739,7 @@ export default function PuzzleTrainer({
             aria-pressed={focusMode}
             aria-label={focusMode ? 'Exit puzzle focus mode' : 'Enter puzzle focus mode'}
             aria-keyshortcuts="Escape"
-            className="inline-flex min-h-11 cursor-pointer items-center gap-2 justify-self-end rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-sm font-bold text-stone-700 shadow-sm transition hover:border-amber-700 hover:text-amber-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700"
+            className="inline-flex min-h-11 cursor-pointer items-center gap-2 justify-self-end rounded-lg border border-stone-300 bg-surface px-3 py-1.5 text-sm font-bold text-stone-700 shadow-sm transition hover:border-amber-700 hover:text-amber-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700"
           >
             {focusMode ? (
               <svg viewBox="0 0 24 24" aria-hidden="true" className="size-4 fill-none stroke-current" strokeWidth="2"><path d="M9 4v5H4m11-5v5h5M9 20v-5H4m11 5v-5h5" strokeLinecap="round" strokeLinejoin="round" /></svg>
@@ -1772,7 +1772,7 @@ export default function PuzzleTrainer({
                     ? 'border-emerald-700 bg-emerald-50 text-emerald-950'
                     : isSelected && result === 'incorrect'
                       ? 'border-rose-700 bg-rose-50 text-rose-950'
-                      : 'border-stone-300 bg-white text-stone-900 hover:border-amber-700 hover:text-amber-950'
+                      : 'border-stone-300 bg-surface text-stone-900 hover:border-amber-700 hover:text-amber-950'
 
                 return (
                   <button
@@ -1782,7 +1782,7 @@ export default function PuzzleTrainer({
                     disabled={Boolean(attemptedMove) || answerVisible || !timer.isRunning}
                     className={`flex min-h-11 min-w-0 cursor-pointer items-center gap-1.5 rounded-lg border px-2 py-2 text-left text-sm font-bold transition disabled:cursor-not-allowed sm:gap-2 sm:px-3 ${choiceClass}`}
                   >
-                    <span aria-hidden="true" className={`size-4 shrink-0 rounded-full border-2 ${isSelected ? 'border-current bg-current shadow-[inset_0_0_0_3px_white]' : 'border-stone-500 bg-white'}`} />
+                    <span aria-hidden="true" className={`size-4 shrink-0 rounded-full border-2 ${isSelected ? 'border-current bg-current shadow-[inset_0_0_0_3px_var(--surface)]' : 'border-stone-500 bg-surface'}`} />
                     {choice}
                   </button>
                 )
@@ -1818,7 +1818,7 @@ export default function PuzzleTrainer({
                       aria-label={`Missing move ${index + 1}`}
                       autoComplete="off"
                       spellCheck={false}
-                      className="min-h-11 w-32 rounded-lg border border-stone-300 bg-white px-3 py-2 font-mono text-base font-bold text-stone-950 outline-none focus:border-amber-700 focus:ring-2 focus:ring-amber-200 disabled:cursor-not-allowed disabled:bg-stone-100"
+                      className="min-h-11 w-32 rounded-lg border border-stone-300 bg-surface px-3 py-2 font-mono text-base font-bold text-stone-950 outline-none focus:border-amber-700 focus:ring-2 focus:ring-amber-200 disabled:cursor-not-allowed disabled:bg-stone-100"
                     />
                     {field.suffix ? <span>{field.suffix}</span> : null}
                   </div>
@@ -1916,13 +1916,13 @@ export default function PuzzleTrainer({
               <div className="grid gap-3 border-t border-stone-200 px-4 py-4">
                 <label className="grid gap-1 text-sm font-bold text-stone-700">
                   Board style
-                  <select value={boardTheme} onChange={(event) => updateBoardTheme(event.currentTarget.value as BoardTheme)} className="min-h-11 rounded-lg border border-stone-300 bg-white px-3 py-2 text-base font-semibold text-stone-900">
+                  <select value={boardTheme} onChange={(event) => updateBoardTheme(event.currentTarget.value as BoardTheme)} className="min-h-11 rounded-lg border border-stone-300 bg-surface px-3 py-2 text-base font-semibold text-stone-900">
                     {(Object.entries(BOARD_THEMES) as Array<[BoardTheme, (typeof BOARD_THEMES)[BoardTheme]]>).map(([value, theme]) => <option key={value} value={value}>{theme.label}</option>)}
                   </select>
                 </label>
                 <label className="grid gap-1 text-sm font-bold text-stone-700">
                   Piece style
-                  <select value={pieceTheme} onChange={(event) => updatePieceTheme(event.currentTarget.value as PieceTheme)} className="min-h-11 rounded-lg border border-stone-300 bg-white px-3 py-2 text-base font-semibold text-stone-900">
+                  <select value={pieceTheme} onChange={(event) => updatePieceTheme(event.currentTarget.value as PieceTheme)} className="min-h-11 rounded-lg border border-stone-300 bg-surface px-3 py-2 text-base font-semibold text-stone-900">
                     {(Object.entries(PIECE_THEMES) as Array<[PieceTheme, (typeof PIECE_THEMES)[PieceTheme]]>).map(([value, theme]) => <option key={value} value={value}>{theme.label}</option>)}
                   </select>
                 </label>
@@ -1941,7 +1941,7 @@ export default function PuzzleTrainer({
                 <select
                   value={boardTheme}
                   onChange={(event) => updateBoardTheme(event.currentTarget.value as BoardTheme)}
-                  className="cursor-pointer rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 font-semibold text-stone-900 outline-none focus:border-amber-700 focus:ring-2 focus:ring-amber-200"
+                  className="cursor-pointer rounded-lg border border-stone-300 bg-surface px-2.5 py-1.5 font-semibold text-stone-900 outline-none focus:border-amber-700 focus:ring-2 focus:ring-amber-200"
                 >
                   {(Object.entries(BOARD_THEMES) as Array<[BoardTheme, (typeof BOARD_THEMES)[BoardTheme]]>).map(([value, theme]) => (
                     <option key={value} value={value}>{theme.label}</option>
@@ -1953,7 +1953,7 @@ export default function PuzzleTrainer({
                 <select
                   value={pieceTheme}
                   onChange={(event) => updatePieceTheme(event.currentTarget.value as PieceTheme)}
-                  className="cursor-pointer rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 font-semibold text-stone-900 outline-none focus:border-amber-700 focus:ring-2 focus:ring-amber-200"
+                  className="cursor-pointer rounded-lg border border-stone-300 bg-surface px-2.5 py-1.5 font-semibold text-stone-900 outline-none focus:border-amber-700 focus:ring-2 focus:ring-amber-200"
                 >
                   {(Object.entries(PIECE_THEMES) as Array<[PieceTheme, (typeof PIECE_THEMES)[PieceTheme]]>).map(([value, theme]) => (
                     <option key={value} value={value}>{theme.label}</option>
@@ -1980,7 +1980,7 @@ export default function PuzzleTrainer({
                   : 'Drag a marked piece to move it, or click to remove it.'}
               </p>
               <div
-                className={`size-16 rounded-xl border bg-stone-50 p-1 transition sm:size-20 ${
+                className={`size-16 rounded-xl border bg-piece-tray p-1 transition sm:size-20 ${
                   placementPieceSelected
                     ? 'border-amber-700 ring-4 ring-amber-200'
                     : 'border-stone-300'
@@ -2007,7 +2007,7 @@ export default function PuzzleTrainer({
                   return (
                     <div
                       key={`${piece}-${index}`}
-                      className={`size-14 rounded-xl border bg-stone-50 p-1 transition sm:size-16 ${
+                      className={`size-14 rounded-xl border bg-piece-tray p-1 transition sm:size-16 ${
                         selectedCompositionPiece === piece
                           ? 'border-amber-700 ring-4 ring-amber-200'
                           : isPlaced
@@ -2040,7 +2040,7 @@ export default function PuzzleTrainer({
                 ) : null}
                 {puzzle.type !== 'placement' && puzzle.type !== 'composition' && puzzle.routeMoves ? (
                   <>
-                    <button type="button" onClick={undoRouteMove} disabled={routeMoveHistory.length === 0 || !timer.isRunning} className="min-h-11 cursor-pointer rounded-lg border border-stone-300 bg-white px-4 py-2.5 text-sm font-bold text-stone-800 disabled:cursor-not-allowed disabled:opacity-40">Undo move</button>
+                    <button type="button" onClick={undoRouteMove} disabled={routeMoveHistory.length === 0 || !timer.isRunning} className="min-h-11 cursor-pointer rounded-lg border border-stone-300 bg-surface px-4 py-2.5 text-sm font-bold text-stone-800 disabled:cursor-not-allowed disabled:opacity-40">Undo move</button>
                     <button type="button" onClick={checkRoute} disabled={routeMoveHistory.length === 0 || !timer.isRunning} className="min-h-11 cursor-pointer rounded-lg bg-stone-950 px-4 py-2.5 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-40">Check answer</button>
                   </>
                 ) : null}
@@ -2078,7 +2078,7 @@ export default function PuzzleTrainer({
                   <button
                     type="button"
                     onClick={() => void goToNextPuzzle()}
-                    className="grid size-12 shrink-0 cursor-pointer place-items-center rounded-full bg-white text-emerald-950 shadow-lg transition hover:scale-105 hover:bg-emerald-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:size-14"
+                    className="grid size-12 shrink-0 cursor-pointer place-items-center rounded-full bg-surface text-emerald-950 shadow-lg transition hover:scale-105 hover:bg-emerald-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:size-14"
                     aria-label="Next puzzle"
                     title="Next puzzle"
                   >
@@ -2087,7 +2087,7 @@ export default function PuzzleTrainer({
                     </svg>
                   </button>
                 ) : !focusMode && retryMode ? (
-                  <button type="button" onClick={finishRetries} className="shrink-0 cursor-pointer rounded-full bg-white px-4 py-2 text-sm font-bold text-emerald-950 hover:bg-emerald-50">
+                  <button type="button" onClick={finishRetries} className="shrink-0 cursor-pointer rounded-full bg-surface px-4 py-2 text-sm font-bold text-emerald-950 hover:bg-emerald-50">
                     Finish retries
                   </button>
                 ) : !focusMode ? (
@@ -2107,7 +2107,7 @@ export default function PuzzleTrainer({
                   <button
                     type="button"
                     onClick={() => resetPuzzle(puzzleIndex, true, true)}
-                    className="cursor-pointer rounded-full bg-white px-4 py-2 text-sm font-bold text-amber-950 hover:bg-amber-50"
+                    className="cursor-pointer rounded-full bg-surface px-4 py-2 text-sm font-bold text-amber-950 hover:bg-amber-50"
                   >
                     Restart puzzle
                   </button>
@@ -2156,7 +2156,7 @@ export default function PuzzleTrainer({
                   <button
                     type="button"
                     onClick={() => resetPuzzle(puzzleIndex, true, true)}
-                    className="cursor-pointer rounded-full bg-white px-4 py-2 text-sm font-bold text-rose-950 hover:bg-rose-50"
+                    className="cursor-pointer rounded-full bg-surface px-4 py-2 text-sm font-bold text-rose-950 hover:bg-rose-50"
                   >
                     Try again
                   </button>
@@ -2220,7 +2220,7 @@ export default function PuzzleTrainer({
                     ) : null}
                     {result === null && puzzle.type !== 'placement' && puzzle.type !== 'composition' && puzzle.routeMoves ? (
                       <>
-                        <button type="button" onClick={undoRouteMove} disabled={routeMoveHistory.length === 0} className="cursor-pointer rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-bold text-stone-800 hover:border-amber-700 hover:text-amber-900 disabled:cursor-not-allowed disabled:opacity-40">
+                        <button type="button" onClick={undoRouteMove} disabled={routeMoveHistory.length === 0} className="cursor-pointer rounded-lg border border-stone-300 bg-surface px-4 py-2 text-sm font-bold text-stone-800 hover:border-amber-700 hover:text-amber-900 disabled:cursor-not-allowed disabled:opacity-40">
                           Undo last move
                         </button>
                         <button type="button" onClick={checkRoute} disabled={routeMoveHistory.length === 0} className="cursor-pointer rounded-lg bg-stone-950 px-4 py-2 text-sm font-bold text-white hover:bg-stone-800 disabled:cursor-not-allowed disabled:opacity-40">
@@ -2244,7 +2244,7 @@ export default function PuzzleTrainer({
                       </button>
                     ) : null}
                     {result !== null ? (
-                      <button type="button" onClick={() => resetPuzzle(puzzleIndex, true, true)} className="cursor-pointer rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-bold text-stone-800 hover:border-amber-700 hover:text-amber-900">
+                      <button type="button" onClick={() => resetPuzzle(puzzleIndex, true, true)} className="cursor-pointer rounded-lg border border-stone-300 bg-surface px-4 py-2 text-sm font-bold text-stone-800 hover:border-amber-700 hover:text-amber-900">
                         Try again
                       </button>
                     ) : null}
@@ -2269,7 +2269,7 @@ export default function PuzzleTrainer({
         ) : null}
       </div>
 
-      {!focusMode ? <div className="flex flex-col rounded-2xl border border-stone-200 bg-white p-3 shadow-sm sm:p-6">
+      {!focusMode ? <div className="flex flex-col rounded-2xl border border-stone-200 bg-surface p-3 shadow-sm sm:p-6">
         <div className="hidden lg:block">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-semibold text-amber-800">
           <a href={collectionHref} className="underline decoration-amber-300 underline-offset-4 hover:text-amber-700">
@@ -2363,7 +2363,7 @@ export default function PuzzleTrainer({
           <button
             type="button"
             onClick={() => void enterAnalysisMode()}
-            className="mt-3 inline-flex min-h-11 w-fit cursor-pointer items-center gap-2 rounded-lg border border-amber-700 bg-white px-4 py-2 text-sm font-bold text-amber-900 hover:bg-amber-50"
+            className="mt-3 inline-flex min-h-11 w-fit cursor-pointer items-center gap-2 rounded-lg border border-amber-700 bg-surface px-4 py-2 text-sm font-bold text-amber-900 hover:bg-amber-50"
           >
             <svg viewBox="0 0 24 24" aria-hidden="true" className="size-4 fill-none stroke-current" strokeWidth="2"><path d="M9 3h6v3H9zM5 8h14v11H5zM8 12h8M8 15h5" strokeLinecap="round" strokeLinejoin="round" /></svg>
             Analyze position
@@ -2379,7 +2379,7 @@ export default function PuzzleTrainer({
               <button type="button" onClick={timer.resume} className="cursor-pointer rounded-lg bg-amber-800 px-4 py-2 text-sm font-bold text-white hover:bg-amber-700">
                 Continue
               </button>
-              <button type="button" onClick={timer.keepPaused} className="cursor-pointer rounded-lg border border-amber-300 bg-white px-4 py-2 text-sm font-bold text-amber-950 hover:border-amber-500">
+              <button type="button" onClick={timer.keepPaused} className="cursor-pointer rounded-lg border border-amber-300 bg-surface px-4 py-2 text-sm font-bold text-amber-950 hover:border-amber-500">
                 Keep paused
               </button>
             </div>
@@ -2447,7 +2447,7 @@ export default function PuzzleTrainer({
                   type="button"
                   onClick={undoRouteMove}
                   disabled={routeMoveHistory.length === 0 || !timer.isRunning}
-                  className="cursor-pointer rounded-lg border border-stone-300 bg-white px-5 py-2.5 text-sm font-bold text-stone-800 hover:border-amber-700 hover:text-amber-900 disabled:cursor-not-allowed disabled:opacity-40"
+                  className="cursor-pointer rounded-lg border border-stone-300 bg-surface px-5 py-2.5 text-sm font-bold text-stone-800 hover:border-amber-700 hover:text-amber-900 disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   Undo last move
                 </button>

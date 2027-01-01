@@ -156,6 +156,21 @@
     padding: 5px;
   }
 }
+@media screen and (prefers-color-scheme: dark) {
+  .planner {
+    color-scheme: dark;
+    background: var(--surface);
+    color: var(--heading);
+  }
+  .planner p { color: var(--annotation); }
+  .planner :is(button, select, input[type='date']), .coachFlag textarea,
+  .coachOpen, .coachFlag button { border-color: var(--control-border); }
+  .planner > header, .choice { border-color: var(--rule); }
+  .lessonSheet {
+    color-scheme: light;
+  }
+  .lessonSheet p { color: #635b53; }
+}
 @media print {
   body:has(> .lessonPrint) > :not(.lessonPrint) {
     display: none !important;

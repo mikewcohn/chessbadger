@@ -83,7 +83,7 @@ export default function ResetAttempts({
                 value={confirmation}
                 onChange={(event) => setConfirmation(event.currentTarget.value)}
                 autoComplete="off"
-                className="mt-1.5 block w-full max-w-xs rounded-lg border border-rose-300 bg-white px-3 py-2 text-stone-950 outline-none focus:border-rose-700 focus:ring-2 focus:ring-rose-200"
+                className="mt-1.5 block w-full max-w-xs rounded-lg border border-rose-300 bg-surface px-3 py-2 text-stone-950 outline-none focus:border-rose-700 focus:ring-2 focus:ring-rose-200"
               />
             </label>
           ) : null}
@@ -101,7 +101,7 @@ export default function ResetAttempts({
               type="button"
               onClick={closeConfirmation}
               disabled={isResetting}
-              className="cursor-pointer rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-bold text-stone-700 hover:border-stone-500 disabled:cursor-not-allowed disabled:opacity-50"
+              className="cursor-pointer rounded-lg border border-stone-300 bg-surface px-4 py-2 text-sm font-bold text-stone-700 hover:border-stone-500 disabled:cursor-not-allowed disabled:opacity-50"
             >
               Cancel
             </button>

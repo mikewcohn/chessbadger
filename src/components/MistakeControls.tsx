@@ -2,8 +2,8 @@ import { statuses, masteryLevels } from '../lib/reviewSchedule'
 import { type ButtonHTMLAttributes } from 'react'
 import { colors, mistakeTypes, monthRange, thinkingErrors, type Filters } from '../lib/mistakeLibrary'
 
-export const field = 'w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-stone-900'
-export const panel = 'rounded-2xl border border-stone-200 bg-white p-4 shadow-sm sm:p-6'
+export const field = 'w-full rounded-lg border border-stone-300 bg-surface px-3 py-2 text-stone-900'
+export const panel = 'rounded-2xl border border-stone-200 bg-surface p-4 shadow-sm sm:p-6'
 export const caption = 'block text-sm font-bold text-stone-700'
 
 export function LibraryButton({
@@ -18,7 +18,7 @@ export function LibraryButton({
       className={`cursor-pointer rounded-lg border px-3 py-2 text-sm font-bold disabled:cursor-default disabled:opacity-50 ${
         primary
           ? 'border-amber-800 bg-amber-800 text-white enabled:hover:bg-amber-700'
-          : 'border-stone-300 bg-white text-stone-800 enabled:hover:border-amber-800'
+          : 'border-stone-300 bg-surface text-stone-800 enabled:hover:border-amber-800'
       } ${className}`}
     />
   )

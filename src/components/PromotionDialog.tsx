@@ -26,14 +26,14 @@ export default function PromotionDialog({ move, theme, onChoose, onCancel }: {
 
   return createPortal(
     <dialog ref={ref} aria-labelledby={title} onCancel={onCancel} onKeyDown={(event) => event.stopPropagation()}
-      className="m-auto w-[min(24rem,94vw)] rounded-2xl border border-stone-200 bg-white p-4 text-stone-950 shadow-xl backdrop:bg-stone-950/40">
+      className="m-auto w-[min(24rem,94vw)] rounded-2xl border border-stone-200 bg-surface p-4 text-stone-950 shadow-xl backdrop:bg-stone-950/40">
       <h2 id={title} className="text-center text-lg font-bold">Promote pawn on {move.to}</h2>
       <div className="mt-4 grid grid-cols-4 gap-2">
         {choices.map(([piece, name]) => {
           const Piece = PIECE_THEMES[theme].pieces[color + piece.toUpperCase()]
           return (
             <button key={piece} type="button" aria-label={name} title={name} onClick={() => onChoose(piece)}
-              className="flex cursor-pointer items-center justify-center rounded-xl border border-stone-300 bg-stone-50 py-2 hover:bg-amber-100 focus-visible:outline-2 focus-visible:outline-amber-700">
+              className="flex cursor-pointer items-center justify-center rounded-xl border border-stone-300 bg-piece-tray py-2 hover:bg-piece-hover focus-visible:outline-2 focus-visible:outline-amber-700">
               <span aria-hidden="true" className="block size-11"><Piece /></span>
             </button>
           )

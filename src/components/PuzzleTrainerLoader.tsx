@@ -65,7 +65,7 @@ export default function PuzzleTrainerLoader() {
 
   if (error) {
     return (
-      <div className="mx-auto max-w-2xl rounded-2xl border border-rose-200 bg-white p-8 text-center shadow-sm">
+      <div className="mx-auto max-w-2xl rounded-2xl border border-rose-200 bg-surface p-8 text-center shadow-sm">
         <h1 className="text-2xl font-bold text-stone-950">Puzzle unavailable</h1>
         <p className="mt-3 text-stone-600">{error}</p>
         <a href="/puzzles" className="mt-6 inline-flex rounded-lg bg-amber-800 px-5 py-3 text-sm font-bold text-white hover:bg-amber-700">
@@ -77,7 +77,7 @@ export default function PuzzleTrainerLoader() {
 
   if (!data?.collection || !data.section || !data.puzzles || !route) {
     return (
-      <div className="mx-auto max-w-5xl animate-pulse rounded-2xl border border-stone-200 bg-white p-8 shadow-sm" aria-label="Loading puzzle">
+      <div className="mx-auto max-w-5xl animate-pulse rounded-2xl border border-stone-200 bg-surface p-8 shadow-sm" aria-label="Loading puzzle">
         <div className="h-5 w-48 rounded bg-stone-200" />
         <div className="mt-5 h-10 w-72 max-w-full rounded bg-stone-200" />
         <div className="mt-8 aspect-square w-full max-w-xl rounded-xl bg-stone-200" />

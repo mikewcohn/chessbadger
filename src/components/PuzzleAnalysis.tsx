@@ -294,7 +294,7 @@ export default function PuzzleAnalysis({
 
   return (
     <div className="grid gap-3 sm:gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(340px,1fr)] lg:items-start xl:gap-7">
-      <div className="relative flex w-full flex-col rounded-2xl border border-stone-300 bg-white p-2 shadow-sm sm:p-3">
+      <div className="relative flex w-full flex-col rounded-2xl border border-stone-300 bg-surface p-2 shadow-sm sm:p-3">
         <div className="flex min-h-11 items-center justify-between gap-3 px-1 pb-2">
           <button type="button" onClick={onExit} className="inline-flex cursor-pointer items-center gap-2 text-sm font-bold text-amber-900 hover:text-amber-700">
             <span aria-hidden="true">←</span> Exit analysis
@@ -341,7 +341,7 @@ export default function PuzzleAnalysis({
         </ChessboardProvider>
       </div>
 
-      <aside className="flex flex-col rounded-2xl border border-stone-200 bg-white p-4 shadow-sm sm:p-6">
+      <aside className="flex flex-col rounded-2xl border border-stone-200 bg-surface p-4 shadow-sm sm:p-6">
         <p className="text-xs font-bold uppercase tracking-[0.14em] text-amber-800">Analysis mode</p>
         <h1 className="mt-2 text-2xl font-bold tracking-[-0.015em] text-stone-950 sm:text-3xl">{puzzleTitle}</h1>
         <p className="mt-2 text-sm font-semibold text-stone-600">{sourceLabel ?? `${collectionName} · ${sectionName}`}</p>
@@ -360,7 +360,7 @@ export default function PuzzleAnalysis({
             type="button"
             onClick={undoTurn}
             disabled={moves.length === 0 || status === 'loading'}
-            className="min-h-11 cursor-pointer rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-bold text-stone-800 hover:border-amber-700 hover:text-amber-900 disabled:cursor-not-allowed disabled:opacity-40"
+            className="min-h-11 cursor-pointer rounded-lg border border-stone-300 bg-surface px-4 py-2 text-sm font-bold text-stone-800 hover:border-amber-700 hover:text-amber-900 disabled:cursor-not-allowed disabled:opacity-40"
           >
             Undo turn
           </button>
@@ -368,7 +368,7 @@ export default function PuzzleAnalysis({
             type="button"
             onClick={restart}
             disabled={moves.length === 0 || status === 'loading'}
-            className="min-h-11 cursor-pointer rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-bold text-stone-800 hover:border-amber-700 hover:text-amber-900 disabled:cursor-not-allowed disabled:opacity-40"
+            className="min-h-11 cursor-pointer rounded-lg border border-stone-300 bg-surface px-4 py-2 text-sm font-bold text-stone-800 hover:border-amber-700 hover:text-amber-900 disabled:cursor-not-allowed disabled:opacity-40"
           >
             Restart position
           </button>

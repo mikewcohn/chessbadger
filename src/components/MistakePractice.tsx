@@ -371,7 +371,7 @@ export default function MistakePractice({
           className="practice-session mx-auto grid items-center gap-4 md:grid-cols-[minmax(0,1.8fr)_minmax(19rem,1fr)] md:gap-6"
         >
           <div className="mx-auto w-full max-w-[min(42rem,78svh)] md:sticky md:top-4">{board}</div>
-          <div className="min-w-0 rounded-2xl border border-stone-200 bg-white text-stone-900">
+          <div className="min-w-0 rounded-2xl border border-stone-200 bg-surface text-stone-900">
             <div className="space-y-4 px-4 py-5 text-center md:py-8">
               <div role="status" className="space-y-2 break-words [&_h2]:text-2xl [&_h2]:font-bold">
                 {status()}

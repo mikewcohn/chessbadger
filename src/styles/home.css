@@ -149,9 +149,8 @@
   .home-report { gap: .6rem; }
   .home-report > svg { width: 2.6rem; }
 }
-@media (prefers-color-scheme: dark) {
-  body:has(#training-home) { background: #1b1a18; }
-  .home-intro, .home-report, .home-report strong { color: #faf6ed; }
+@media screen and (prefers-color-scheme: dark) {
+  .home-intro, .home-report, .home-report strong { color: var(--heading); }
   .home-intro p, .home-report p { color: #d5cfc6; }
   .home-report { background: #282522; border-color: #554e44; }
   .home-puzzles { color: #ffe5bc; background: #3a291b; border-color: #715233; --action: #934310; }

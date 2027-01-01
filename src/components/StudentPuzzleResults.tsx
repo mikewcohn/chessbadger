@@ -125,7 +125,7 @@ export default function StudentPuzzleResults({
   }
 
   return (
-    <section id="attempt-details" className="overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm" aria-labelledby="attempt-details-heading">
+    <section id="attempt-details" className="overflow-hidden rounded-2xl border border-stone-200 bg-surface shadow-sm" aria-labelledby="attempt-details-heading">
       <div className="flex flex-col sm:flex-row sm:items-stretch">
         <button type="button" onClick={() => setExpanded((isExpanded) => !isExpanded)} aria-expanded={expanded} aria-controls="attempt-details-content" className="flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-5 px-5 py-5 text-left transition hover:bg-stone-50 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-amber-800 sm:px-7">
           <span>
@@ -138,7 +138,7 @@ export default function StudentPuzzleResults({
           </span>
         </button>
         <div className="flex items-center border-t border-stone-200 px-5 py-4 sm:border-l sm:border-t-0 sm:px-7">
-          <button type="button" onClick={exportAttempts} className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg border border-amber-800 bg-white px-4 py-2.5 text-sm font-bold text-amber-900 transition hover:bg-amber-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-800 sm:w-auto">
+          <button type="button" onClick={exportAttempts} className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg border border-amber-800 bg-surface px-4 py-2.5 text-sm font-bold text-amber-900 transition hover:bg-amber-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-800 sm:w-auto">
             <svg viewBox="0 0 24 24" className="size-4 fill-none stroke-current" strokeWidth="2.25" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M5 19h14" strokeLinecap="round" strokeLinejoin="round" /></svg>
             Export attempts CSV
           </button>
@@ -152,7 +152,7 @@ export default function StudentPuzzleResults({
               <p className="text-sm text-stone-500">Select a puzzle to review its answer and complete attempt history.</p>
               <div className="flex flex-wrap gap-2" aria-label="Filter attempt details">
                 {([['all', 'All'], ['clean', 'First try'], ['retried', 'After retry'], ['missed', 'Not solved']] as const).map(([value, label]) => (
-                  <button key={value} type="button" onClick={() => setStatusFilter(value)} aria-pressed={statusFilter === value} className={`cursor-pointer rounded-lg border px-3 py-2 text-sm font-semibold ${statusFilter === value ? 'border-amber-800 bg-amber-800 text-white' : 'border-stone-300 bg-white text-stone-700 hover:border-stone-500'}`}>
+                  <button key={value} type="button" onClick={() => setStatusFilter(value)} aria-pressed={statusFilter === value} className={`cursor-pointer rounded-lg border px-3 py-2 text-sm font-semibold ${statusFilter === value ? 'border-amber-800 bg-amber-800 text-white' : 'border-stone-300 bg-surface text-stone-700 hover:border-stone-500'}`}>
                     {label}
                   </button>
                 ))}
@@ -165,7 +165,7 @@ export default function StudentPuzzleResults({
               </div>
               <label className="flex items-center gap-2 text-sm font-medium text-stone-600">
                 Sort
-                <select value={sortOrder} onChange={(event) => setSortOrder(event.currentTarget.value as SortOrder)} className="cursor-pointer rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 font-semibold text-stone-800 outline-none focus:border-amber-700 focus:ring-2 focus:ring-amber-200">
+                <select value={sortOrder} onChange={(event) => setSortOrder(event.currentTarget.value as SortOrder)} className="cursor-pointer rounded-lg border border-stone-300 bg-surface px-2.5 py-1.5 font-semibold text-stone-800 outline-none focus:border-amber-700 focus:ring-2 focus:ring-amber-200">
                   <option value="book">Book order</option>
                   <option value="recent">Most recent</option>
                 </select>

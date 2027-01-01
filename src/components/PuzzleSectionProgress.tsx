@@ -38,7 +38,7 @@ function StatusIcon({ status }: { status: PuzzleProgressStatus }) {
   const iconColor = status === 'missed' ? 'text-rose-800' : 'text-emerald-800'
 
   return (
-    <span className={`grid size-6 place-items-center rounded-full bg-white ${iconColor}`} aria-hidden="true">
+    <span className={`grid size-6 place-items-center rounded-full bg-surface ${iconColor}`} aria-hidden="true">
       {status === 'clean' || status === 'retried' ? (
         <svg viewBox="0 0 24 24" className="size-4 fill-none stroke-current" strokeWidth="3">
           <path d="m5 12 4 4L19 6" strokeLinecap="round" strokeLinejoin="round" />
@@ -145,7 +145,7 @@ export default function PuzzleSectionProgress({ collection, section }: PuzzleSec
 
   if (section.puzzles.length === 0) {
     return (
-      <section className="rounded-2xl border border-stone-200 bg-white p-8 text-center shadow-sm sm:p-12">
+      <section className="rounded-2xl border border-stone-200 bg-surface p-8 text-center shadow-sm sm:p-12">
         <span className="text-xs font-bold uppercase tracking-[0.12em] text-stone-500">Coming soon</span>
         <h2 className="mt-4 text-3xl font-bold text-stone-950">No puzzles have been added here yet.</h2>
         <p className="mx-auto mt-3 max-w-xl text-stone-600">This section is ready for its workbook puzzles when they are added.</p>
@@ -208,7 +208,7 @@ export default function PuzzleSectionProgress({ collection, section }: PuzzleSec
 
   return (
     <section className="grid min-w-0 gap-6">
-      <div className="overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm">
+      <div className="overflow-hidden rounded-2xl border border-stone-200 bg-surface shadow-sm">
         <div className={`${showSavedProgress ? 'border-b border-stone-200' : ''} px-5 py-5 sm:px-7`}>
           <div className="min-h-7">
             {loading
@@ -256,7 +256,7 @@ export default function PuzzleSectionProgress({ collection, section }: PuzzleSec
         ) : null}
       </div>
 
-      <div className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm sm:p-6">
+      <div className="rounded-2xl border border-stone-200 bg-surface p-5 shadow-sm sm:p-6">
         <div className="mb-4 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div className="min-w-0">
             <h2 className="text-xl font-bold tracking-[-0.015em] text-stone-950">
@@ -267,7 +267,7 @@ export default function PuzzleSectionProgress({ collection, section }: PuzzleSec
                 {rangeStarts.map((start) => {
                   const end = Math.min(start + RANGE_SIZE, section.puzzles.length)
                   return (
-                    <button key={start} type="button" onClick={() => setRangeStart(start)} aria-pressed={rangeStart === start} className={`shrink-0 cursor-pointer rounded-lg border px-3 py-2 text-sm font-semibold transition ${rangeStart === start ? 'border-amber-800 bg-amber-800 text-white' : 'border-stone-300 bg-white text-stone-700 hover:border-stone-500'}`}>
+                    <button key={start} type="button" onClick={() => setRangeStart(start)} aria-pressed={rangeStart === start} className={`shrink-0 cursor-pointer rounded-lg border px-3 py-2 text-sm font-semibold transition ${rangeStart === start ? 'border-amber-800 bg-amber-800 text-white' : 'border-stone-300 bg-surface text-stone-700 hover:border-stone-500'}`}>
                       {puzzleNumberLabel(section.puzzles[start])}–{puzzleNumberLabel(section.puzzles[end - 1])}
                     </button>
                   )
@@ -322,7 +322,7 @@ export default function PuzzleSectionProgress({ collection, section }: PuzzleSec
               ? 'border-emerald-300 bg-emerald-50 text-emerald-950 hover:bg-emerald-100'
               : status === 'missed'
                 ? 'border-rose-800 bg-rose-800 text-white hover:bg-rose-700'
-                : 'border-stone-300 bg-stone-100 text-stone-700 hover:border-stone-500 hover:bg-white'
+                : 'border-stone-300 bg-stone-100 text-stone-700 hover:border-stone-500 hover:bg-surface'
 
           return (
             <a key={puzzle.id} href={puzzleHref(index)} className={`relative grid min-h-11 place-items-center rounded-lg border px-2 py-2 text-center transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-800 ${style}`} aria-label={`${showSavedProgress ? `${puzzle.title}: ${statusLabel[status]}` : puzzle.title}${hasNote ? ', has note' : ''}`}>

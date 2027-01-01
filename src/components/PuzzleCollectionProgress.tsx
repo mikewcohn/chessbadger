@@ -101,7 +101,7 @@ export default function PuzzleCollectionProgress({ collection }: PuzzleCollectio
 
   return (
     <div className="grid gap-6">
-      <section className="overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm">
+      <section className="overflow-hidden rounded-2xl border border-stone-200 bg-surface shadow-sm">
         <div className={`${showSavedProgress ? 'border-b border-stone-200' : ''} px-5 py-5 sm:px-7`}>
           <div>
             <div className="min-h-7">
@@ -179,7 +179,7 @@ export default function PuzzleCollectionProgress({ collection }: PuzzleCollectio
         </section>
       ) : null}
 
-      <ol className="overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm divide-y divide-stone-200">
+      <ol className="overflow-hidden rounded-2xl border border-stone-200 bg-surface shadow-sm divide-y divide-stone-200">
         {sectionProgress.map(({ section, progress, continueIndex }, index) => {
           const isLesson = Boolean(section.workedExamples?.length)
           const exampleCount = section.workedExamples?.filter(({ fen }) => Boolean(fen)).length ?? 0
@@ -200,7 +200,7 @@ export default function PuzzleCollectionProgress({ collection }: PuzzleCollectio
 
           return (
             <li key={section.slug}>
-              <article className={`relative grid gap-4 p-5 transition sm:p-6 lg:grid-cols-[3rem_minmax(240px,1fr)_minmax(260px,0.9fr)_auto] lg:items-center ${isAvailable ? 'bg-white hover:bg-amber-50/40' : 'bg-stone-50/70'}`}>
+              <article className={`relative grid gap-4 p-5 transition sm:p-6 lg:grid-cols-[3rem_minmax(240px,1fr)_minmax(260px,0.9fr)_auto] lg:items-center ${isAvailable ? 'bg-surface hover:bg-amber-50/40' : 'bg-stone-50/70'}`}>
                 {isAvailable ? (
                   <a href={sectionHref} className="absolute inset-0 z-0 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-amber-800" aria-label={`View ${section.title}`} />
                 ) : null}

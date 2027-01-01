@@ -89,7 +89,7 @@ function AccountForm() {
   }
 
   return (
-    <section className="overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm">
+    <section className="overflow-hidden rounded-2xl border border-stone-200 bg-surface shadow-sm">
       <div className="flex border-b border-stone-200" role="tablist" aria-label="Player access">
         {([['login', 'Sign in'], ['claim', 'Claim a name']] as const).map(([value, label]) => (
           <button
@@ -130,7 +130,7 @@ function AccountForm() {
             required
             minLength={2}
             maxLength={24}
-            className="rounded-lg border border-stone-300 bg-white px-3 py-2.5 text-base font-normal outline-none focus:border-amber-700 focus:ring-2 focus:ring-amber-200"
+            className="rounded-lg border border-stone-300 bg-surface px-3 py-2.5 text-base font-normal outline-none focus:border-amber-700 focus:ring-2 focus:ring-amber-200"
           />
         </label>
         <label className="grid gap-2 text-sm font-bold text-stone-800">
@@ -143,7 +143,7 @@ function AccountForm() {
             required
             minLength={mode === 'login' ? 4 : 8}
             maxLength={64}
-            className="rounded-lg border border-stone-300 bg-white px-3 py-2.5 text-base font-normal outline-none focus:border-amber-700 focus:ring-2 focus:ring-amber-200"
+            className="rounded-lg border border-stone-300 bg-surface px-3 py-2.5 text-base font-normal outline-none focus:border-amber-700 focus:ring-2 focus:ring-amber-200"
           />
         </label>
         {error ? <p className="rounded-lg bg-rose-50 px-4 py-3 text-sm font-bold text-rose-800" role="alert">{error}</p> : null}
@@ -234,8 +234,8 @@ function Profile({ slug }: { slug: string }) {
     [ownerAttempts],
   )
 
-  if (error) return <p className="rounded-2xl border border-rose-200 bg-white p-8 text-center font-bold text-rose-800">{error}</p>
-  if (!profile || !totals) return <p className="rounded-2xl border border-stone-200 bg-white p-8 text-center text-stone-600">Loading player progress…</p>
+  if (error) return <p className="rounded-2xl border border-rose-200 bg-surface p-8 text-center font-bold text-rose-800">{error}</p>
+  if (!profile || !totals) return <p className="rounded-2xl border border-stone-200 bg-surface p-8 text-center text-stone-600">Loading player progress…</p>
 
   const isOwner = viewer?.slug === profile.player.slug
   const availableSections = profile.sections.filter((section) => section.total > 0)
@@ -283,7 +283,7 @@ function Profile({ slug }: { slug: string }) {
           ) : null}
         </div>
       ) : null}
-      <section className="rounded-2xl border border-stone-200 bg-white p-6 shadow-sm sm:p-8">
+      <section className="rounded-2xl border border-stone-200 bg-surface p-6 shadow-sm sm:p-8">
         <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <p className="text-xs font-bold uppercase tracking-[0.12em] text-amber-800">Player progress</p>
@@ -310,7 +310,7 @@ function Profile({ slug }: { slug: string }) {
         </div>
       </section>
       {isOwner ? (
-        <section className="overflow-hidden rounded-2xl border border-amber-200 bg-white shadow-sm" aria-labelledby="dashboard-heading">
+        <section className="overflow-hidden rounded-2xl border border-amber-200 bg-surface shadow-sm" aria-labelledby="dashboard-heading">
           <div className="bg-amber-50 px-5 py-6 sm:px-7 sm:py-7">
             <p className="text-xs font-bold uppercase tracking-[0.12em] text-amber-800">Your next move</p>
             <div className="mt-2 flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
@@ -332,7 +332,7 @@ function Profile({ slug }: { slug: string }) {
                   <span aria-hidden="true">→</span>
                 </a>
                 {reviewSection ? (
-                  <a href={`${sectionHref(reviewSection)}#attempt-details`} className="rounded-lg border border-amber-300 bg-white px-4 py-2.5 text-sm font-bold text-amber-950 hover:border-amber-500">
+                  <a href={`${sectionHref(reviewSection)}#attempt-details`} className="rounded-lg border border-amber-300 bg-surface px-4 py-2.5 text-sm font-bold text-amber-950 hover:border-amber-500">
                     Review unsolved
                   </a>
                 ) : null}
@@ -346,17 +346,17 @@ function Profile({ slug }: { slug: string }) {
               [formatPracticeTime(dashboardStats.activeTimeMs), 'Active time in 7 days'],
               [formatLastPractice(dashboardStats.lastPracticedAt), 'Last practiced'],
             ] as const).map(([value, label]) => (
-              <div key={label} className="bg-white px-5 py-5 sm:px-6">
+              <div key={label} className="bg-surface px-5 py-5 sm:px-6">
                 <p className="text-2xl font-bold text-stone-950">{value}</p>
                 <p className="mt-1 text-sm text-stone-500">{label}</p>
               </div>
             )) : (
-              <p className="col-span-2 bg-white px-5 py-6 text-sm text-stone-500 sm:col-span-4">Loading recent practice activity…</p>
+              <p className="col-span-2 bg-surface px-5 py-6 text-sm text-stone-500 sm:col-span-4">Loading recent practice activity…</p>
             )}
           </div>
         </section>
       ) : null}
-      <section className="overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm">
+      <section className="overflow-hidden rounded-2xl border border-stone-200 bg-surface shadow-sm">
         <div className="border-b border-stone-200 px-5 py-5 sm:px-7"><h2 className="text-2xl font-bold text-stone-950">Sections</h2></div>
         <ol className="divide-y divide-stone-200">
           {availableSections.map((section) => (
@@ -384,7 +384,7 @@ function AccountLanding() {
   }, [])
 
   if (player === undefined) {
-    return <p className="rounded-2xl border border-stone-200 bg-white p-8 text-center text-stone-600">Loading player…</p>
+    return <p className="rounded-2xl border border-stone-200 bg-surface p-8 text-center text-stone-600">Loading player…</p>
   }
   return player ? <Profile slug={player.slug} /> : <AccountForm />
 }
@@ -397,7 +397,7 @@ export default function PlayerPage() {
   }, [])
 
   if (slug === null) {
-    return <p className="rounded-2xl border border-stone-200 bg-white p-8 text-center text-stone-600">Loading player…</p>
+    return <p className="rounded-2xl border border-stone-200 bg-surface p-8 text-center text-stone-600">Loading player…</p>
   }
   return slug ? <Profile slug={slug} /> : <AccountLanding />
 }

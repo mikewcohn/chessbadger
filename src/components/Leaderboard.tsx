@@ -69,7 +69,7 @@ export default function Leaderboard() {
   }, [leaders, sortKey])
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm">
+    <div className="overflow-hidden rounded-2xl border border-stone-200 bg-surface shadow-sm">
       <div className="border-b border-stone-200 px-5 py-5 sm:px-7">
         <div className="flex flex-wrap gap-1.5 sm:gap-2" aria-label="Leaderboard time range">
           {rangeOptions.map((option) => (
@@ -78,7 +78,7 @@ export default function Leaderboard() {
               type="button"
               onClick={() => setRange(option.value)}
               aria-pressed={range === option.value}
-              className={`cursor-pointer rounded-lg border px-3 py-2 text-[13px] font-bold transition sm:px-3.5 sm:text-sm ${range === option.value ? 'border-amber-800 bg-amber-800 text-white' : 'border-stone-300 bg-white text-stone-700 hover:border-amber-700 hover:text-amber-900'}`}
+              className={`cursor-pointer rounded-lg border px-3 py-2 text-[13px] font-bold transition sm:px-3.5 sm:text-sm ${range === option.value ? 'border-amber-800 bg-amber-800 text-white' : 'border-stone-300 bg-surface text-stone-700 hover:border-amber-700 hover:text-amber-900'}`}
             >
               {option.label}
             </button>

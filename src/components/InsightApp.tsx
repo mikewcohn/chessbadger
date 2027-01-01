@@ -41,7 +41,7 @@ const sideLabel = (side: Insight['side']) => side === 'both'
 
 function SignInRequired() {
   return (
-    <div className="mx-auto max-w-xl rounded-2xl border border-stone-200 bg-white p-8 text-center shadow-sm sm:p-10">
+    <div className="mx-auto max-w-xl rounded-2xl border border-stone-200 bg-surface p-8 text-center shadow-sm sm:p-10">
       <h1 className="text-3xl font-bold tracking-tight text-stone-950">Your chess insights are private</h1>
       <p className="mx-auto mt-4 max-w-md text-lg leading-7 text-stone-600">
         Sign in with your ChessBadger player name to review or add insights from any device.
@@ -63,7 +63,7 @@ function InsightList({ insights, activeId }: { insights: Insight[]; activeId?: s
   }, [insights, query])
 
   return (
-    <aside className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm lg:sticky lg:top-4">
+    <aside className="rounded-2xl border border-stone-200 bg-surface p-4 shadow-sm lg:sticky lg:top-4">
       <div className="flex items-center justify-between gap-3">
         <div>
           <h2 className="text-xl font-bold text-stone-950">My insights</h2>
@@ -78,7 +78,7 @@ function InsightList({ insights, activeId }: { insights: Insight[]; activeId?: s
           value={query}
           onChange={(event) => setQuery(event.currentTarget.value)}
           placeholder="Search insights…"
-          className="w-full rounded-lg border border-stone-300 bg-white px-3 py-2.5 outline-none focus:border-amber-700 focus:ring-2 focus:ring-amber-200"
+          className="w-full rounded-lg border border-stone-300 bg-surface px-3 py-2.5 outline-none focus:border-amber-700 focus:ring-2 focus:ring-amber-200"
         />
       </label>
       <nav className="mt-3 grid max-h-[calc(100vh-15rem)] gap-1 overflow-y-auto" aria-label="Your insights">
@@ -166,7 +166,7 @@ function InsightReader({ insight, onDelete }: { insight: Insight; onDelete: () =
   }
 
   return (
-    <article className="min-w-0 rounded-2xl border border-stone-200 bg-white p-5 shadow-sm sm:p-8">
+    <article className="min-w-0 rounded-2xl border border-stone-200 bg-surface p-5 shadow-sm sm:p-8">
       <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
           <p className="text-sm font-bold text-stone-500">Private · {sideLabel(insight.side)}</p>
@@ -180,7 +180,7 @@ function InsightReader({ insight, onDelete }: { insight: Insight; onDelete: () =
       {insight.note ? <div className="mt-6 whitespace-pre-wrap text-lg leading-8 text-stone-700">{insight.note}</div> : null}
       {insight.tags.length > 0 ? (
         <ul className="mt-5 flex flex-wrap gap-2" aria-label="Tags">
-          {insight.tags.map((tag) => <li key={tag} className="rounded-md bg-[#eef6ff] px-3 py-1 text-sm font-bold text-stone-700">{tag}</li>)}
+          {insight.tags.map((tag) => <li key={tag} className="rounded-md bg-canvas px-3 py-1 text-sm font-bold text-stone-700">{tag}</li>)}
         </ul>
       ) : null}
       <Metadata insight={insight} />
@@ -241,7 +241,7 @@ function InsightEditor({ insight }: { insight?: Insight }) {
   }
 
   return (
-    <form onSubmit={submit} className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm sm:p-8">
+    <form onSubmit={submit} className="rounded-2xl border border-stone-200 bg-surface p-5 shadow-sm sm:p-8">
       <div className="flex flex-col gap-4 border-b border-stone-200 pb-6 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="text-3xl font-bold tracking-tight text-stone-950">{insight ? 'Edit insight' : 'Create insight'}</h1>
@@ -282,7 +282,7 @@ function InsightEditor({ insight }: { insight?: Insight }) {
               <p className="mt-1 text-sm text-stone-600">Step through the main line and stop at the position this insight is about.</p>
             </div>
             <label className="grid shrink-0 gap-1 text-sm font-bold text-stone-700">Board orientation
-              <select value={orientation} onChange={(event) => setOrientation(event.currentTarget.value as 'white' | 'black')} className="rounded-lg border border-stone-300 bg-white px-3 py-2 font-semibold">
+              <select value={orientation} onChange={(event) => setOrientation(event.currentTarget.value as 'white' | 'black')} className="rounded-lg border border-stone-300 bg-surface px-3 py-2 font-semibold">
                 <option value="white">White at bottom</option>
                 <option value="black">Black at bottom</option>
               </select>
@@ -291,7 +291,7 @@ function InsightEditor({ insight }: { insight?: Insight }) {
 
           {pgn && !parsed.error ? (
             <>
-              <div className="mt-5 rounded-xl bg-[#eef6ff] p-4 text-sm text-stone-700">
+              <div className="mt-5 rounded-xl bg-canvas p-4 text-sm text-stone-700">
                 <p className="font-bold text-stone-950">{headers.white || 'White'} vs. {headers.black || 'Black'}{headers.result ? ` · ${headers.result}` : ''}</p>
                 <p className="mt-1">Focus: {focusMove ? `${focusMove.moveNumber}${focusMove.color === 'b' ? '…' : '.'} ${focusMove.san}` : 'Starting position'} · {parsed.mainline.moves.length} plies</p>
               </div>
@@ -341,13 +341,13 @@ export default function InsightApp() {
     return () => controller.abort()
   }, [])
 
-  if (error) return <p className="rounded-2xl border border-rose-200 bg-white p-8 text-center font-bold text-rose-800">{error}</p>
-  if (player === undefined || insights === null) return <div className="min-h-96 animate-pulse rounded-2xl border border-stone-200 bg-white shadow-sm" aria-label="Loading insights" />
+  if (error) return <p className="rounded-2xl border border-rose-200 bg-surface p-8 text-center font-bold text-rose-800">{error}</p>
+  if (player === undefined || insights === null) return <div className="min-h-96 animate-pulse rounded-2xl border border-stone-200 bg-surface shadow-sm" aria-label="Loading insights" />
   if (!player) return <SignInRequired />
 
   const selected = route.id ? insights.find((insight) => insight.id === route.id) : insights[0]
   if (route.mode === 'new') return <InsightEditor />
-  if (route.mode === 'edit') return selected ? <InsightEditor insight={selected} /> : <p className="rounded-2xl bg-white p-8 text-center font-bold">Insight not found.</p>
+  if (route.mode === 'edit') return selected ? <InsightEditor insight={selected} /> : <p className="rounded-2xl bg-surface p-8 text-center font-bold">Insight not found.</p>
 
   const removeSelected = async () => {
     if (!selected) return
@@ -363,7 +363,7 @@ export default function InsightApp() {
       {selected ? (
         <InsightReader insight={selected} onDelete={removeSelected} />
       ) : (
-        <div className="rounded-2xl border border-stone-200 bg-white p-8 text-center shadow-sm sm:p-12">
+        <div className="rounded-2xl border border-stone-200 bg-surface p-8 text-center shadow-sm sm:p-12">
           <h1 className="text-3xl font-bold tracking-tight text-stone-950">Capture your first chess insight</h1>
           <p className="mx-auto mt-3 max-w-lg text-lg text-stone-600">Save the lesson, the full game, and the exact position you want to remember.</p>
           <a href="/insights/new" className="mt-7 inline-flex rounded-lg bg-amber-800 px-5 py-3 font-bold text-white hover:bg-amber-700">Create an insight</a>
