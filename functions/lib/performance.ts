@@ -10,6 +10,7 @@ import { phase, policy, profile } from '../../src/lib/gameAnalysis.ts'
 import { rushLimits, type Timing } from '../../src/lib/gameClock.ts'
 import { defaults, validSettings, outcomes, outcome, fmt, type Settings } from '../../src/lib/performance.ts'
 import { report, sets, type Game, type Fact } from './performanceReport.ts'
+import type { TacticalDecisions, TacticalInventory } from '../../src/lib/tacticalPerformance.ts'
 type DB = PracticeEnv['DB']
 type Row = Record<string, any>
 const check = (cond: unknown, message = 'Invalid performance request.') => {
@@ -90,6 +91,51 @@ function game(row: Row): Game {
     exercises,
   }
 }
+const performanceGames = `SELECT g.id,g.played_date date,g.standalone,g.metadata_json metadata,
+ substr(g.pgn,1,CASE WHEN instr(replace(g.pgn,char(13),''),char(10)||char(10))>0 THEN instr(replace(g.pgn,char(13),''),char(10)||char(10))+256 ELSE 16384 END) headers,
+ a.side,a.state,a.coverage,a.exclusion,a.reason,json_array_length(a.source,'$.positions') total,
+ json_extract(a.totals,'$.profile') profile,json_extract(a.totals,'$.policy') grading,json_extract(a.totals,'$.scored') scored
+ FROM mistake_games g JOIN game_analysis a USING(player_id,id) WHERE g.player_id=?`
+
+async function tacticalInventory(db: DB, owner: string): Promise<TacticalInventory> {
+  const day = localDay((await preferences(db, owner)).zone)
+  const games: TacticalInventory['games'] = []
+  const size = 100
+  for (let offset = 0; ; offset += size) {
+    const { results } = await db.prepare(performanceGames + `
+      AND g.standalone=0 AND g.played_date<=? AND a.coverage<>'training only'
+      AND json_extract(a.totals,'$.profile')=? AND json_extract(a.totals,'$.policy')=?
+      ORDER BY g.id LIMIT ? OFFSET ?`)
+      .bind(owner, day, profile.id, policy, size, offset).all<Row>()
+    for (const row of results) {
+      const g = game(row)
+      if (!g.date || g.reason || !g.complete) continue
+      const time = row.headers.match(/\[(?:UTCTime|StartTime)\s+"([0-2]\d:[0-5]\d:[0-5]\d)"/i)?.[1] ?? g.time
+      games.push({ id: g.id, date: g.date, time, opponent: g.opponent, rapid: g.rapid, moves: row.scored })
+    }
+    if (results.length < size) break
+  }
+  games.sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time) || a.id.localeCompare(b.id))
+  return { day, games }
+}
+
+async function tacticalMoves(db: DB, owner: string, ids: unknown) {
+  check(Array.isArray(ids) && ids.length > 0 && ids.length <= 12 &&
+    ids.every(id => typeof id === 'string' && id.length <= 80))
+  return (await db.prepare(`
+    SELECT a.id,json_extract(a.source,'$.moves') history,
+      (SELECT json_group_array(json_array(json_extract(value,'$.ply'),json_extract(value,'$.fen'),
+         json_extract(value,'$.playedSan'),json_extract(value,'$.bestSan'),json_extract(value,'$.loss'),
+         CASE WHEN json_extract(value,'$.method') <> 'best' THEN json_extract(value,'$.played.line') END,
+         CASE WHEN json_extract(value,'$.method') <> 'best' THEN json_extract(value,'$.best.line') END
+      )) FROM json_each(a.current_run,'$.moves')) decisions
+    FROM game_analysis a WHERE a.player_id=? AND a.id IN (SELECT value FROM json_each(?))
+      AND a.state NOT IN ('discover','excluded','outdated') AND a.coverage<>'training only'
+      AND a.exclusion NOT IN ('bot','excluded') AND json_extract(a.totals,'$.profile')=?
+      AND json_extract(a.totals,'$.policy')=?`)
+    .bind(owner, JSON.stringify(ids), profile.id, policy).all<TacticalDecisions>()).results
+}
+
 export function timing(
   t: Timing['readings'][number] | undefined,
   number: number,
@@ -144,6 +190,10 @@ const pageSize = 20
 export async function performanceAction(db: DB, owner: string, i: Row) {
   check(['playing', 'training'].includes(i.dashboard))
   const training = i.dashboard === 'training'
+  if (i.op === 'tacticsGames' || i.op === 'tacticsMoves') {
+    check(!training)
+    return i.op === 'tacticsGames' ? tacticalInventory(db, owner) : tacticalMoves(db, owner, i.ids)
+  }
   if (i.op === 'reviewGame') {
     const detail = await getEntry(db, owner, i.id)
     if (!detail) throw new LibraryError('Mistake unavailable.')
@@ -234,11 +284,7 @@ export async function performanceAction(db: DB, owner: string, i: Row) {
   // Header tags supply original practice-only decisions, independent of edited labels.
   const games = (
     await rows(
-      `SELECT g.id,g.played_date date,g.standalone,g.metadata_json metadata,
- substr(g.pgn,1,CASE WHEN instr(replace(g.pgn,char(13),''),char(10)||char(10))>0 THEN instr(replace(g.pgn,char(13),''),char(10)||char(10))+256 ELSE 16384 END) headers,
- a.side,a.state,a.coverage,a.exclusion,a.reason,json_array_length(a.source,'$.positions') total,
- json_extract(a.totals,'$.profile') profile,json_extract(a.totals,'$.policy') grading,json_extract(a.totals,'$.scored') scored
- FROM mistake_games g JOIN game_analysis a USING(player_id,id) WHERE g.player_id=? ORDER BY g.id`,
+      performanceGames + ' ORDER BY g.id',
       100,
     )
   ).map(game)

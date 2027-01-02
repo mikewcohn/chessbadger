@@ -4,7 +4,57 @@ import { defaults, ranges, change, outcome } from '../src/lib/performance.ts'
 import { engineRates, report, sets } from '../functions/lib/performanceReport.ts'
 import { timing } from '../functions/lib/performance.ts'
 import { addDays } from '../src/lib/reviewSchedule.ts'
+import { rate, scoreTacticalGame, tacticalPeriods, tacticalReport } from '../src/lib/tacticalPerformance.ts'
 const day = '2028-03-01'
+test('tactical rates keep raw score drops, opportunities and played captures distinct', () => {
+  const hanging = '5r1k/8/8/8/4p3/5N2/8/K2Q4 w - - 0 1'
+  const winning = '7k/8/8/3r4/8/8/8/K2Q4 w - - 0 1'
+  const run = (fen, loss, played, best, history) => scoreTacticalGame({
+    id: 'one',
+    decisions: JSON.stringify([[1, fen, 'Kb1', 'Ng5', loss, played, best]]),
+    history: JSON.stringify(history),
+  }).events
+  const played = ['a1b1', 'e4f3']
+  const punished = run(hanging, 250, played, ['f3g5', 'h8g8'], played)
+  assert.equal(punished.drop.length, 1)
+  assert.equal(punished.hung[0].punished, true)
+  assert.equal(punished.missed.length, 0)
+  const overlooked = run(hanging, 249, played, ['f3g5', 'h8g8'], ['a1b1', 'h8g8'])
+  assert.equal(overlooked.drop.length, 0)
+  assert.equal(overlooked.hung[0].punished, false)
+  const missed = run(winning, null, ['a1b1', 'h8g8'], ['d1d5', 'h8g7'], ['a1b1', 'h8g8'])
+  assert.equal(missed.drop.length, 0)
+  assert.equal(missed.missed[0].line, 'Qxd5 Kg7')
+})
+
+test('tactical periods split a game at the exact move boundary and the rolling rate pools whole games', () => {
+  const games = Array.from({ length: 22 }, (_, index) => ({
+    id: String(index), date: addDays(day, index - 21), time: '', rapid: true, opponent: 'Guest',
+    moves: index === 21 ? 6 : 2,
+  }))
+  const inventory = { day, games }
+  const scope = { rapid: true, compare: true }
+  const periods = tacticalPeriods(inventory, { ...scope, unit: 'moves', count: 4 })
+  assert.deepEqual(periods.current.map(s => [s.game.id, s.from, s.to]), [['21', 2, 6]])
+  assert.deepEqual(periods.prior.map(s => [s.game.id, s.from, s.to]), [['20', 0, 2], ['21', 0, 2]])
+  const records = new Map(games.map(game => [game.id, {
+    plies: Array.from({ length: game.moves }, (_, index) => 2 * index + 1),
+    events: { drop: [{ ply: 1 }, { ply: 9 }].slice(0, game.moves === 6 ? 2 : 1), hung: [], missed: [] },
+  }]))
+  const data = tacticalReport(periods, records)
+  assert.equal(data.current.records.drop.length, 1)
+  assert.equal(data.prior.records.drop.length, 2)
+  assert.equal(data.trend[0].moves, 44)
+  assert.equal(data.trend[0].totals.drop, 21)
+  assert.equal(rate(21, 44), 2100 / 44)
+  const days = tacticalPeriods(inventory, { ...scope, unit: 'days', count: 2 })
+  assert.deepEqual(days.current.map(s => s.game.id), ['20', '21'])
+  assert.deepEqual(days.prior.map(s => s.game.id), ['18', '19'])
+  const single = tacticalPeriods(inventory, { ...scope, compare: false, unit: 'games', count: 5 })
+  assert.equal(single.current.length, 5)
+  assert.deepEqual(single.prior, [])
+})
+
 const f = (i) => ({
   g: {
     id: String(i),

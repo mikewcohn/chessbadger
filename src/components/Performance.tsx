@@ -25,6 +25,7 @@ import {
 import { profile, policy, coverage } from '../lib/gameAnalysis'
 import { TimedPractice } from './DailyPractice'
 import GameAnalysis from './GameAnalysis'
+import TacticalPerformance from './TacticalPerformance'
 import PgnViewer from './PgnViewer'
 import { Panel, Trend, Value, type Open } from './PerformanceCharts'
 import '../styles/performance.css'
@@ -636,7 +637,10 @@ function Dashboard({
           )
         )}
         {!detailed ? (
-          <Overview actions={actions} data={d} open={open} update={update} />
+          <>
+            <Overview actions={actions} data={d} open={open} update={update} />
+            {!training && <TacticalPerformance request={request} version={d.version} />}
+          </>
         ) : (
           <>
             {manage && <GameAnalysis request={request} onLogged={() => load()} />}

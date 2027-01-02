@@ -750,3 +750,60 @@ body:has(.performance) {
 .performance .gameList > .row { padding: 12px 0; }
 .performance .gameList > .row + .row { border-top: 1px solid var(--edge); }
 .performance .gameList span { flex: 1 1 300px; min-width: 0; }
+
+.performance .tacticalPerformance > * + *,
+.performance .tacticalTrend > * + * {
+  margin-top: 12px;
+}
+.performance .tacticalFilters input[type='number'] {
+  width: 6.5rem;
+}
+.performance .tacticalPerformance table {
+  width: 100%;
+  overflow-wrap: anywhere;
+}
+.performance .tacticalPerformance caption {
+  text-align: left;
+  color: var(--sub);
+  padding-bottom: 6px;
+}
+.performance .tacticalPerformance :is(th, td) {
+  padding: 8px;
+  border-bottom: 1px solid var(--edge);
+  text-align: left;
+}
+.performance .tacticalPerformance td .link {
+  display: block;
+  text-align: left;
+}
+.performance .tacticalTrend {
+  border-top: 1px solid var(--edge);
+  padding-top: 16px;
+}
+.performance .tacticalTrend h3 {
+  font-weight: 800;
+}
+.performance .tacticalPlot {
+  max-width: 740px;
+  margin-inline: auto;
+}
+.performance .tacticalTrend svg {
+  width: 100%;
+  height: auto;
+  max-height: 200px;
+}
+.performance .tacticalGrid { stroke: var(--edge); }
+.performance .tacticalAxis {
+  fill: var(--sub);
+  font-size: 14px;
+}
+.performance .tacticalLine {
+  stroke: var(--sea);
+  stroke-width: 2.5;
+  fill: none;
+}
+.performance .tacticalPoint { fill: var(--sea); }
+.performance .tacticalTrendValues {
+  max-height: 18rem;
+  overflow: auto;
+}
