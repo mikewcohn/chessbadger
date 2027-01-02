@@ -1257,8 +1257,12 @@ test('Chess.com sync imports only rated standard games and never creates practic
     pgn: `[Event "Live Chess"]\n[Site "Chess.com"]\n[Date "2026.02.01"]\n[White "${white}"]\n[Black "${black}"]\n[Result "1-0"]\n[Link "https://www.chess.com/game/live/uuid-${id}"]\n${extra}\n1. e4 e5 2. Nf3 Nc6 1-0`,
   })
   const original = standard(201, 'MyChess', 'Existing')
-  const prior = batch('[GameId "201"]\n' + original.pgn)
+  const prior = batch('[GameId "900001"]\n' + original.pgn.replace(/^\[Link .*\]\n/m, ''))
   assert.equal((await call('import', prior)).body.gamesSaved, 1)
+  const direct = standard(212, 'MyChess', 'SameMoves')
+  const directPgn = direct.pgn.replace(/^\[Link .*\]/m, '[Link "https://www.chess.com/game/212?username=mychess"]')
+  assert.equal((await call('import', batch(directPgn))).body.gamesSaved, 1)
+  const distinct = standard(213, 'MyChess', 'SameMoves')
   const valid = standard(202, 'MyChess', 'HumanBotFan')
   const asBlack = standard(203, 'Other', 'MYCHESS')
   const old = standard(204, 'MyChess', 'OldGame')
@@ -1271,7 +1275,7 @@ test('Chess.com sync imports only rated standard games and never creates practic
     ] })
     if (url === path + '2026/01') return Response.json({ games: [old] })
     if (url === path + '2026/02') return Response.json({ games: [
-      original, valid, asBlack, { ...standard(205, 'MyChess', 'Unrated'), rated: false },
+      original, valid, asBlack, direct, distinct, { ...standard(205, 'MyChess', 'Unrated'), rated: false },
       { ...standard(206, 'MyChess', 'Variant'), rules: 'chess960' },
       { ...standard(207, 'MyChess', 'Odds'), initial_setup: '8/8/8/8/8/8/8/8 w - - 0 1' },
       standard(208, 'MyChess', 'Program', '[BlackType "program"]\n'),
@@ -1290,22 +1294,25 @@ test('Chess.com sync imports only rated standard games and never creates practic
     const { job } = (await analysis(call, 'work', { syncChesscom: true })).body
     if (job) assert.equal((await submit(call, job)).body.state, 'complete')
   }
-  const remaining = await next(call)
-  if (remaining) assert.equal((await submit(call, remaining)).body.state, 'complete')
+  for (let remaining = await next(call); remaining; remaining = await next(call)) {
+    assert.equal((await submit(call, remaining)).body.state, 'complete')
+  }
   assert.deepEqual(requests.slice(0, 4), [path + 'archives', path + '2026/02', path + '2026/02', path + '2026/01'])
   const status = (await call('chesscom', { op: 'status' })).body
   assert.ok(status.lastSynced)
   assert.equal(status.importing, false)
   const { games } = (await analysis(call, 'status')).body
   assert.deepEqual(games.map(game => [game.opponent, game.side]).sort(), [
-    ['Existing','w'], ['HumanBotFan','w'], ['OldGame','w'], ['Other','b'],
+    ['Existing','w'], ['HumanBotFan','w'], ['OldGame','w'], ['Other','b'], ['SameMoves','w'], ['SameMoves','w'],
   ])
   assert(games.every(game => game.state === 'complete'))
   assert.equal((await call('log')).body.total, 0)
   assert.equal((await list()).total, 0)
   assert.equal((await analysis(call, 'status', {}, 'two')).body.games.length, 0)
 
-  const manual = batch(valid.pgn)
+  const manual = batch('[GameId "900002"]\n' + valid.pgn.replace(
+    /^\[Link .*\]/m, '[Link "https://www.chess.com/analysis/game/live/202/review?username=mychess"]',
+  ))
   manual.selection[0].rows.push({ ...selected(1), answer: 'd2d4', notes: 'My chosen position' })
   const report = (await call('import', manual)).body
   assert.equal(report.newGameIds.length, 0)
@@ -1315,7 +1322,7 @@ test('Chess.com sync imports only rated standard games and never creates practic
   const afterDisconnect = requests.length
   await analysis(call, 'work', { syncChesscom: true })
   assert.equal(requests.length, afterDisconnect)
-  assert.equal((await analysis(call, 'status')).body.games.length, 4)
+  assert.equal((await analysis(call, 'status')).body.games.length, 6)
 })
 
 test('background analysis counts blunders and keeps only explicitly saved mistakes', async (t) => {

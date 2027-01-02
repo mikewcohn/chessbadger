@@ -10,7 +10,7 @@ export class LibraryError extends Error {}
 type Database = PracticeEnv['DB']
 type GameRow = {
   id: string; identity: string; fingerprint: string; standalone: number; side: Color; source_key: string | null
-  chesscom_alias: string | null
+  chesscom_alias: string | null; chesscom_import: number; context_key: string | null; link: string | null
   pgn: string; ply: number | null; fen: string | null
 }
 type SavedPosition = {
@@ -26,6 +26,17 @@ const key = async (value: unknown) => {
 const normalize = (value: string) => value.normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase()
 const known = (value: string) => Boolean(value.trim() && value.trim() !== '?')
 
+function chesscomLinkId(link: string) {
+  try {
+    const url = new URL(link)
+    if (!['https:', 'http:'].includes(url.protocol) || !['www.chess.com', 'chess.com'].includes(url.hostname)) return ''
+    return url.pathname.match(/^\/(?:analysis\/)?game\/(?:(?:live|daily)\/)?(\d+)(?:\/review)?\/?$/i)?.[1]
+      ?? url.pathname.match(/^\/live\/game\/(\d+)\/?$/i)?.[1] ?? ''
+  } catch {
+    return ''
+  }
+}
+
 export const gameIdentity = async (game: ReviewGame) => {
   const { metadata: m, standalone, positions } = game
   let host = normalize(m.site)
@@ -39,7 +50,7 @@ export const gameIdentity = async (game: ReviewGame) => {
   } catch { /* A non-URL source label can still accompany a GameId. */ }
   host = host.replace(/^www\./, '')
   const pathId = link.match(/\/(?:game\/(?:live|daily)|live\/game)\/([0-9]+)$/)?.[1]
-  const identifier = known(m.sourceId) ? m.sourceId.trim() : pathId || (known(link) ? link : '')
+  const identifier = chesscomLinkId(m.link) || (known(m.sourceId) ? m.sourceId.trim() : pathId || (known(link) ? link : ''))
   const source = identifier && (known(host) || pathId || known(link)) ? await key([host, identifier]) : null
   const context = m.date && known(m.white) && known(m.black)
     ? await key([normalize(m.white), normalize(m.black), m.date])
@@ -55,7 +66,7 @@ export const gameIdentity = async (game: ReviewGame) => {
   const identity = standalone
     ? 'position:' + await key([source || provisionalSource || context || fingerprint, fragment.ply, positionKey(fragment.fen)])
     : source ? 'source:' + source : 'game:' + fingerprint
-  return { source, sourceId, context, fingerprint, identity }
+  return { source, sourceId, context, fingerprint, identity, chesscom: host === 'chess.com' }
 }
 
 const compatible = (other: GameRow, position: { ply: number; fen: string }) =>
@@ -66,20 +77,35 @@ const sameMainLine = (saved: ReviewGame, incoming: ReviewGame) =>
   saved.startFen === incoming.startFen && saved.positions.length === incoming.positions.length &&
   saved.positions.every((position, index) => position.played === incoming.positions[index].played)
 
+function sameChesscomGame(saved: ReviewGame, incoming: ReviewGame, savedLink: string | null) {
+  // The archive's canonical link is stored separately from the PGN's UUID link.
+  const first = chesscomLinkId(savedLink ?? saved.metadata.link)
+  const second = chesscomLinkId(incoming.metadata.link)
+  // A ChessBase GameId alone can be local. Two public game links identify separate games.
+  if (first && second && first !== second) return false
+  const results = [saved.metadata.result, incoming.metadata.result].filter(result => known(result) && result !== '*')
+  return new Set(results).size <= 1 && sameMainLine(saved, incoming)
+}
+
 const resolveGame = async (db: Database, owner: string, game: ReviewGame) => {
   const keys = await gameIdentity(game)
   const { results: candidates } = await db.prepare(`
-    SELECT g.id, g.standalone, g.identity, g.source_key, g.fingerprint, g.side, g.pgn, m.ply, m.fen,
-      json_extract(g.metadata_json, '$.chesscomAlias') chesscom_alias
+    SELECT g.id, g.standalone, g.identity, g.source_key, g.fingerprint, g.side, g.pgn, m.ply, m.fen, g.context_key,
+      json_extract(g.metadata_json, '$.link') link,
+      json_extract(g.metadata_json, '$.chesscomAlias') chesscom_alias,
+      json_type(g.metadata_json, '$.chesscomAlias') IS NOT NULL chesscom_import
     FROM mistake_games g
     LEFT JOIN player_mistakes m ON g.standalone = 1 AND m.player_id = g.player_id AND m.game_id = g.id
     WHERE g.player_id = ? AND (
       g.identity = ? OR g.source_key = ?
       OR (g.standalone = 0 AND json_extract(g.metadata_json, '$.chesscomAlias') = ?)
+      OR (g.standalone = 0 AND g.context_key = ? AND ? = 0 AND
+        (? = 1 OR json_type(g.metadata_json, '$.chesscomAlias') IS NOT NULL))
       OR ((g.source_key IS NULL OR ? IS NULL) AND (g.context_key = ? OR trim(json_extract(g.metadata_json, '$.sourceId')) = ?))
     )
     LIMIT 101
-  `).bind(owner, keys.identity, keys.source, keys.source, keys.source, keys.context, keys.sourceId).all<GameRow>()
+  `).bind(owner, keys.identity, keys.source, keys.source, keys.context, Number(game.standalone), Number(keys.chesscom),
+    keys.source, keys.context, keys.sourceId).all<GameRow>()
   let existing = candidates.find((row) => row.identity === keys.identity)
   let conflict = candidates.length > 100 ? 'Too many games match this source or date and players.' : ''
   const fragments: GameRow[] = []
@@ -95,10 +121,12 @@ const resolveGame = async (db: Database, owner: string, game: ReviewGame) => {
     }
   } else {
     if (!existing && keys.source) existing = candidates.find(row => !row.standalone && row.chesscom_alias === keys.source)
-    if (!existing && !keys.source && keys.context) {
-      const matches = candidates.filter(row => !row.standalone && row.chesscom_alias &&
-        sameMainLine(parseReviewGame(row.pgn, 0), game))
-      if (matches.length === 1) existing = matches[0]
+    if ((!existing || existing.chesscom_import) && keys.context) {
+      const matches = candidates.filter(row => !row.standalone && row.context_key === keys.context &&
+        (keys.chesscom || row.chesscom_import) && sameChesscomGame(parseReviewGame(row.pgn, 0), game, row.link))
+      const direct = matches.filter(row => !row.chesscom_import)
+      if (direct.length === 1) existing = direct[0]
+      else if (!existing && matches.length === 1) existing = matches[0]
     }
     if (existing && existing.fingerprint !== keys.fingerprint) {
       const saved = parseReviewGame(existing.pgn, 0)
@@ -138,12 +166,17 @@ const resolveGame = async (db: Database, owner: string, game: ReviewGame) => {
 export async function planChesscomGame(db: Database, owner: string, lease: string, game: ReviewGame, side: Color, alias: string | null) {
   const keys = await gameIdentity(game)
   const { results } = await db.prepare(`
-    SELECT source_key, pgn FROM mistake_games
+    SELECT identity,source_key,pgn,json_extract(metadata_json,'$.link') link FROM mistake_games
     WHERE player_id=? AND standalone=0 AND (
-      identity=? OR source_key=? OR (source_key IS NULL AND context_key=?)
+      identity=? OR source_key=? OR context_key=?
     )
-  `).bind(owner, keys.identity, alias, keys.context).all<{ source_key: string | null; pgn: string }>()
-  if (results.some(row => row.source_key || sameMainLine(parseReviewGame(row.pgn, 0), game))) return null
+  `).bind(owner, keys.identity, alias, keys.context).all<{
+    identity: string; source_key: string | null; pgn: string; link: string | null
+  }>()
+  if (results.some(row => {
+    if (row.identity === keys.identity || (alias && row.source_key === alias)) return true
+    return sameChesscomGame(parseReviewGame(row.pgn, 0), game, row.link)
+  })) return null
   return db.prepare(`
     INSERT INTO mistake_games(player_id,id,identity,fingerprint,source_key,context_key,standalone,side,played_date,metadata_json,pgn)
     SELECT ?,?,?,?,?,?,0,?,?,?,?
