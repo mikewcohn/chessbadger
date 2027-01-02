@@ -247,49 +247,7 @@ test('repetition history, automatic draw, setup, variant and incomplete sources'
 })
 
 
-import { classifyTactic, importFinding, reviewKind } from '../src/lib/importCriteria.ts'
-
-const importExplanation = (...args) => importFinding(...args)?.explanation
-
-test('only immediate material with two agreeing lines earns a comment', () => {
-  const board = new Chess()
-  board.move('e4')
-  board.move('f5')
-  const fen = board.fen()
-  const played = { ...cp(0), line: ['a2a3','a7a6'] }
-  const pawn = { best: { ...cp(150), line: ['e4f5','a7a6'] }, played }
-  const later = { best: { ...cp(150), line: ['d2d3','a7a6','e4f5'] }, played }
-  const explain = (initial, ...checks) => importExplanation(fen, initial, checks)
-  assert.equal(explain(pawn, pawn, later), 'Missed 2.exf5, taking the pawn on f5.')
-  assert.equal(explain(pawn, pawn), undefined)
-  assert.equal(explain(pawn, later, later), undefined)
-  assert.equal(explain(later, later, later), undefined)
-  assert.equal(reviewKind({ ...pawn, best: { ...pawn.best, value: 99 } }), undefined)
-  const loss = { best: { ...cp(150), line: ['e4e5','a7a6'] }, played: { ...cp(0), line: ['a2a3','f5e4'] } }
-  assert.equal(explain(loss, loss, loss), '2.a3 allows 2...fxe4, taking your pawn on e4.')
-})
-
-test('a recaptured pawn and a later pawn loss do not qualify on move 10', () => {
-  const fen = 'rn1qk1nr/1b1pbpp1/p1p1p2p/3P4/2B1P3/2N2N2/PP3PPP/R1BQ1RK1 w kq - 0 10'
-  const pair = { best: { ...cp(572), line: ['d5d6','e7f8'] },
-    played: { ...cp(206), line: ['c1e3','c6d5','e4d5','g8f6','d1b3','b7d5'] } }
-  assert.equal(importExplanation(fen, pair, [pair,pair]), undefined)
-})
-
-test('verify actual mate in one, excluding slower wins and unavoidable mates', () => {
-  const board = new Chess()
-  board.move('f3')
-  board.move('e5')
-  const allowed = {best: {...cp(0), line:['e2e4']}, played: {...mate(-1), line:['g2g4','d8h4']}}
-  assert.equal(importExplanation(board.fen(), allowed, [allowed]), '2.g4 allows checkmate in one with 2...Qh4#.')
-  assert.equal(importExplanation(board.fen(), allowed, [{...allowed,best:{...allowed.best,value:-6,unit:'mate'}}]), undefined)
-  assert.equal(reviewKind({...allowed,played:{...allowed.played,value:-2}}), undefined)
-  board.move('g4')
-  const missed = {best: {...mate(1), line:['d8h4']}, played: {...cp(0), line:['b8c6']}}
-  assert.equal(importExplanation(board.fen(), missed, [missed]), 'Missed checkmate in one with 2...Qh4#.')
-  assert.equal(importExplanation(board.fen(), missed, [{...missed,played:{...missed.played,value:10,unit:'mate'}}]), undefined)
-  assert.equal(reviewKind({...missed,best:{...missed.best,value:3}}), undefined)
-})
+import { classifyTactic } from '../src/lib/importCriteria.ts'
 
 test('classify the verified tactic using the position before the move', () => {
   const board = new Chess()

@@ -1248,49 +1248,44 @@ test('analyzed moves can be individually saved with a comment', async (t) => {
   assert.equal(log.entries[0].notes,value.notes)
 })
 
-test('first completed analysis adds only new errors and preserves manual notes', async (t) => {
+test('background analysis counts blunders and keeps only explicitly saved mistakes', async (t) => {
   const { call, sqlite } = database(t)
-  await analysis(call, 'default', { value: 'fully reviewed' })
-  const input = batch('[Date "2026.11.01"]\n' + ordinary.replace('e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 Nf6 5. O-O', 'e4 f5 2. a3 a6 3. b3 b6 4. h3 h6 5. d3'))
+  const input = batch('[Date "2026.11.01"]\n' + ordinary.replace(
+    'e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 Nf6 5. O-O',
+    'e4 f5 2. a3 a6 3. b3 b6 4. h3 h6 5. d3',
+  ))
   input.selection[0].rows.push({ ...selected(1), answer: 'd2d4', notes: 'My own note' })
-  input.selection[0].skippedPlies = [7]
-  const { newGameIds: ids, selfIdentified } = (await call('import', input)).body
+  const { newGameIds: [id], selfIdentified } = (await call('import', input)).body
   assert.equal(selfIdentified, 1)
-  const status = async () => (await analysis(call, 'importStatus', { ids })).body
-  assert.equal((await status()).pending, 1)
-  async function firstBatch() {
-    const job = await next(call)
-    const results = resultsFor(job)
-    for (const [i, row] of results.entries()) {
-      row.best = { ...row.played, line: ['d2d4'], value: [300, 200, 350, 450][i] }
-      if (i === 1 || i === 2) {
-        const reply = i === 1 ? 'a7a6' : 'b7b6'
-        row.best.line = ['e4f5', reply]
-        row.played.line.push(reply)
-        const pair = { best: row.best, played: row.played }
-        row.checks = [pair, pair]
-      }
-    }
-    assert.equal((await analysis(call, 'save', { ...job, results })).body.state, 'pending')
-  }
-  await firstBatch()
-  assert.equal((await status()).added, 0)
+  const job = await next(call)
+  assert.equal(job.reviewPlies, undefined)
+  const results = resultsFor(job).slice(0, 2)
+  const tactic = results[1]
+  tactic.best = { ...tactic.played, line: ['e4f5', 'a7a6'], value: 400 }
+  tactic.played = { ...tactic.played, line: ['a2a3', 'a7a6'], value: 100 }
+  assert.equal((await analysis(call, 'save', { ...job, results })).body.state, 'pending')
+
+  // A pending job from the old importer can contain a finished tactical finding.
+  const { draft } = sqlite.prepare('SELECT draft FROM game_analysis WHERE id=?').get(id)
+  const oldDraft = JSON.parse(draft)
+  Object.assign(oldDraft[1], { explanation: 'Missed a capture', type: 'MC', thinking: 'T2' })
+  sqlite.prepare('UPDATE game_analysis SET import_skips=?,draft=? WHERE id=?').run('[1]', JSON.stringify(oldDraft), id)
+
   const last = await next(call)
   assert.equal((await submit(call, last)).body.state, 'complete')
   assert.equal((await submit(call, last)).status, 400)
-  assert.equal((await status()).added, 2)
-  assert.equal((await analysis(call,'importStatus',{ids},'two')).body.added, 0)
-  const saved = sqlite.prepare('SELECT * FROM player_mistakes ORDER BY ply').all()
-  assert.deepEqual(saved.map(r => [r.ply,r.identified_by,r.notes]), [[1,'self','My own note'],[3,'engine','Missed 2.exf5, taking the pawn on f5.'],[5,'engine','Missed 3.exf5, taking the pawn on f5.']])
-  assert.deepEqual(saved.map(r => [r.mistake_type, r.thinking_error]), [['MT','T2'],['MC','T2'],['MC','T2']])
-  assert.equal(JSON.parse(saved[1].answers_json)[0].uci, 'e4f5')
-  sqlite.exec("UPDATE player_mistakes SET thinking_error='T1' WHERE identified_by='engine'")
-  assert.equal((await call('log',{source:'engine'})).body.total,2)
-  sqlite.exec("DELETE FROM player_mistakes WHERE identified_by='engine'")
-  await analysis(call,'again',{id:ids[0]})
-  await firstBatch()
-  await submit(call,await next(call))
-  assert.equal((await call('log')).body.total,1)
+  const detail = (await analysis(call, 'detail', { id })).body
+  assert.equal(detail.counts.Blunder, 1)
+  assert.equal(detail.moves[1].grade, 'Blunder')
+  assert.equal(detail.moves[1].saved, undefined)
+  assert.equal(detail.moves[1].explanation, undefined)
+  const saved = (await call('log')).body.entries
+  assert.deepEqual(saved.map(row => [row.moveNumber, row.source, row.notes]), [[1, 'self', 'My own note']])
+  assert.equal((await analysis(call, 'importStatus', { ids: [id] })).body.pending, 0)
+
+  const value = { type: 'MC', thinking: '', source: 'engine', notes: 'Explicitly saved from Performance' }
+  assert.equal((await analysis(call, 'logMove', { id, ply: 3, value })).status, 200)
+  assert.equal((await call('log', { source: 'engine' })).body.total, 1)
 })
 
 test('alternative credit is atomic, survives resume and backup, and leaves saved answers unchanged', async (t) => {

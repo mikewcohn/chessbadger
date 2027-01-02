@@ -54,7 +54,7 @@ export type Choice = {
   ply: number; type: string; thinking: string; played?: string; answer?: string; line?: string[]
   hints?: [string, string]
 }
-export type GameChoice = { skippedPlies?: number[]; index: number; side: Color; keepExisting?: boolean; rows: Choice[] }
+export type GameChoice = { index: number; side: Color; keepExisting?: boolean; rows: Choice[] }
 export type Filters = {
   search: string; opponent: string; type: string[]; thinking: string[]; color: Color[]
   period?:'any'|'last'|'this'|'custom'

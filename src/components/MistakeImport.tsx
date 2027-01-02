@@ -313,9 +313,7 @@ export default function MistakeImport({ request, handle, onClose, onSaved }: {
       }]
     })
     if (!rows.length && items[Number(index)]?.game?.standalone) return []
-    const skippedPlies = draft.questions.filter(row => row.color === draft.side && row.kind === 'manual' &&
-      !rows.some(saved => saved.ply === row.ply)).map(row => row.ply)
-    return [{ index: Number(index), side: draft.side, rows, skippedPlies, keepExisting: draft.keepExisting }]
+    return [{ index: Number(index), side: draft.side, rows, keepExisting: draft.keepExisting }]
   })
   const save = async () => {
     setError('')

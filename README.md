@@ -225,41 +225,19 @@ After deploying this version, apply 0099 to merge existing notes and remove
 the obsolete view and column. Earlier Functions depend on both.
 Use the updated app to restore new archives.
 
-### Release 3 game analysis
+### Game analysis for Performance
 
-Apply D1 migration 0100 after 0099 before deploying. Only new full games
-imported from PGN get a pending list of plies already handled at import.
-The first completed analysis adds **Engine-identified** entries only when
-there is a concrete immediate consequence. The practice answer and note
-identify a missed capture, an opponent's immediate winning capture, or
-checkmate in one. Performance keeps the full engine grades.
+ChessBadger analyzes eligible imported games in the background for Performance.
+Mistake Library receives only the positions selected at import or explicitly
+saved through **View moves → Log mistake**. Stockfish can still check the
+chosen positions and suggest practice answers during import. Existing saved
+positions, comments, and classifications are retained.
 
-New engine entries receive editable labels from the confirmed tactic.
-Missed wins are own opportunities. A profitable capture of the same target
-or the same mate already available if the player passed counts as an existing
-threat. Otherwise it counts as a missed reply. When already in check, leave
-that distinction unclassified. Captures without a legal recapture use the
-free capture or hanging piece labels, other exchanges use the tactic labels,
-and allowing mate uses king safety. Existing entries retain their labels.
-
-For a material mistake or blunder, compare the original lines with two
-deeper searches (310,000 nodes restricted to the original choices, then
-610,000 nodes with a fresh best move). Two comparisons must agree on the
-same opportunity or loss of at least a pawn. Only the player's move and
-the opponent's reply count. Estimate direct recaptures on the same square
-to avoid treating an exchange as free material. Later tactics do not count.
-A separate 2,600,000 node search checks mate in one. A slower win or an
-already unavoidable mate does not qualify.
-
-Automatic logging preserves existing entries, manual comments, skipped moves
-and practice-only questions. Reanalysis and backfill update statistics only.
-
-The import summary reports self-identified entries immediately and updates
-as background checks finish. Use **Performance → Manage analysis** to check
-progress, resume paused analysis, retry failures, correct the analysis side
-or adjust manual review coverage. Manual review defaults to unknown. The
-site never assumes that automatic analysis counts as a full personal review.
-Use **View moves** to inspect individual grades or log another move.
+The import summary reports saved positions immediately and shows background
+analysis progress. Use **Performance → Detailed Analysis → Manage analysis**
+to resume paused analysis, retry failures, correct the analysis side or adjust
+manual review coverage. Coverage starts as unknown. Automatic scores do not
+count as a full personal review.
 
 New games and migration backfill use the same owner/game key. A D1 trigger
 registers every successful insert. Discovery examines up to three games per
@@ -275,8 +253,7 @@ out of rates. A verified full game can still absorb fragment practice entries.
 
 Signed-in pages process new games before backfill. Keep a page awake.
 Suspended or closed browsers cannot run Stockfish. One owner lease covers
-up to four reviewed moves for 90 seconds, or five minutes during the first
-import analysis to allow for deeper checks. After a crash allow that lease to
+up to four reviewed moves for 90 seconds. After a crash allow that lease to
 expire, then reopen the site. Check both pause switches and use **Retry
 failed** after checking browser worker and WASM support. Interactive engine
 work takes priority in the page. The previous valid run remains counted

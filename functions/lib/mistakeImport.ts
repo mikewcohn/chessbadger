@@ -272,19 +272,6 @@ async function saveGame(db: Database, owner: string, game: ReviewGame, choice: G
       game.metadata.date, JSON.stringify(game.metadata), game.raw))
   }
 
-  if (!existing && !game.standalone) {
-    const skipped = choice.skippedPlies ?? []
-    if (!Array.isArray(skipped) || skipped.length > importLimits.positions ||
-      !skipped.every(ply => game.positions.some(p => p.ply === ply && p.color === side))) {
-      throw new LibraryError('Invalid skipped moves.')
-    }
-    // The trigger creates the analysis job in this same transaction. Never
-    // reintroduce an omitted question, a practice-only move or a preview skip.
-    const handled = [...new Set([...game.questions.map(q => q.ply), ...rows.map(row => row.ply), ...skipped])]
-    statements.push(db.prepare('UPDATE game_analysis SET import_skips=? WHERE player_id=? AND id=?')
-      .bind(JSON.stringify(handled), owner, gameId))
-  }
-
   // Preserve the original review text and decisions. Clocks can be enriched independently.
   if (existing && !game.standalone) {
     const timing = JSON.stringify(game.timing)

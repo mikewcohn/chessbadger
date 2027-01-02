@@ -203,7 +203,7 @@ export default function GameAnalysis({ slug, request, onLogged }: { slug: string
           {settings.paused ? 'Resume' : 'Pause'} analysis
         </Button>
       </div>
-      <p>Stockfish logs immediate material losses, missed captures and mate in one for either side. Pawns count. Reanalyzing updates scores only.</p>
+      <p>Stockfish scores your moves for Performance. Open View moves and choose Log mistake to save a position to Mistake Library.</p>
       {error && <p role="alert">{error}</p>}
       <div className="space-y-3">
           <p>

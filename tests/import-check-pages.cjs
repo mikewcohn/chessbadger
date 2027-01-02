@@ -145,20 +145,36 @@ const manual = '[White "Guest"]\n[Black "Player"]\n[GRSide "Black"]\n\n1. f3 e5 
     assert.equal(entries.find(row => row.played === 'g4').notes, note + ' Ouch!')
     assert.equal(entries.find(row => row.played === 'g4').source, 'self')
     assert.equal(entries.find(row => row.played === 'f3').notes, '')
-    // No annotations or manual positions. Black misses mate in one.
+    const libraryLog = async () => (await (await p.request.post(base + '/api/mistakes', {
+      data: { action: 'log' },
+    })).json()).entries
+    const analysis = async (op, fields = {}) => {
+      const response = await p.request.post(base + '/api/mistakes', { data: { action: 'analysis', op, ...fields } })
+      assert(response.ok())
+      return response.json()
+    }
+    // A missed mate and a material blunder count for Performance with no saved positions.
     await upload('[White "Guest3"]\n[Black "Player"]\n[GRSide "Black"]\n[Date "2026.11.04"]\n\n1. f3 e5 2. g4 Nc6 *')
     await btn('Save 1 reviewed game and 0 training positions').tap()
-    await p.getByText('Engine-identified mistakes added · 1', { exact: true }).waitFor({ timeout: 60000 })
-    const engineLog = await p.request.post(base + '/api/mistakes', { data: { action: 'log', source: 'engine' } })
-    const engineEntries = (await engineLog.json()).entries
-    assert(engineEntries.some(row => row.played === 'Nc6' && row.source === 'engine'))
-    assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
-    // A queen traded for a pawn should pass both deeper material checks.
+    await p.getByText('Performance analysis complete.', { exact: true }).waitFor({ timeout: 60000 })
     await upload('[White "Player"]\n[Black "Guest4"]\n[GRSide "White"]\n[Date "2026.11.05"]\n\n1. e4 e5 2. Qh5 Nc6 3. Qxe5+ Nxe5 *')
     await btn('Save 1 reviewed game and 0 training positions').tap()
-    await p.getByText(/Engine-identified mistakes added · [1-9]/).waitFor({ timeout: 60000 })
-    const materialLog = await p.request.post(base + '/api/mistakes', { data: { action: 'log', source: 'engine' } })
-    assert((await materialLog.json()).entries.some(row => row.played === 'Qxe5+' && row.source === 'engine'))
+    await p.getByText('Performance analysis complete.', { exact: true }).waitFor({ timeout: 60000 })
+    assert.equal((await libraryLog()).length, entries.length)
+    const { games } = await analysis('status')
+    const mateGame = games.find(game => game.opponent === 'Guest3')
+    const materialGame = games.find(game => game.opponent === 'Guest4')
+    const mateDetail = await analysis('detail', { id: mateGame.id })
+    const materialDetail = await analysis('detail', { id: materialGame.id })
+    const missedMate = mateDetail.moves.find(move => move.playedSan === 'Nc6')
+    assert.equal(missedMate.reason, 'missed mate')
+    assert(materialDetail.moves.some(move => move.playedSan === 'Qxe5+' && move.grade === 'Blunder'))
+    const savedNote = 'I missed checkmate in one with 2...Qh4#.'
+    await analysis('logMove', {
+      id: mateGame.id, ply: missedMate.ply,
+      value: { source: 'engine', type: 'MT', thinking: 'T2', notes: savedNote },
+    })
+    await p.reload()
     await btn('Guest3').tap()
     const comment = p.getByRole('textbox', { name: 'Comment', exact: true })
     const type = p.getByRole('combobox', { name: 'Mistake type' })
@@ -171,7 +187,7 @@ const manual = '[White "Guest"]\n[Black "Player"]\n[GRSide "Black"]\n\n1. f3 e5 
       assert.equal(await arrow('d8-h4', '#047857').count(), 1)
     }
     await comment.waitFor()
-    assert.equal(await comment.inputValue(), 'Missed checkmate in one with 2...Qh4#.')
+    assert.equal(await comment.inputValue(), savedNote)
     for (const width of [390, 1366]) {
       await p.setViewportSize({ width, height: 900 })
       await checkArrows()

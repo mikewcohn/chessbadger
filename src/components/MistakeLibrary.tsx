@@ -159,10 +159,10 @@ function MistakeDetail({
   )
 }
 
-type ImportStatus = { added: number; pending: number; paused: number; failed: number; excluded: number }
+type ImportStatus = { pending: number; paused: number; failed: number; excluded: number }
 
-function ImportResult({ report, request, refresh }: {
-  report: ImportReport; request: LibraryRequest; refresh: () => void
+function ImportResult({ report, request }: {
+  report: ImportReport; request: LibraryRequest
 }) {
   const [analysis, setAnalysis] = useState<ImportStatus>()
   const [unavailable, setUnavailable] = useState(false)
@@ -170,14 +170,11 @@ function ImportResult({ report, request, refresh }: {
     if (!report.newGameIds.length) return
     const controller = new AbortController()
     let timer = 0
-    let added = 0
     async function check() {
       try {
         const status = await request<ImportStatus>({ action: 'analysis', op: 'importStatus', ids: report.newGameIds }, controller.signal)
         if (controller.signal.aborted) return
         setAnalysis(status)
-        if (status.added !== added) refresh()
-        added = status.added
         if (status.pending) timer = window.setTimeout(check, status.paused ? 15000 : 3000)
       } catch {
         if (!controller.signal.aborted) setUnavailable(true)
@@ -185,7 +182,7 @@ function ImportResult({ report, request, refresh }: {
     }
     void check()
     return () => { controller.abort(); clearTimeout(timer) }
-  }, [report, request, refresh])
+  }, [report, request])
   return (
     <div role="status" className={`${panel} space-y-1`}>
       <p className="font-bold">
@@ -197,9 +194,10 @@ function ImportResult({ report, request, refresh }: {
         <p>Games skipped · {report.gamesSkipped} · Failed · {report.gamesFailed}</p>}
       <p>Self-identified mistakes added · {report.selfIdentified}</p>
       {report.newGameIds.length > 0 && <>
-        {analysis && <p>Engine-identified mistakes added · {analysis.added}</p>}
         {(!analysis || analysis.pending > 0) && !unavailable && !analysis?.paused &&
-          <p>Stockfish is checking your remaining moves in the background.</p>}
+          <p>Stockfish is analyzing your games for Performance.</p>}
+        {analysis && !analysis.pending && !analysis.failed && !analysis.excluded &&
+          <p>Performance analysis complete.</p>}
         {analysis && analysis.excluded > 0 && <p>Games excluded from analysis · {analysis.excluded}</p>}
         {(unavailable || (analysis && (analysis.failed > 0 || (analysis.pending > 0 && analysis.paused > 0)))) &&
           <p>{unavailable ? 'Analysis status unavailable.' : analysis?.failed ? 'Some games need attention.' : 'Analysis paused.'}{' '}
@@ -366,11 +364,6 @@ function SignedInLibrary({ request, handle }: { request: LibraryRequest; handle:
     setError('')
   }
   const refreshLibrary = useCallback(() => setRevision(value => value + 1), [])
-  useEffect(() => {
-    if (!refreshing || report) return
-    window.addEventListener('analysis-logged', refreshLibrary)
-    return () => window.removeEventListener('analysis-logged', refreshLibrary)
-  }, [refreshing, report, refreshLibrary])
   const changed = () => {
     closeScreen(null)
     setImporting(false)
@@ -424,7 +417,7 @@ function SignedInLibrary({ request, handle }: { request: LibraryRequest; handle:
           </LibraryButton>
         </nav>
       )}
-      {report && browsing && <ImportResult report={report} request={request} refresh={refreshLibrary} />}
+      {report && browsing && <ImportResult report={report} request={request} />}
       <MistakeLog version={revision} active={browsing && tab === 'library'} request={request} open={open} busy={busy} onDeleted={refreshLibrary} />
       {showDailyReviews && browsing && tab === 'practice' && today && (
         <DailyPractice data={today} start={start} busy={busy} />

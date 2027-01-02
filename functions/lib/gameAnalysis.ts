@@ -1,4 +1,3 @@
-import { importFinding, type Finding } from '../../src/lib/importCriteria.ts'
 import type { PracticeEnv } from './practice.ts'
 import { LibraryError } from './mistakeImport.ts'
 import { parseReviewGame } from '../../src/lib/mistakePgn.ts'
@@ -25,7 +24,6 @@ type Job = {
   revision: number
   side: Color
   backfill: number
-  import_skips: string | null
   coverage: string
   exclusion: string
   state: string
@@ -123,26 +121,23 @@ async function claim(db: DB, owner: string) {
   const lease = crypto.randomUUID()
   const job = await db
     .prepare(
-      `UPDATE game_analysis SET state='running',lease=?,expires=unixepoch()+iif(import_skips IS NULL,90,300),updated=unixepoch(),revision=revision+1
+      `UPDATE game_analysis SET state='running',lease=?,expires=unixepoch()+90,updated=unixepoch(),revision=revision+1
  WHERE player_id=? AND id=(SELECT id FROM game_analysis WHERE player_id=? AND state='pending' AND profile=?
  AND NOT EXISTS(SELECT 1 FROM analysis_settings WHERE player_id=? AND (paused=1 OR (pause_old=1 AND backfill=1)))
  ORDER BY backfill,(draft<>'[]') DESC,created DESC,id LIMIT 1)
  AND NOT EXISTS(SELECT 1 FROM game_analysis WHERE player_id=? AND lease IS NOT NULL)
- RETURNING id,revision,source,import_skips,json_array_length(draft) AS offset`,
+ RETURNING id,revision,source,json_array_length(draft) AS offset`,
     )
     .bind(lease, owner, owner, profile.id, owner, owner)
-    .first<{ id: string; revision: number; source: string; import_skips: string | null; offset: number }>()
+    .first<{ id: string; revision: number; source: string; offset: number }>()
   if (!job) return null
   const source: Source = JSON.parse(job.source)
   const { ply } = source.positions[job.offset]
-  const skipped: number[] | null = job.import_skips == null ? null : JSON.parse(job.import_skips)
   return {
     id: job.id,
     revision: job.revision,
     lease,
     profile: profile.id,
-    reviewPlies: skipped === null ? [] : source.positions.slice(job.offset, job.offset + 4)
-      .map(p => p.ply).filter(ply => !skipped.includes(ply)),
     history: source.moves.slice(0, ply - 1),
     moves: source.moves.slice(ply - 1, ply + 6),
     offset: job.offset,
@@ -167,62 +162,39 @@ async function checkpoint(db: DB, owner: string, input: Record<string, unknown>)
     .first<Job>()
   if (!job) throw bad()
   const source: Source = JSON.parse(job.source!)
-  const draft: (Decision & Partial<Finding>)[] = JSON.parse(job.draft)
-  const handled = new Set<number>(JSON.parse(job.import_skips ?? '[]'))
+  // Drafts saved by older clients may still carry tactical annotations.
+  const draft = (JSON.parse(job.draft) as (Decision & { explanation?: string; type?: string; thinking?: string })[])
+    .map(({ explanation, type, thinking, ...move }) => move)
   let state = op === 'fail' ? 'failed' : 'pending'
   let run: Run | null = null
   if (op === 'save') {
     if (!Array.isArray(results) || !results.length || results.length > 4) throw bad()
     try {
       for (const row of results) {
-        const move = validateResult(source.positions[draft.length], row)
-        const finding = job.import_skips != null && !handled.has(move.ply) &&
-          importFinding(move.fen, move, row.checks)
-        draft.push(finding ? { ...move, ...finding } : move)
+        draft.push(validateResult(source.positions[draft.length], row))
       }
     } catch {
       throw bad()
     }
     if (draft.length === source.positions.length) {
       state = 'complete'
-      run = { profile, policy, completed: Date.now(), moves: draft.map(({ explanation, type, thinking, ...move }) => move) }
+      run = { profile, policy, completed: Date.now(), moves: draft }
     }
   }
   const finish = db
     .prepare(
       `UPDATE game_analysis SET draft=?,state=?,reason=?,lease=NULL,expires=NULL,updated=unixepoch(),
- import_skips=CASE WHEN ?='complete' THEN NULL ELSE import_skips END, current_run=coalesce(?,current_run),totals=coalesce(?,totals),revision=revision+1 WHERE ${where} RETURNING id`,
+ import_skips=NULL,current_run=coalesce(?,current_run),totals=coalesce(?,totals),revision=revision+1 WHERE ${where} RETURNING id`,
     )
     .bind(
       run ? '[]' : json(draft),
       state,
       state === 'failed' ? 'Engine failed or returned no usable line' : '',
-      state, run ? json(run) : null,
+      run ? json(run) : null,
       run ? json(totals(draft, JSON.parse(job.timing!))) : null,
       ...args,
     )
-  if (run && job.import_skips != null) {
-    const records = draft.filter(m => m.explanation).map(m => ({
-        type: m.type ?? '', thinking: m.thinking ?? '',
-        id: crypto.randomUUID(), notes: m.explanation, ply: m.ply, fen: m.fen, played: m.playedUci, san: m.playedSan,
-        answers: [{ uci: m.best.line[0], san: m.bestSan, feedback: '', points: 10, line: [m.bestSan] }],
-      }))
-    // The final checkpoint and new positions commit together. A stale lease
-    // cannot write either, and the unique game/ply key protects manual edits.
-    const insert = db.prepare(`INSERT INTO player_mistakes
-      (player_id,id,game_id,source_game_id,ply,fen,played,played_san,prompt,hints_json,answers_json,identified_by,notes,mistake_type,thinking_error)
-      SELECT a.player_id, json_extract(r.value,'$.id'),a.id,a.id,json_extract(r.value,'$.ply'),
-        json_extract(r.value,'$.fen'),json_extract(r.value,'$.played'),json_extract(r.value,'$.san'),
-        '','["",""]',json_extract(r.value,'$.answers'),'engine',json_extract(r.value,'$.notes'),
-        json_extract(r.value,'$.type'),json_extract(r.value,'$.thinking')
-      FROM (SELECT * FROM game_analysis WHERE ${where}) a
-      JOIN mistake_games g USING(player_id,id), json_each(?) r
-      WHERE a.side=g.side AND g.standalone=0 AND a.import_skips IS NOT NULL
-      ON CONFLICT(player_id,game_id,ply) DO NOTHING`).bind(...args, json(records))
-    const [added, result] = await db.batch([insert, finish])
-    if (!(result.meta?.changes ?? result.changes)) throw bad()
-    return { state, added: added.meta?.changes ?? added.changes }
-  } else if (!await finish.first()) throw bad()
+  if (!await finish.first()) throw bad()
   return { state }
 }
 async function status(db: DB, owner: string, estimates: boolean) {
@@ -309,8 +281,7 @@ export async function analysisAction(db: DB, owner: string, input: Record<string
     return db.prepare(`SELECT count(*) FILTER (WHERE state IN ('discover','pending','running')) pending,
       count(*) FILTER (WHERE state IN ('failed','outdated')) failed,
       count(*) FILTER (WHERE state='excluded') excluded,
-      coalesce(sum((SELECT count(*) FROM player_mistakes m WHERE m.player_id=a.player_id AND m.game_id=a.id
-        AND m.identified_by='engine')),0) added,
+      0 AS added,
       coalesce((SELECT paused FROM analysis_settings WHERE player_id=?),0) paused
       FROM game_analysis a WHERE player_id=? AND id IN (SELECT value FROM json_each(?))`)
       .bind(owner, owner, json(ids)).first()

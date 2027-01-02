@@ -4,7 +4,6 @@ import {
   parseStockfishScore,
   STOCKFISH_WORKER_URL,
 } from './stockfishEngine.ts'
-import { reviewKind, reviewNodes, reviewLineLimit, type Comparison } from './importCriteria.ts'
 import { profile, type Search, type Result } from './gameAnalysis.ts'
 import type { Work } from '../../functions/lib/gameAnalysis.ts'
 import { accountChangeKey } from './mistakeClient.ts'
@@ -65,7 +64,7 @@ export class FixedEngine {
           .match(/\spv\s+(.+)$/)?.[1]
           .trim()
           .split(/\s+/)
-          .slice(0, budget === profile.nodes ? 6 : reviewLineLimit)
+          .slice(0, budget === profile.nodes ? 6 : 24)
         if (score && pv?.length) {
           const depth = Number(line.match(/depth (\d+)/)?.[1]),
             nodes = Number(line.match(/nodes (\d+)/)?.[1])
@@ -87,25 +86,11 @@ export class FixedEngine {
     const recovered: Search = await this.search(history, answer, budget)
     return { ...recovered, recovered: true, ms: Math.round(performance.now() - start) }
   }
-  async verify(history: string[], initial: Comparison): Promise<Comparison[] | undefined> {
-    const kind = reviewKind(initial)
-    if (!kind) return
-    const move = initial.played.line[0]
-    const compare = async (nodes: number, fixed?: string) => {
-      const best = await this.search(history, fixed, nodes)
-      const played = best.line[0] === move ? best : await this.search(history, move, nodes)
-      return { best, played }
-    }
-    if (kind === 'mate') return [await compare(reviewNodes.mate)]
-    return [await compare(reviewNodes.fixed, initial.best.line[0]), await compare(reviewNodes.fresh)]
-  }
   close() {
     this.reject?.()
     this.worker.terminate()
   }
 }
-
-type ImportResult = Result & { checks?: Comparison[] }
 
 export function processGames(slug: string) {
   let engine: FixedEngine | undefined
@@ -119,8 +104,8 @@ export function processGames(slug: string) {
   const call = async (
     op: string,
     work?: Work,
-    results?: ImportResult[],
-  ): Promise<{ job: Work | null; more: boolean; added?: number }> => {
+    results?: Result[],
+  ): Promise<{ job: Work | null; more: boolean }> => {
     const response = await fetch('/api/mistakes', {
       method: 'POST',
       cache: 'no-store',
@@ -165,7 +150,7 @@ export function processGames(slug: string) {
       }
       notify()
       active = job
-      const results: ImportResult[] = []
+      const results: Result[] = []
       let op = 'save'
       try {
         if (version !== generation || job.profile !== profile.id) throw Error()
@@ -179,20 +164,14 @@ export function processGames(slug: string) {
           const best = await engine.search(history)
           const played = best.line[0] === move ? best : await engine.search(history, move)
           const ply = history.length + 1
-          const checks = job.reviewPlies?.includes(ply) ? await engine.verify(history, { best, played }) : undefined
-          results.push({ ply, best, played, checks })
-          // Checkpoint after a deep comparison to bound work per lease.
-          if (checks) break
+          results.push({ ply, best, played })
           history.push(...job.moves.slice(i, i + 2))
         }
       } catch {
         idle()
         op = version !== generation ? 'release' : 'fail'
       }
-      if (!stopped && active) {
-        const { added } = await call(op, job, results)
-        if (added) window.dispatchEvent(new Event('analysis-logged'))
-      }
+      if (!stopped && active) await call(op, job, results)
       notify()
       delay = 150
     } catch {
