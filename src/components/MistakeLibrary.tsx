@@ -20,7 +20,7 @@ import {
   type Entry,
   type Filters,
 } from '../lib/mistakeLibrary'
-import { caption, field, LabelSelect, LibraryButton, LibraryFilters, panel } from './MistakeControls'
+import { caption, DeleteMistakeConfirmation, field, LabelSelect, LibraryButton, LibraryFilters, panel } from './MistakeControls'
 import MistakeImport from './MistakeImport'
 import { DailyPractice, LibrarySettings, TimedPractice, type Today } from './DailyPractice'
 import { MistakeAnalysis, SolutionDetails, SourceGame } from './MistakePractice'
@@ -148,17 +148,11 @@ function MistakeDetail({
         </div>
       )}
       {confirmDelete && (
-        <div className="flex flex-wrap items-center gap-2 rounded-lg bg-rose-50 p-3">
-          <p className="text-sm font-bold">
-            Retire to keep history. Permanently deleting removes this mistake, its notes and practice history. Its game stays. Any session containing it will end.
-          </p>
-          <LibraryButton onClick={() => void mutate('delete')} disabled={busy || working}>
-            Confirm delete
-          </LibraryButton>
-          <LibraryButton onClick={() => setConfirmDelete(false)} disabled={busy || working}>
-            Keep mistake
-          </LibraryButton>
-        </div>
+        <DeleteMistakeConfirmation
+          disabled={busy || working}
+          onConfirm={() => void mutate('delete')}
+          onKeep={() => setConfirmDelete(false)}
+        />
       )}
       {confirmDelete && deleteError && <p role="alert" className="text-rose-800">{deleteError}</p>}
     </section>
@@ -431,7 +425,7 @@ function SignedInLibrary({ request, handle }: { request: LibraryRequest; handle:
         </nav>
       )}
       {report && browsing && <ImportResult report={report} request={request} refresh={refreshLibrary} />}
-      <MistakeLog version={revision} active={browsing && tab === 'library'} request={request} open={open} busy={busy} />
+      <MistakeLog version={revision} active={browsing && tab === 'library'} request={request} open={open} busy={busy} onDeleted={refreshLibrary} />
       {showDailyReviews && browsing && tab === 'practice' && today && (
         <DailyPractice data={today} start={start} busy={busy} />
       )}

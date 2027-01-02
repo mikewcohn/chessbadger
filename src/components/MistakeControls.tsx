@@ -27,6 +27,22 @@ export function LibraryButton({
   )
 }
 
+export function DeleteMistakeConfirmation({ disabled, onConfirm, onKeep }: {
+  disabled: boolean
+  onConfirm: () => void
+  onKeep: () => void
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-2 rounded-lg bg-rose-50 p-3">
+      <p className="text-sm font-bold">
+        Retire to keep history. Permanently deleting removes this mistake, its notes and practice history. Its game stays. Any session containing it will end.
+      </p>
+      <LibraryButton onClick={onConfirm} disabled={disabled}>Confirm delete</LibraryButton>
+      <LibraryButton onClick={onKeep} disabled={disabled}>Keep mistake</LibraryButton>
+    </div>
+  )
+}
+
 export function LabelSelect({
   name,
   value,

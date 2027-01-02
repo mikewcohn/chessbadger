@@ -11,7 +11,7 @@ import {
 } from '../lib/mistakeLibrary'
 import { errorMessage, type LibraryRequest } from '../lib/mistakeClient'
 import { shortDate } from '../lib/reportDates'
-import { LibraryButton as Button, caption, field, panel } from './MistakeControls'
+import { LibraryButton as Button, caption, DeleteMistakeConfirmation, field, panel } from './MistakeControls'
 
 export type ReviewList = {
   data: { entries: { id: string }[]; page: number; total: number }
@@ -35,11 +35,13 @@ export function MistakeEditor({
   adding,
   cancel,
   save,
+  remove,
 }: {
   initial: MistakeFields
   adding?: boolean
   cancel: () => void
   save: (value: MistakeFields) => Promise<void>
+  remove?: () => Promise<void>
 }) {
   const [value, set] = useState<MistakeFields>(() => {
     const { type, thinking, source, notes } = initial
@@ -47,10 +49,12 @@ export function MistakeEditor({
   })
   const [busy, wait] = useState(false)
   const [error, fail] = useState('')
-  const submit = async () => {
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const run = async (action: () => Promise<void>) => {
     wait(true)
+    fail('')
     try {
-      await save(value)
+      await action()
     } catch (e) {
       fail(errorMessage(e))
       wait(false)
@@ -61,7 +65,7 @@ export function MistakeEditor({
       className="space-y-3 rounded-xl border border-amber-200 bg-amber-50 p-3"
       onSubmit={(e) => {
         e.preventDefault()
-        void submit()
+        if (!busy && !confirmDelete) void run(() => save(value))
       }}
     >
       <h3 className="font-bold">{adding ? 'Log mistake' : 'Edit mistake'}</h3>
@@ -115,14 +119,33 @@ export function MistakeEditor({
           {error}
         </p>
       )}
-      <div className="flex flex-wrap gap-2">
-        <Button primary type="submit" disabled={busy}>
-          Save mistake
-        </Button>
-        <Button onClick={cancel} disabled={busy}>
-          Cancel
-        </Button>
-      </div>
+      {confirmDelete && remove ? (
+        <DeleteMistakeConfirmation
+          disabled={busy}
+          onConfirm={() => void run(remove)}
+          onKeep={() => {
+            fail('')
+            setConfirmDelete(false)
+          }}
+        />
+      ) : (
+        <div className="flex flex-wrap gap-2">
+          <Button primary type="submit" disabled={busy}>
+            Save mistake
+          </Button>
+          <Button onClick={cancel} disabled={busy}>
+            Cancel
+          </Button>
+          {remove && (
+            <Button disabled={busy} onClick={() => {
+              fail('')
+              setConfirmDelete(true)
+            }}>
+              Delete mistake
+            </Button>
+          )}
+        </div>
+      )}
     </form>
   )
 }
@@ -133,12 +156,14 @@ export default function MistakeLog({
   open,
   active,
   busy,
+  onDeleted,
 }: {
   request: LibraryRequest
   version: number
   open: (index: number, list: ReviewList) => void
   active: boolean
   busy: boolean
+  onDeleted: () => void
 }) {
   const [filters, setFilters] = useState(defaults)
   const [page, setPage] = useState(1)
@@ -178,6 +203,12 @@ export default function MistakeLog({
     await request({ action: 'edit', id: row.id, revision: row.revision, ...value })
     edit(undefined)
     refresh((n) => n + 1)
+  }
+  const remove = async (id: string) => {
+    await request({ action: 'delete', id, confirm: true })
+    load(true)
+    edit(undefined)
+    onDeleted()
   }
   const filtered = Object.values(filters).some(Boolean)
   const locked = busy || loading || !!editing
@@ -366,6 +397,7 @@ export default function MistakeLog({
                             initial={row}
                             cancel={() => edit(undefined)}
                             save={(v) => save(row, v)}
+                            remove={() => remove(row.id)}
                           />
                         </td>
                       </tr>
