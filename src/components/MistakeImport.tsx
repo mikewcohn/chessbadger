@@ -15,6 +15,16 @@ type GameDraft = { moves: string; save: boolean; side: Color | ''; keepExisting:
 
 type Drafts = Record<number, GameDraft>
 
+function importSide(game: NonNullable<PreviewGame['game']>, handle: string): GameDraft['side'] {
+  if (game.side) return game.side
+  const username = handle.trim().toLowerCase()
+  if (!username) return ''
+  const white = game.metadata.white.trim().toLowerCase() === username
+  const black = game.metadata.black.trim().toLowerCase() === username
+  if (white === black) return ''
+  return white ? 'w' : 'b'
+}
+
 function mapQuestions(drafts: Drafts, change: (row: DraftRow) => DraftRow): Drafts {
   return Object.fromEntries(Object.entries(drafts).map(([index, draft]) => [
     index, { ...draft, questions: draft.questions.map(change) },
@@ -239,8 +249,8 @@ function GameReview({ item, game, draft, wide, update }: {
   </article>
 }
 
-export default function MistakeImport({ request, onClose, onSaved }: {
-  request: LibraryRequest; onClose: () => void; onSaved: (report: ImportReport) => void
+export default function MistakeImport({ request, handle, onClose, onSaved }: {
+  request: LibraryRequest; handle: string; onClose: () => void; onSaved: (report: ImportReport) => void
 }) {
   const [files, setFiles] = useState<ImportFile[]>([])
   const [items, setItems] = useState<PreviewGame[]>([])
@@ -279,7 +289,7 @@ export default function MistakeImport({ request, onClose, onSaved }: {
       setFiles(input)
       setItems(preview.games)
       setDrafts(Object.fromEntries(preview.games.flatMap((item) => item.game ? [[item.index, {
-        moves: '', save: !item.conflict && !item.inBatch, side: item.game.side, questions: item.game.questions, keepExisting: false,
+        moves: '', save: !item.conflict && !item.inBatch, side: importSide(item.game, handle), questions: item.game.questions, keepExisting: false,
       }]] : [])))
     } catch (caught) { if (!controller.signal.aborted) setError(errorMessage(caught)) }
     finally { if (!controller.signal.aborted) setBusy(false) }
@@ -344,7 +354,11 @@ export default function MistakeImport({ request, onClose, onSaved }: {
       </label>
       {busy && <p role="status" className="mt-2">Reading PGN entries…</p>}
     </div> : <div className="mt-4 space-y-4">
-      <p aria-live="polite">{libraryCount(gameTotal, items.reduce((sum, item) => sum + (item.game?.questions.length ?? 0), 0))} found · {items.filter((item) => item.error).length} skipped or invalid</p>
+      <p aria-live="polite">
+        {libraryCount(gameTotal, items.reduce((sum, item) => sum + (item.game?.questions.length ?? 0), 0))} found
+        {' · '}<strong>{positionCount(selectedPositions)} selected</strong>
+        {' · '}{items.filter((item) => item.error).length} skipped or invalid
+      </p>
       {items.map((item) => item.game
         ? <GameReview key={item.index} item={item} game={item.game} wide={wide} draft={drafts[item.index]} update={(fn) =>
           setDrafts((previous) => ({ ...previous, [item.index]: fn(previous[item.index]) }))} />

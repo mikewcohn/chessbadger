@@ -439,6 +439,7 @@ function SignedInLibrary({ request, handle }: { request: LibraryRequest; handle:
       {importing && (
         <MistakeImport
           request={request}
+          handle={handle}
           onClose={close}
           onSaved={(result) => {
             setTab('library')
