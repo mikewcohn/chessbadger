@@ -1263,6 +1263,12 @@ test('Chess.com sync imports only rated standard games and never creates practic
   const directPgn = direct.pgn.replace(/^\[Link .*\]/m, '[Link "https://www.chess.com/game/212?username=mychess"]')
   assert.equal((await call('import', batch(directPgn))).body.gamesSaved, 1)
   const distinct = standard(213, 'MyChess', 'SameMoves')
+  const renamed = standard(214, 'MyChess', 'NewHandle')
+  const renamedPgn = renamed.pgn.replace(/^\[Link .*\]/m, '[Link "https://www.chess.com/game/live/214?username=mychess"]')
+  const { newGameIds: [legacyId] } = (await call('import', batch(renamedPgn.replace('NewHandle', 'OldHandle')))).body
+  // Older imports could use a different source key even with a valid link in the PGN.
+  sqlite.prepare('UPDATE mistake_games SET identity=?,source_key=? WHERE id=?')
+    .run('source:legacy', 'legacy', legacyId)
   const valid = standard(202, 'MyChess', 'HumanBotFan')
   const asBlack = standard(203, 'Other', 'MYCHESS')
   const old = standard(204, 'MyChess', 'OldGame')
@@ -1275,7 +1281,7 @@ test('Chess.com sync imports only rated standard games and never creates practic
     ] })
     if (url === path + '2026/01') return Response.json({ games: [old] })
     if (url === path + '2026/02') return Response.json({ games: [
-      original, valid, asBlack, direct, distinct, { ...standard(205, 'MyChess', 'Unrated'), rated: false },
+      original, valid, asBlack, direct, distinct, renamed, { ...standard(205, 'MyChess', 'Unrated'), rated: false },
       { ...standard(206, 'MyChess', 'Variant'), rules: 'chess960' },
       { ...standard(207, 'MyChess', 'Odds'), initial_setup: '8/8/8/8/8/8/8/8 w - - 0 1' },
       standard(208, 'MyChess', 'Program', '[BlackType "program"]\n'),
@@ -1303,12 +1309,16 @@ test('Chess.com sync imports only rated standard games and never creates practic
   assert.equal(status.importing, false)
   const { games } = (await analysis(call, 'status')).body
   assert.deepEqual(games.map(game => [game.opponent, game.side]).sort(), [
-    ['Existing','w'], ['HumanBotFan','w'], ['OldGame','w'], ['Other','b'], ['SameMoves','w'], ['SameMoves','w'],
+    ['Existing','w'], ['HumanBotFan','w'], ['OldGame','w'], ['OldHandle','w'], ['Other','b'], ['SameMoves','w'], ['SameMoves','w'],
   ])
   assert(games.every(game => game.state === 'complete'))
   assert.equal((await call('log')).body.total, 0)
   assert.equal((await list()).total, 0)
   assert.equal((await analysis(call, 'status', {}, 'two')).body.games.length, 0)
+  const renamedReport = (await call('import', batch(renamedPgn))).body
+  assert.equal(renamedReport.gamesFailed, 0)
+  assert.deepEqual(renamedReport.gameIds, [legacyId])
+  assert.deepEqual(renamedReport.newGameIds, [])
 
   const manual = batch('[GameId "900002"]\n' + valid.pgn.replace(
     /^\[Link .*\]/m, '[Link "https://www.chess.com/analysis/game/live/202/review?username=mychess"]',
@@ -1322,7 +1332,7 @@ test('Chess.com sync imports only rated standard games and never creates practic
   const afterDisconnect = requests.length
   await analysis(call, 'work', { syncChesscom: true })
   assert.equal(requests.length, afterDisconnect)
-  assert.equal((await analysis(call, 'status')).body.games.length, 6)
+  assert.equal((await analysis(call, 'status')).body.games.length, 7)
 })
 
 test('background analysis counts blunders and keeps only explicitly saved mistakes', async (t) => {

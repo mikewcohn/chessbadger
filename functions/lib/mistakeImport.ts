@@ -50,7 +50,8 @@ export const gameIdentity = async (game: ReviewGame) => {
   } catch { /* A non-URL source label can still accompany a GameId. */ }
   host = host.replace(/^www\./, '')
   const pathId = link.match(/\/(?:game\/(?:live|daily)|live\/game)\/([0-9]+)$/)?.[1]
-  const identifier = chesscomLinkId(m.link) || (known(m.sourceId) ? m.sourceId.trim() : pathId || (known(link) ? link : ''))
+  const chesscomId = chesscomLinkId(m.link)
+  const identifier = chesscomId || (known(m.sourceId) ? m.sourceId.trim() : pathId || (known(link) ? link : ''))
   const source = identifier && (known(host) || pathId || known(link)) ? await key([host, identifier]) : null
   const context = m.date && known(m.white) && known(m.black)
     ? await key([normalize(m.white), normalize(m.black), m.date])
@@ -66,7 +67,7 @@ export const gameIdentity = async (game: ReviewGame) => {
   const identity = standalone
     ? 'position:' + await key([source || provisionalSource || context || fingerprint, fragment.ply, positionKey(fragment.fen)])
     : source ? 'source:' + source : 'game:' + fingerprint
-  return { source, sourceId, context, fingerprint, identity, chesscom: host === 'chess.com' }
+  return { source, sourceId, context, fingerprint, identity, chesscom: host === 'chess.com', chesscomId }
 }
 
 const compatible = (other: GameRow, position: { ply: number; fen: string }) =>
@@ -77,15 +78,20 @@ const sameMainLine = (saved: ReviewGame, incoming: ReviewGame) =>
   saved.startFen === incoming.startFen && saved.positions.length === incoming.positions.length &&
   saved.positions.every((position, index) => position.played === incoming.positions[index].played)
 
+const sameResult = (saved: ReviewGame, incoming: ReviewGame) =>
+  new Set([saved.metadata.result, incoming.metadata.result].filter(result => known(result) && result !== '*')).size <= 1
+
 function sameChesscomGame(saved: ReviewGame, incoming: ReviewGame, savedLink: string | null) {
   // The archive's canonical link is stored separately from the PGN's UUID link.
   const first = chesscomLinkId(savedLink ?? saved.metadata.link)
   const second = chesscomLinkId(incoming.metadata.link)
   // A ChessBase GameId alone can be local. Two public game links identify separate games.
   if (first && second && first !== second) return false
-  const results = [saved.metadata.result, incoming.metadata.result].filter(result => known(result) && result !== '*')
-  return new Set(results).size <= 1 && sameMainLine(saved, incoming)
+  return sameResult(saved, incoming) && sameMainLine(saved, incoming)
 }
+
+const chesscomPath = (id: string) => id ? '/' + id : null
+const hasChesscomId = (id: string, link: string | null) => !!id && chesscomLinkId(link ?? '') === id
 
 const resolveGame = async (db: Database, owner: string, game: ReviewGame) => {
   const keys = await gameIdentity(game)
@@ -99,13 +105,15 @@ const resolveGame = async (db: Database, owner: string, game: ReviewGame) => {
     WHERE g.player_id = ? AND (
       g.identity = ? OR g.source_key = ?
       OR (g.standalone = 0 AND json_extract(g.metadata_json, '$.chesscomAlias') = ?)
+      OR (g.standalone = 0 AND ? = 0 AND instr(json_extract(g.metadata_json, '$.link'), ?) > 0)
       OR (g.standalone = 0 AND g.context_key = ? AND ? = 0 AND
         (? = 1 OR json_type(g.metadata_json, '$.chesscomAlias') IS NOT NULL))
       OR ((g.source_key IS NULL OR ? IS NULL) AND (g.context_key = ? OR trim(json_extract(g.metadata_json, '$.sourceId')) = ?))
     )
     LIMIT 101
-  `).bind(owner, keys.identity, keys.source, keys.source, keys.context, Number(game.standalone), Number(keys.chesscom),
-    keys.source, keys.context, keys.sourceId).all<GameRow>()
+  `).bind(owner, keys.identity, keys.source, keys.source, Number(game.standalone), chesscomPath(keys.chesscomId), keys.context,
+    Number(game.standalone), Number(keys.chesscom), keys.source, keys.context, keys.sourceId).all<GameRow>()
+  const matchesLink = (row: GameRow) => !row.standalone && hasChesscomId(keys.chesscomId, row.link)
   let existing = candidates.find((row) => row.identity === keys.identity)
   let conflict = candidates.length > 100 ? 'Too many games match this source or date and players.' : ''
   const fragments: GameRow[] = []
@@ -121,7 +129,12 @@ const resolveGame = async (db: Database, owner: string, game: ReviewGame) => {
     }
   } else {
     if (!existing && keys.source) existing = candidates.find(row => !row.standalone && row.chesscom_alias === keys.source)
-    if ((!existing || existing.chesscom_import) && keys.context) {
+    // Older source keys may differ even when the stored link identifies the same game.
+    const linked = candidates.filter(matchesLink)
+    if (!existing || existing.chesscom_import) {
+      existing = linked.find(row => !row.chesscom_import) ?? existing ?? linked[0]
+    }
+    if (!linked.length && (!existing || existing.chesscom_import) && keys.context) {
       const matches = candidates.filter(row => !row.standalone && row.context_key === keys.context &&
         (keys.chesscom || row.chesscom_import) && sameChesscomGame(parseReviewGame(row.pgn, 0), game, row.link))
       const direct = matches.filter(row => !row.chesscom_import)
@@ -134,7 +147,8 @@ const resolveGame = async (db: Database, owner: string, game: ReviewGame) => {
       const normalized = [saved.metadata, game.metadata].map((metadata) => [metadata.white, metadata.black, metadata.date, metadata.result])
       const sameContext = normalized[0].every((value, index) =>
         !known(value ?? '') || !known(normalized[1][index] ?? '') || normalize(value!) === normalize(normalized[1][index]!))
-      if (!sameMoves || !sameContext) conflict = 'This source ID is already saved with different game data.'
+      const verifiedContext = matchesLink(existing) ? sameResult(saved, game) : sameContext
+      if (!sameMoves || !verifiedContext) conflict = 'This source ID is already saved with different game data.'
     }
     const incoming = new Map(game.positions.map((pos) => [pos.ply, pos]))
     for (const row of candidates) {
@@ -177,6 +191,14 @@ export async function planChesscomGame(db: Database, owner: string, lease: strin
     if (row.identity === keys.identity || (alias && row.source_key === alias)) return true
     return sameChesscomGame(parseReviewGame(row.pgn, 0), game, row.link)
   })) return null
+  if (keys.chesscomId) {
+    // Check legacy links only after the indexed source and context lookups miss.
+    const { results: links } = await db.prepare(`
+      SELECT json_extract(metadata_json,'$.link') link FROM mistake_games
+      WHERE player_id=? AND standalone=0 AND instr(json_extract(metadata_json,'$.link'),?) > 0
+    `).bind(owner, chesscomPath(keys.chesscomId)).all<{ link: string }>()
+    if (links.some(row => hasChesscomId(keys.chesscomId, row.link))) return null
+  }
   return db.prepare(`
     INSERT INTO mistake_games(player_id,id,identity,fingerprint,source_key,context_key,standalone,side,played_date,metadata_json,pgn)
     SELECT ?,?,?,?,?,?,0,?,?,?,?
