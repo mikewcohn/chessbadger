@@ -100,21 +100,25 @@ export function processGames(slug: string) {
     again = false,
     interactive = hasInteractiveEngine()
   let generation = 0
+  let nextChesscomCheck = 0
   let active: Work | undefined
   const call = async (
     op: string,
     work?: Work,
     results?: Result[],
   ): Promise<{ job: Work | null; more: boolean }> => {
+    const syncChesscom = op === 'work' && Date.now() >= nextChesscomCheck
+    if (syncChesscom) nextChesscomCheck = Date.now() + 15_000
     const response = await fetch('/api/mistakes', {
       method: 'POST',
       cache: 'no-store',
       keepalive: op === 'release',
-      signal: AbortSignal.timeout(20000),
+      signal: AbortSignal.timeout(syncChesscom ? 35_000 : 20_000),
       headers: { 'content-type': 'application/json', 'x-chessbadger-account': slug },
       body: JSON.stringify({
         action: 'analysis',
         op,
+        ...(syncChesscom ? { syncChesscom } : {}),
         id: work?.id,
         lease: work?.lease,
         profile: work?.profile,
@@ -188,6 +192,10 @@ export function processGames(slug: string) {
     if (busy) again = true
     else void run()
   }
+  function chesscomConnected() {
+    nextChesscomCheck = 0
+    wake()
+  }
   function cancel() {
     generation++
     idle()
@@ -215,6 +223,7 @@ export function processGames(slug: string) {
     window.removeEventListener('storage', storage)
     window.removeEventListener(accountChangeKey, stop)
     window.removeEventListener('analysis-wake', wake)
+    window.removeEventListener('chesscom-connected', chesscomConnected)
     window.removeEventListener('analysis-cancel', invalidate)
     window.removeEventListener('engine-focus', focus)
     window.removeEventListener('pagehide', cancel)
@@ -223,6 +232,7 @@ export function processGames(slug: string) {
   window.addEventListener('storage', storage)
   window.addEventListener(accountChangeKey, stop)
   window.addEventListener('analysis-wake', wake)
+  window.addEventListener('chesscom-connected', chesscomConnected)
   window.addEventListener('analysis-cancel', invalidate)
   window.addEventListener('engine-focus', focus)
   window.addEventListener('pagehide', cancel)

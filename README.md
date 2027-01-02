@@ -227,6 +227,16 @@ Use the updated app to restore new archives.
 
 ### Game analysis for Performance
 
+In **Settings → Chess.com import**, connect a public Chess.com username.
+While signed in with ChessBadger open, the site checks the public archive for
+completed rated standard games, starts with the newest archives, and analyzes
+eligible games for Performance. Rated games with a nonstandard start or
+computer markers are skipped. The rated requirement also excludes ordinary
+unrated games. Imported games create no practice positions. Disconnecting
+stops future imports and keeps prior games and scores.
+
+Apply D1 migration 0103 before deploying the Chess.com connection.
+
 ChessBadger analyzes eligible imported games in the background for Performance.
 Mistake Library receives only the positions selected at import or explicitly
 saved through **View moves → Log mistake**. Stockfish can still check the

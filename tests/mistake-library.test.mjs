@@ -21,7 +21,7 @@ const normalChoices = [choice(0, 'b', selected(4)), choice(1, 'w', selected(5))]
 function database(t, migrate = true) {
   const sqlite = new DatabaseSync(':memory:')
   t.after(() => sqlite.close())
-  for (const name of ['0001_d1_schema', '0004_players', '0027_add_practice_sessions', '0093_add_private_mistake_library', '0094_game_analysis', '0095_daily_practice','0096_performance','0097_coaching','0098_mistake_log', ...(migrate ? ['0099_one_mistake_per_move'] : []), '0100_import_analysis','0101_game_review_days', ...(migrate ? ['0102_remove_coaching'] : [])]) {
+  for (const name of ['0001_d1_schema', '0004_players', '0027_add_practice_sessions', '0093_add_private_mistake_library', '0094_game_analysis', '0095_daily_practice','0096_performance','0097_coaching','0098_mistake_log', ...(migrate ? ['0099_one_mistake_per_move'] : []), '0100_import_analysis','0101_game_review_days', ...(migrate ? ['0102_remove_coaching', '0103_chesscom_connections'] : [])]) {
     sqlite.exec(readFileSync(new URL(`../migrations/${name}.sql`, import.meta.url), 'utf8'))
   }
   for (const token of ['one', 'two']) {
@@ -1246,6 +1246,76 @@ test('analyzed moves can be individually saved with a comment', async (t) => {
   const log = (await call('log',{source:'engine'})).body
   assert.equal(log.total,1)
   assert.equal(log.entries[0].notes,value.notes)
+})
+
+test('Chess.com sync imports only rated standard games and never creates practice entries', async (t) => {
+  const { call, list, sqlite } = database(t)
+  const standard = (id, white, black, extra = '') => ({
+    url: 'https://www.chess.com/game/live/' + id,
+    rated: true, rules: 'chess', end_time: 1770000000,
+    white: { username: white }, black: { username: black },
+    pgn: `[Event "Live Chess"]\n[Site "Chess.com"]\n[Date "2026.02.01"]\n[White "${white}"]\n[Black "${black}"]\n[Result "1-0"]\n[Link "https://www.chess.com/game/live/uuid-${id}"]\n${extra}\n1. e4 e5 2. Nf3 Nc6 1-0`,
+  })
+  const original = standard(201, 'MyChess', 'Existing')
+  const prior = batch('[GameId "201"]\n' + original.pgn)
+  assert.equal((await call('import', prior)).body.gamesSaved, 1)
+  const valid = standard(202, 'MyChess', 'HumanBotFan')
+  const asBlack = standard(203, 'Other', 'MYCHESS')
+  const old = standard(204, 'MyChess', 'OldGame')
+  const path = 'https://api.chess.com/pub/player/mychess/games/'
+  const requests = []
+  t.mock.method(globalThis, 'fetch', async url => {
+    requests.push(url)
+    if (url === path + 'archives') return Response.json({ archives: [
+      path + '2026/01', path + '2026/02', 'https://untrusted.example/games/2026/02',
+    ] })
+    if (url === path + '2026/01') return Response.json({ games: [old] })
+    if (url === path + '2026/02') return Response.json({ games: [
+      original, valid, asBlack, { ...standard(205, 'MyChess', 'Unrated'), rated: false },
+      { ...standard(206, 'MyChess', 'Variant'), rules: 'chess960' },
+      { ...standard(207, 'MyChess', 'Odds'), initial_setup: '8/8/8/8/8/8/8/8 w - - 0 1' },
+      standard(208, 'MyChess', 'Program', '[BlackType "program"]\n'),
+      { ...standard(209, 'MyChess', 'Incomplete'), end_time: 0 },
+      standard(210, 'A stranger', 'Another'),
+      { ...standard(211, 'MyChess', 'Not public'), url: 'https://untrusted.example/game/live/211' },
+    ] })
+    throw new Error('Unexpected Chess.com URL ' + url)
+  })
+  assert.equal((await call('chesscom', { op: 'connect', username: '../unsafe' })).status, 400)
+  assert.equal((await call('chesscom', { op: 'connect', username: 'MyChess' }, null)).status, 401)
+  assert.equal((await call('chesscom', { op: 'connect', username: 'MyChess' })).body.username, 'mychess')
+  assert.equal((await call('chesscom', { op: 'status' }, 'two')).body.username, '')
+  for (let i = 0; i < 3; i++) {
+    sqlite.exec('UPDATE chesscom_connections SET next_sync=0')
+    const { job } = (await analysis(call, 'work', { syncChesscom: true })).body
+    if (job) assert.equal((await submit(call, job)).body.state, 'complete')
+  }
+  const remaining = await next(call)
+  if (remaining) assert.equal((await submit(call, remaining)).body.state, 'complete')
+  assert.deepEqual(requests.slice(0, 4), [path + 'archives', path + '2026/02', path + '2026/02', path + '2026/01'])
+  const status = (await call('chesscom', { op: 'status' })).body
+  assert.ok(status.lastSynced)
+  assert.equal(status.importing, false)
+  const { games } = (await analysis(call, 'status')).body
+  assert.deepEqual(games.map(game => [game.opponent, game.side]).sort(), [
+    ['Existing','w'], ['HumanBotFan','w'], ['OldGame','w'], ['Other','b'],
+  ])
+  assert(games.every(game => game.state === 'complete'))
+  assert.equal((await call('log')).body.total, 0)
+  assert.equal((await list()).total, 0)
+  assert.equal((await analysis(call, 'status', {}, 'two')).body.games.length, 0)
+
+  const manual = batch(valid.pgn)
+  manual.selection[0].rows.push({ ...selected(1), answer: 'd2d4', notes: 'My chosen position' })
+  const report = (await call('import', manual)).body
+  assert.equal(report.newGameIds.length, 0)
+  assert.equal(report.positionsSaved, 1)
+  assert.equal((await call('log')).body.total, 1)
+  assert.equal((await call('chesscom', { op: 'disconnect' })).body.username, '')
+  const afterDisconnect = requests.length
+  await analysis(call, 'work', { syncChesscom: true })
+  assert.equal(requests.length, afterDisconnect)
+  assert.equal((await analysis(call, 'status')).body.games.length, 4)
 })
 
 test('background analysis counts blunders and keeps only explicitly saved mistakes', async (t) => {

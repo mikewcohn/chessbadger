@@ -266,11 +266,9 @@ function Filters({
 function Dashboard({
   training,
   request,
-  slug,
 }: {
   training: boolean
   request: LibraryRequest
-  slug: string
 }) {
   const [manage, setManage] = useState(() => !training && location.hash === '#analysis')
   const dashboard = training ? 'training' : 'playing'
@@ -641,7 +639,7 @@ function Dashboard({
           <Overview actions={actions} data={d} open={open} update={update} />
         ) : (
           <>
-            {manage && <GameAnalysis slug={slug} request={request} onLogged={() => load()} />}
+            {manage && <GameAnalysis request={request} onLogged={() => load()} />}
             {!n && !training && (
               <p>No eligible games in this selection. Try All time or open Manage analysis above.</p>
             )}
@@ -1039,7 +1037,7 @@ export default function Performance({ training }: { training: boolean }) {
       {player === undefined ? (
         'Checking your sign-in…'
       ) : player ? (
-        <Dashboard slug={player.slug} key={player.slug} training={training} request={request} />
+        <Dashboard key={player.slug} training={training} request={request} />
       ) : (
         <div className="box">
           <h1>Performance</h1>

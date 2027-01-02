@@ -10,6 +10,7 @@ export class LibraryError extends Error {}
 type Database = PracticeEnv['DB']
 type GameRow = {
   id: string; identity: string; fingerprint: string; standalone: number; side: Color; source_key: string | null
+  chesscom_alias: string | null
   pgn: string; ply: number | null; fen: string | null
 }
 type SavedPosition = {
@@ -61,18 +62,24 @@ const compatible = (other: GameRow, position: { ply: number; fen: string }) =>
   parseReviewGame(other.pgn, 0).positions.some((move) => move.ply === position.ply
     && positionKey(move.fen) === positionKey(position.fen))
 
+const sameMainLine = (saved: ReviewGame, incoming: ReviewGame) =>
+  saved.startFen === incoming.startFen && saved.positions.length === incoming.positions.length &&
+  saved.positions.every((position, index) => position.played === incoming.positions[index].played)
+
 const resolveGame = async (db: Database, owner: string, game: ReviewGame) => {
   const keys = await gameIdentity(game)
   const { results: candidates } = await db.prepare(`
-    SELECT g.id, g.standalone, g.identity, g.source_key, g.fingerprint, g.side, g.pgn, m.ply, m.fen
+    SELECT g.id, g.standalone, g.identity, g.source_key, g.fingerprint, g.side, g.pgn, m.ply, m.fen,
+      json_extract(g.metadata_json, '$.chesscomAlias') chesscom_alias
     FROM mistake_games g
     LEFT JOIN player_mistakes m ON g.standalone = 1 AND m.player_id = g.player_id AND m.game_id = g.id
     WHERE g.player_id = ? AND (
       g.identity = ? OR g.source_key = ?
+      OR (g.standalone = 0 AND json_extract(g.metadata_json, '$.chesscomAlias') = ?)
       OR ((g.source_key IS NULL OR ? IS NULL) AND (g.context_key = ? OR trim(json_extract(g.metadata_json, '$.sourceId')) = ?))
     )
     LIMIT 101
-  `).bind(owner, keys.identity, keys.source, keys.source, keys.context, keys.sourceId).all<GameRow>()
+  `).bind(owner, keys.identity, keys.source, keys.source, keys.source, keys.context, keys.sourceId).all<GameRow>()
   let existing = candidates.find((row) => row.identity === keys.identity)
   let conflict = candidates.length > 100 ? 'Too many games match this source or date and players.' : ''
   const fragments: GameRow[] = []
@@ -87,10 +94,15 @@ const resolveGame = async (db: Database, owner: string, game: ReviewGame) => {
       conflict = 'The full game with this source ID does not verify the position and reviewed side.'
     }
   } else {
+    if (!existing && keys.source) existing = candidates.find(row => !row.standalone && row.chesscom_alias === keys.source)
+    if (!existing && !keys.source && keys.context) {
+      const matches = candidates.filter(row => !row.standalone && row.chesscom_alias &&
+        sameMainLine(parseReviewGame(row.pgn, 0), game))
+      if (matches.length === 1) existing = matches[0]
+    }
     if (existing && existing.fingerprint !== keys.fingerprint) {
       const saved = parseReviewGame(existing.pgn, 0)
-      const sameMoves = saved.startFen === game.startFen && saved.positions.length === game.positions.length
-        && saved.positions.every((position, index) => position.played === game.positions[index].played)
+      const sameMoves = sameMainLine(saved, game)
       const normalized = [saved.metadata, game.metadata].map((metadata) => [metadata.white, metadata.black, metadata.date, metadata.result])
       const sameContext = normalized[0].every((value, index) =>
         !known(value ?? '') || !known(normalized[1][index] ?? '') || normalize(value!) === normalize(normalized[1][index]!))
@@ -121,6 +133,25 @@ const resolveGame = async (db: Database, owner: string, game: ReviewGame) => {
     FROM player_mistakes WHERE player_id = ? AND game_id IN (SELECT value FROM json_each(?))
   `).bind(owner, JSON.stringify(gameIds)).all<SavedPosition>()).results : []
   return { keys, existing, conflict, fragments, saved }
+}
+
+export async function planChesscomGame(db: Database, owner: string, lease: string, game: ReviewGame, side: Color, alias: string | null) {
+  const keys = await gameIdentity(game)
+  const { results } = await db.prepare(`
+    SELECT source_key, pgn FROM mistake_games
+    WHERE player_id=? AND standalone=0 AND (
+      identity=? OR source_key=? OR (source_key IS NULL AND context_key=?)
+    )
+  `).bind(owner, keys.identity, alias, keys.context).all<{ source_key: string | null; pgn: string }>()
+  if (results.some(row => row.source_key || sameMainLine(parseReviewGame(row.pgn, 0), game))) return null
+  return db.prepare(`
+    INSERT INTO mistake_games(player_id,id,identity,fingerprint,source_key,context_key,standalone,side,played_date,metadata_json,pgn)
+    SELECT ?,?,?,?,?,?,0,?,?,?,?
+    WHERE EXISTS (SELECT 1 FROM chesscom_connections WHERE player_id=? AND lease=?)
+      AND NOT EXISTS (SELECT 1 FROM mistake_games WHERE player_id=? AND standalone=0 AND source_key=?)
+    ON CONFLICT (player_id,identity) DO NOTHING
+  `).bind(owner, crypto.randomUUID(), keys.identity, keys.fingerprint, keys.source, keys.context,
+    side, game.metadata.date, JSON.stringify({ ...game.metadata, chesscomAlias: alias }), game.raw, owner, lease, owner, alias)
 }
 
 type LocatedGame = { file: string; number: number; index: number; game?: ReviewGame; bot?: boolean; error?: string }

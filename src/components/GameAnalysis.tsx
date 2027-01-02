@@ -111,20 +111,12 @@ function Moves({ data: d, request, refresh }: { data: AnalysisDetail; request: L
   )
 }
 
-export default function GameAnalysis({ slug, request, onLogged }: { slug: string; request: LibraryRequest; onLogged: () => void }) {
+export default function GameAnalysis({ request, onLogged }: { request: LibraryRequest; onLogged: () => void }) {
   const [status, setStatus] = useState<Status>()
   const [detail, setDetail] = useState<AnalysisDetail>()
   const [error, setError] = useState('')
   const [estimates, setEstimates] = useState(false)
   const [selected, setSelected] = useState<string[]>([])
-  useEffect(() => {
-    let closed = false
-    let stop: (() => void) | undefined
-    void import('../lib/analysisWorker').then(({ processGames }) => {
-      if (!closed) stop = processGames(slug)
-    })
-    return () => { closed = true; stop?.() }
-  }, [slug])
   const seq = useRef(0)
   const refresh = useCallback(async () => {
     const key = ++seq.current

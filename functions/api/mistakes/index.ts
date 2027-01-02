@@ -1,4 +1,5 @@
 import { readLog } from '../../lib/mistakeLog.ts'
+import { chesscomAction, syncChesscom } from '../../lib/chesscom.ts'
 import { performanceAction } from '../../lib/performance.ts'
 import { backupAction } from '../../lib/libraryBackup.ts'
 import { analysisAction } from '../../lib/gameAnalysis.ts'
@@ -85,7 +86,10 @@ export const onRequestPost = async ({ request, env }: FunctionContext) => {
         return privateJson(await performanceAction(db, player.id, input))
       case 'backup':
         return privateJson(await backupAction(db, player.id, input))
+      case 'chesscom':
+        return privateJson(await chesscomAction(db, player.id, input))
       case 'analysis':
+        if (input.op === 'work' && input.syncChesscom === true) await syncChesscom(db, player.id)
         return privateJson(await analysisAction(db, player.id, input))
       case 'preview':
         return privateJson({ games: await previewImport(db, player.id, readFiles(input.files)) })
